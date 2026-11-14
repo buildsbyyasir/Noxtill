@@ -10,6 +10,7 @@ describe('AiInsightsProcessor (UPD-BE-003)', () => {
   let prisma: PrismaService;
   let processor: AiInsightsProcessor;
   let businessId: string;
+  let secondBusinessId: string;
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -19,13 +20,24 @@ describe('AiInsightsProcessor (UPD-BE-003)', () => {
       data: { name: 'Insights Job Biz', slug: `insights-job-${Date.now()}` },
     });
     businessId = business.id;
+    // The 'continues past a failure' test needs at least two businesses to exist. Other suites
+    // create and delete businesses concurrently, so never rely on leftovers in the shared DB.
+    const second = await prisma.business.create({
+      data: {
+        name: 'Insights Job Biz 2',
+        slug: `insights-job-2-${Date.now()}`,
+      },
+    });
+    secondBusinessId = second.id;
   });
 
   afterAll(async () => {
     await prisma.aiInsight.deleteMany({ where: { businessId } });
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=0');
-      await tx.business.delete({ where: { id: businessId } });
+      await tx.business.deleteMany({
+        where: { id: { in: [businessId, secondBusinessId] } },
+      });
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=1');
     });
     await prisma.$disconnect();
