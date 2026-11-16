@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   },
   enablePrerenderSourceMaps: false,
   productionBrowserSourceMaps: false,
+  // Do not advertise the framework in the X-Powered-By header.
+  poweredByHeader: false,
   webpack: (config, { dev }) => {
     // Keep webpack's module cache out of memory in production builds.
     if (!dev) config.cache = false;
@@ -21,6 +23,9 @@ const nextConfig: NextConfig = {
   turbopack: {},
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
+    // Serve modern formats first (SEO / Core Web Vitals), with automatic
+    // fallback for older browsers. Added 16 Nov 2026.
+    formats: ["image/avif", "image/webp"],
   },
   async headers() {
     // Spec §7.4: the reset page never leaks its URL (token) through the Referer header.
@@ -49,12 +54,20 @@ const nextConfig: NextConfig = {
       { source: "/privacy-choices", destination: "/privacy/choices", permanent: true },
       // The real blog (docs/Noxtill Header Build/Blog*.dc.html) replaced the placeholder resources page.
       { source: "/resources/blog", destination: "/blog", permanent: true },
+      // One canonical auth URL: /login. /signin was a temporary 307;
+      // made permanent (308) 16 Nov 2026 — same for /platform/finance,
+      // which permanently lives at /platform/finance-accounting.
+      { source: "/signin", destination: "/login", permanent: true },
+      {
+        source: "/platform/finance",
+        destination: "/platform/finance-accounting",
+        permanent: true,
+      },
       // The marketing header/pages (docs/Noxtill Header Build) link to their own URL scheme. Where an
       // equivalent page already exists, send visitors there (temporary: these URLs may get their own
       // pages). Destinations were checked to exist.
       ...(
         [
-          ["/signin", "/login"],
           ["/demo", "/book-a-demo"],
           ["/contact-sales", "/contact"],
           ["/security", "/trust/security"],
@@ -64,7 +77,6 @@ const nextConfig: NextConfig = {
           ["/nightly-close/sample-report", "/nightly-close"],
           ["/business-health-check", "/tools/business-health-check"],
           ["/solutions/fast-sale", "/platform/fast-sale"],
-          ["/platform/finance", "/platform/finance-accounting"],
           ["/ai/phone-receptionist/how-it-works", "/ai/phone-receptionist"],
           ["/industries", "/solutions"],
         ] as const
