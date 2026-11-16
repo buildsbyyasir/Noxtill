@@ -198,7 +198,7 @@ const PRICING_JSON_LD = {
           "name": "How does yearly billing work?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "You pay upfront for 12 months at 25% off monthly pricing. For example, Growth is $711 billed once a year instead of $948, which saves you $237.",
+            "text": "You pay upfront for 12 months at 25% off monthly pricing. For example, Growth is $708 billed once a year instead of $948, which saves you $240.",
           },
         },
         {
