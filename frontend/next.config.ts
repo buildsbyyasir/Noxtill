@@ -21,10 +21,25 @@ const nextConfig: NextConfig = {
   turbopack: {},
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
+    formats: ["image/avif", "image/webp"],
   },
   async headers() {
     // Spec §7.4: the reset page never leaks its URL (token) through the Referer header.
-    return [{ source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] }];
+    return [
+      // Site-wide baseline security headers (no CSP here: it needs a per-script audit).
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" },
+        ],
+      },
+      // Static brand/marketing assets are safe to cache for a day.
+      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
+      { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+    ];
   },
   async redirects() {
     return [
@@ -52,9 +67,11 @@ const nextConfig: NextConfig = {
       // The marketing header/pages (docs/Noxtill Header Build) link to their own URL scheme. Where an
       // equivalent page already exists, send visitors there (temporary: these URLs may get their own
       // pages). Destinations were checked to exist.
+      // Permanent: /login is the canonical auth URL; Finance moved to finance-accounting.
+      { source: "/signin", destination: "/login", permanent: true },
+      { source: "/platform/finance", destination: "/platform/finance-accounting", permanent: true },
       ...(
         [
-          ["/signin", "/login"],
           ["/demo", "/book-a-demo"],
           ["/contact-sales", "/contact"],
           ["/security", "/trust/security"],
@@ -64,7 +81,6 @@ const nextConfig: NextConfig = {
           ["/nightly-close/sample-report", "/nightly-close"],
           ["/business-health-check", "/tools/business-health-check"],
           ["/solutions/fast-sale", "/platform/fast-sale"],
-          ["/platform/finance", "/platform/finance-accounting"],
           ["/ai/phone-receptionist/how-it-works", "/ai/phone-receptionist"],
           ["/industries", "/solutions"],
         ] as const

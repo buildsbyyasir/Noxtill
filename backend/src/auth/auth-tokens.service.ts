@@ -153,10 +153,6 @@ export class AuthTokensService {
     );
   }
 
-  getLatestDevVerifyCode(email: string): string | undefined {
-    return this.mailer.getLatestDevVerifyCode(email);
-  }
-
   /**
    * Checks a code against the user's live code for this purpose + address and consumes it on
    * success (atomically, single-use). Every wrong guess counts; the 5th burns the code and locks the

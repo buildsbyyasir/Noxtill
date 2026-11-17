@@ -21,7 +21,7 @@ export function useAuthProviders() {
  * buttons that can't complete sign-in (auth spec §3.4). Renders nothing (not even the divider)
  * when no provider is available.
  */
-export function SocialButtons({ dividerLabel = "or continue with email" }: { dividerLabel?: string }) {
+export function SocialButtons({ dividerLabel = "or", withDivider = true }: { dividerLabel?: string; withDivider?: boolean }) {
   const { data: providers } = useAuthProviders();
   const [redirecting, setRedirecting] = useState<SocialProvider | null>(null);
   const shown = PROVIDERS.filter((p) => providers?.[p.id]);
@@ -41,7 +41,8 @@ export function SocialButtons({ dividerLabel = "or continue with email" }: { div
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {withDivider && <OrDivider label={dividerLabel} />}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {shown.map(({ id, label, Icon }) => (
           <SocialButton key={id} onClick={() => start(id, label)} disabled={redirecting !== null}>
             <Icon />
@@ -49,7 +50,11 @@ export function SocialButtons({ dividerLabel = "or continue with email" }: { div
           </SocialButton>
         ))}
       </div>
-      <OrDivider label={dividerLabel} />
     </>
   );
+}
+
+/** True when at least one social provider is configured and enabled (drives the shared "or" divider). */
+export function anySocialProvider(providers: Partial<Record<SocialProvider, boolean>> | undefined): boolean {
+  return PROVIDERS.some((p) => providers?.[p.id]);
 }
