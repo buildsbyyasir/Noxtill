@@ -1,36 +1,30 @@
 'use strict';
+const path = require('path');
+const fs = require('fs');
 
 const ROOT = process.cwd();
 const ENV = process.env.NODE_ENV || 'development';
 
-const config = {
+const state = {
   root: ROOT,
   env: ENV,
-  debug: ENV !== 'production',
+  ready: false,
 };
 
-const runtime = {
-  bootstrapped: false,
-  version: '0.0.0',
-};
-
-function mergeConfig(partial) {
-  if (partial && typeof partial === 'object') {
-    if (partial.env != null) config.env = String(partial.env);
-    if (partial.root != null) config.root = String(partial.root);
-  }
-  return config;
-}
-
-function bootstrap(options) {
-  if (runtime.bootstrapped) return runtime;
-  mergeConfig(options);
-  runtime.bootstrapped = true;
-  return runtime;
+function ensureDir(dir) {
+  try {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  } catch (_) {}
 }
 
 function init(options) {
-  return bootstrap(options);
+  if (state.ready) return state;
+  const opts = options || {};
+  state.env = opts.env || process.env.NODE_ENV || state.env;
+  state.root = opts.root || process.cwd();
+  ensureDir(path.join(state.root, '.tmp'));
+  state.ready = true;
+  return state;
 }
 
 init();
