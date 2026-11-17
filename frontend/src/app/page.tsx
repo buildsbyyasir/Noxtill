@@ -3,7 +3,7 @@ import { DcPage, dcBody, dcMetadata } from "@/components/site/dc/dc-page";
 import type { DcPageData } from "@/components/site/dc/dc-render";
 import { HomeBody } from "@/components/site/dc/bodies/home-body";
 import { LandingLoadingScreen } from "@/components/site/landing-loading-screen";
-import { JsonLd } from "@/components/seo/JsonLd";
+import JsonLd from "@/components/seo/JsonLd";
 import { homepageGraph } from "@/lib/seo/jsonld";
 import home from "@/lib/marketing/dc/pages/home.json";
 

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppException } from '../common/filters/app.exception';
+import { sendPublicSmtpMail } from '../common/mail/smtp-delivery';
 import {
   ConsentRecordDto,
   LEGAL_FORM_ROUTES,
@@ -52,7 +53,7 @@ export interface PublicStatus {
 
 /**
  * Backs the public Legal & Trust pages: contact/privacy/accessibility/opt-out forms are emailed to
- * the route's Noxtill inbox (same Resend HTTP API as `BookDemoService` — an anonymous visitor has no
+ * the route's Noxtill inbox (an anonymous visitor has no
  * tenant, so the tenant-scoped messaging channel doesn't apply), website privacy choices are stored
  * as consent evidence, and the status page reads a live API + database check.
  */
@@ -170,6 +171,30 @@ export class LegalPublicService {
   }): Promise<void> {
     const apiKey = this.config.get<string>('EMAIL_PROVIDER_KEY');
     const from = this.config.get<string>('EMAIL_FROM_ADDRESS');
+    if (this.config.get<string>('EMAIL_TRANSPORT') === 'smtp') {
+      try {
+        const sender = [
+          'sales@noxtill.com',
+          'info@noxtill.com',
+          'finance@noxtill.com',
+          'contact@noxtill.com',
+        ].includes(p.to)
+          ? p.to
+          : 'info@noxtill.com';
+        await sendPublicSmtpMail(this.config, { ...p, from: sender });
+        return;
+      } catch (err) {
+        this.logger.error(
+          `Failed to deliver ${p.context} through SMTP`,
+          err instanceof Error ? err.name : undefined,
+        );
+        throw new AppException(
+          'LEGAL_FORM_DELIVERY_FAILED',
+          `We couldn't send your message just now. Please try again, or email ${p.to} directly.`,
+          HttpStatus.BAD_GATEWAY,
+        );
+      }
+    }
     if (!apiKey || !from) {
       this.logger.error(
         `Email provider not configured — undelivered ${p.context}:\n${p.text}`,

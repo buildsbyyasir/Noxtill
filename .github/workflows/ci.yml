@@ -83,7 +83,9 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Unit tests
-        run: npm test
+        # Real-DB suites write shared MySQL tables. Parallel workers have caused
+        # intermittent deadlocks and 5-second test timeouts on CI runners.
+        run: npm test -- --runInBand --testTimeout=15000
 
       - name: e2e tests (real signup -> sale -> nightly-close -> review-request journey)
         run: npm run test:e2e

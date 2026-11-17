@@ -7,6 +7,7 @@ import { resolveDatabaseUrl } from './prisma/resolve-database-url';
 import { requestIdMiddleware } from './common/request-id.middleware';
 import cookieParser from 'cookie-parser';
 import { ScrubbingLogger } from './auth/security/secret-scrubber';
+import { httpMetrics, startMetricsServer } from './monitoring/metrics';
 
 const MIN_SECRET_LENGTH = 22; // spec §6
 const PLACEHOLDER_SECRETS = new Set(['your-secret', 'your-refresh-secret']);
@@ -57,6 +58,7 @@ async function bootstrap() {
   );
 
   app.use(requestIdMiddleware);
+  app.use(httpMetrics);
   app.use(helmet());
   // HttpOnly session cookies (spec §8.2).
   app.use(cookieParser());
@@ -83,6 +85,7 @@ async function bootstrap() {
     exclude: ['/', 'health', 'api/v1/health'],
   });
 
+  startMetricsServer();
   await app.listen(process.env.PORT ?? 3000);
 }
 void bootstrap();

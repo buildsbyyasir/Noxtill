@@ -1,0 +1,21 @@
+logging {
+  level = "warn"
+}
+
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_PROMETHEUS_URL")
+    basic_auth {
+      username = sys.env("GRAFANA_PROMETHEUS_USER")
+      password = sys.env("GRAFANA_CLOUD_API_KEY")
+    }
+  }
+}
+
+// The API endpoint is reachable only on the private application Docker network.
+// Only aggregate counters/histograms with fixed labels leave the server.
+prometheus.scrape "backend" {
+  targets = [{"__address__" = "backend:9464", "job" = "noxtill/backend"}]
+  scrape_interval = "60s"
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}

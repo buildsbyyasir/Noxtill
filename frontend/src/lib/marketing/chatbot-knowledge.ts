@@ -110,23 +110,23 @@ AI Receptionist calls and paid SMS or marketing campaigns unlock after a payment
 When a trial ends there is a 72-hour grace period to activate a plan and a 30-day window to export
 data.
 
-- Starter — $39/mo, or $29/mo billed yearly ($351/year). For single-location businesses getting
+- Starter — $39/mo, or $29/mo billed yearly ($348/year). For single-location businesses getting
   organized. 2 users, 1 location, 500 AI credits/month, 2,000 emails/month. Includes Dashboard &
   Nightly Close, Fast Sale (POS), orders/quotes/invoices, Products & Services, Inventory, Customer
   Credit, Bookings, Customers (CRM), Staff, AI Assistant, AI Photo Digitizer, WhatsApp alerts and
   receipts, Reports, integrations.
-- Growth — $79/mo, or $59/mo billed yearly ($711/year). Most popular. For growing businesses that
+- Growth — $79/mo, or $59/mo billed yearly ($708/year). Most popular. For growing businesses that
   market and message customers. 5 users, 1 location, 1,500 AI credits, 10,000 emails, 2,000
   automation runs. Everything in Starter, plus Unified Inbox, Marketing & Campaigns, Reviews &
   Reputation, Social Media Management, Business Listings, Website & Commerce, Automations &
   Workflows, Projects & Tasks, Delivery & Riders, Profit & Analytics, sales pipeline, the AI
   Receptionist agent and calling tools, live chat support.
-- Professional — $159/mo, or $119/mo billed yearly ($1,431/year). For established businesses
+- Professional — $159/mo, or $119/mo billed yearly ($1,428/year). For established businesses
   running finance, field teams and support. 15 users, 3 locations, 4,000 AI credits, 25,000 emails,
   10,000 automation runs. Everything in Growth, plus Finance & Accounting, People & Payroll,
   Payments & Billing, Field Service, Helpdesk, Customer Portal, Contracts & eSign, more AI voice
   agents, AI agents in workflows, AI Copilot, custom roles, full audit trail, guided onboarding call.
-- Business — $319/mo, or $239/mo billed yearly ($2,871/year). The complete 40-module Business OS
+- Business — $319/mo, or $239/mo billed yearly ($2,868/year). The complete 40-module Business OS
   for multi-location teams. 40 users, 10 locations, 8,000 AI credits, 150 Intelligence runs (Business Intelligence, Business Simulator and Competitive Insights use runs instead of credits), 75,000 emails, 50,000
   automation runs. Everything in Professional, plus Branches, Business Intelligence, SEO Autopilot,
   Autonomous Commerce, Procurement, Assets & Maintenance, Advertising, Competitive Insights, all 8

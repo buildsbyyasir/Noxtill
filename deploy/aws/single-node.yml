@@ -1,0 +1,174 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Cost-conscious single-node Noxtill deployment. MySQL and Redis share the EC2 host.
+Parameters:
+  SourceBucket:
+    Type: String
+  ArtifactKey:
+    Type: String
+  ElasticIpAllocationId:
+    Type: String
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+Resources:
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Noxtill HTTPS and certificate validation only; no SSH
+      VpcId: vpc-05b79cc1f544d043c
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Project
+          Value: Noxtill
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: NoxtillBucketAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !Sub arn:aws:s3:::${SourceBucket}
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub arn:aws:s3:::${SourceBucket}/*
+        - PolicyName: NoxtillTransactionalEmail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/noxtill.com
+        - PolicyName: NoxtillSmtpSecretRead
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/noxtill/production/smtp-password
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: t3.large
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: subnet-088609f04393d856a
+      SecurityGroupIds: [!Ref WebSecurityGroup]
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 2
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 60
+            Encrypted: true
+            DeleteOnTermination: false
+      Tags:
+        - Key: Name
+          Value: noxtill-production
+        - Key: Project
+          Value: Noxtill
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          exec > >(tee -a /var/log/noxtill-bootstrap.log) 2>&1
+          dnf install -y docker tar gzip cronie
+          systemctl enable --now docker
+          systemctl enable --now crond
+          fallocate -l 4G /swapfile
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl --fail --silent --show-error --location https://github.com/docker/compose/releases/download/v5.6.0/docker-compose-linux-x86_64 -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+          curl --fail --silent --show-error --location https://github.com/docker/buildx/releases/download/v0.39.0/buildx-v0.39.0.linux-amd64 -o /usr/local/lib/docker/cli-plugins/docker-buildx
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
+          mkdir -p /opt/noxtill
+          aws s3 cp s3://${SourceBucket}/${ArtifactKey} /opt/noxtill/source.tgz
+          cd /opt/noxtill
+          tar -xzf source.tgz
+          rm source.tgz
+          aws ssm get-parameter --with-decryption --name /noxtill/production/smtp-password --query Parameter.Value --output text > deploy/aws/smtp_password
+          test -s deploy/aws/smtp_password
+          chown 1000:1000 deploy/aws/smtp_password
+          chmod 400 deploy/aws/smtp_password
+          MYSQL_PASSWORD=$(openssl rand -hex 24)
+          MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+          JWT_SECRET=$(openssl rand -hex 32)
+          JWT_REFRESH_SECRET=$(openssl rand -hex 32)
+          INTEGRATIONS_TOKEN_KEY=$(openssl rand -hex 32)
+          INTEGRATIONS_STATE_SECRET=$(openssl rand -hex 32)
+          EMAIL_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)
+          cat > deploy/aws/.env.production <<EOF
+          NODE_ENV=production
+          PORT=5000
+          METRICS_ENABLED=true
+          DATABASE_URL=mysql://noxtill:$MYSQL_PASSWORD@mysql:3306/Noxtill?connection_limit=10
+          MYSQL_PASSWORD=$MYSQL_PASSWORD
+          MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD
+          REDIS_URL=redis://redis:6379
+          JWT_SECRET=$JWT_SECRET
+          JWT_REFRESH_SECRET=$JWT_REFRESH_SECRET
+          JWT_ACCESS_TTL=15m
+          JWT_REFRESH_TTL=7d
+          INTEGRATIONS_TOKEN_KEY=$INTEGRATIONS_TOKEN_KEY
+          INTEGRATIONS_STATE_SECRET=$INTEGRATIONS_STATE_SECRET
+          EMAIL_UNSUBSCRIBE_SECRET=$EMAIL_UNSUBSCRIBE_SECRET
+          EMAIL_TRANSPORT=smtp
+          EMAIL_FROM_ADDRESS=contact@noxtill.com
+          SMTP_HOST=smtp.hostinger.com
+          SMTP_PORT=465
+          SMTP_USER=contact@noxtill.com
+          SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+          S3_BUCKET=${SourceBucket}
+          S3_REGION=${AWS::Region}
+          FRONTEND_URL=https://noxtill.com
+          BACKEND_URL=https://noxtill.com/api/v1
+          CORS_ALLOWLIST=https://noxtill.com,https://www.noxtill.com,https://noxill.zentraai.tech
+          INTERNAL_BACKEND_URL=http://backend:5000/api/v1
+          EOF
+          chmod 600 deploy/aws/.env.production
+          docker compose --env-file deploy/aws/.env.production -f deploy/aws/compose.yml up -d mysql redis
+          docker compose --env-file deploy/aws/.env.production -f deploy/aws/compose.yml build backend frontend
+          docker compose --env-file deploy/aws/.env.production -f deploy/aws/compose.yml run --rm backend npx prisma migrate deploy
+          docker compose --env-file deploy/aws/.env.production -f deploy/aws/compose.yml up -d
+          chmod 700 deploy/aws/backup.sh
+          echo '0 3 * * * root /opt/noxtill/deploy/aws/backup.sh >> /var/log/noxtill-backup.log 2>&1' > /etc/cron.d/noxtill-backup
+          chmod 600 /etc/cron.d/noxtill-backup
+          deploy/aws/backup.sh
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !Ref ElasticIpAllocationId
+      InstanceId: !Ref Server
+Outputs:
+  InstanceId:
+    Value: !Ref Server
+  PublicIp:
+    Value: 54.205.231.234
