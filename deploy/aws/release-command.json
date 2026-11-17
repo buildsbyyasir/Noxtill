@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy a CI-approved Noxtill release from the private S3 bucket",
+  "parameters": {
+    "ArtifactKey": {
+      "type": "String",
+      "allowedPattern": "^artifacts/releases/[0-9a-f]{40}\\.tgz$"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deploy",
+      "inputs": {
+        "timeoutSeconds": "3600",
+        "runCommand": [
+          "set -euo pipefail",
+          "artifact_key='{{ ArtifactKey }}'",
+          "sha=${artifact_key##*/}",
+          "sha=${sha%.tgz}",
+          "release_dir=/opt/noxtill/releases/$sha",
+          "config_dir=/opt/noxtill/deploy/aws",
+          "if [ -L /opt/noxtill/current ]; then config_dir=/opt/noxtill/current/deploy/aws; fi",
+          "mkdir -p \"$release_dir\"",
+          "aws s3 cp \"s3://noxtill-prod-830460570754-us-east-1/$artifact_key\" \"/tmp/noxtill-$sha.tgz\"",
+          "tar -xzf \"/tmp/noxtill-$sha.tgz\" -C \"$release_dir\"",
+          "install -m 600 \"$config_dir/.env.production\" \"$release_dir/deploy/aws/.env.production\"",
+          "install -o 1000 -g 1000 -m 400 \"$config_dir/smtp_password\" \"$release_dir/deploy/aws/smtp_password\"",
+          "bash \"$config_dir/backup.sh\"",
+          "cd \"$release_dir\"",
+          "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml config --quiet",
+          "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml build backend",
+          "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml build frontend",
+          "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml run --rm backend npx prisma migrate deploy",
+          "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml up -d --wait --wait-timeout 300",
+          "curl --fail --silent --show-error --max-time 30 https://noxtill.com/api/v1/health/ready",
+          "ln -sfn \"$release_dir\" /opt/noxtill/current",
+          "printf '0 3 * * * root /opt/noxtill/current/deploy/aws/backup.sh >> /var/log/noxtill-backup.log 2>&1\\n' > /etc/cron.d/noxtill-backup",
+          "chmod 644 /etc/cron.d/noxtill-backup",
+          "rm -f \"/tmp/noxtill-$sha.tgz\""
+        ]
+      }
+    }
+  ]
+}
