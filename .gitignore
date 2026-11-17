@@ -38,8 +38,9 @@ backend/local-storage/
 
 # ── Frontend (Next.js) ───────────────────────────────────────────────────
 frontend/.next/
-# Stray .next at repo root (Next started from the wrong directory)
+# Stray .next anywhere (Next started from the wrong directory, e.g. repo root or frontend/src)
 /.next/
+**/.next/
 frontend/out/
 frontend/build/
 frontend/coverage/
