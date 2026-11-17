@@ -26,14 +26,46 @@ export interface SystemModuleDef {
 }
 
 export const DEFAULT_SYSTEM_MODULES: SystemModuleDef[] = [
-  { id: 'sys.dashboard', name: 'Dashboard', description: 'Workspace overview, metrics, and quick actions.' },
-  { id: 'sys.settings', name: 'Workspace Settings', description: 'Business profile, regional preferences, and modules.' },
-  { id: 'sys.users', name: 'User Management', description: 'Manage staff seats and active workspace members.' },
-  { id: 'sys.roles', name: 'Roles & Permissions', description: 'Role-based access control across branches and tools.' },
-  { id: 'sys.notifications', name: 'Notifications', description: 'Operational alerts and workspace activity.' },
-  { id: 'sys.integrations', name: 'Integrations', description: 'External channel and payment connections.' },
-  { id: 'sys.support', name: 'Help & Support', description: 'Guides, account assistance, and documentation.' },
-  { id: 'sys.billing', name: 'Billing & Subscription', description: 'Trial credits, plans, and payment settings.' },
+  {
+    id: 'sys.dashboard',
+    name: 'Dashboard',
+    description: 'Workspace overview, metrics, and quick actions.',
+  },
+  {
+    id: 'sys.settings',
+    name: 'Workspace Settings',
+    description: 'Business profile, regional preferences, and modules.',
+  },
+  {
+    id: 'sys.users',
+    name: 'User Management',
+    description: 'Manage staff seats and active workspace members.',
+  },
+  {
+    id: 'sys.roles',
+    name: 'Roles & Permissions',
+    description: 'Role-based access control across branches and tools.',
+  },
+  {
+    id: 'sys.notifications',
+    name: 'Notifications',
+    description: 'Operational alerts and workspace activity.',
+  },
+  {
+    id: 'sys.integrations',
+    name: 'Integrations',
+    description: 'External channel and payment connections.',
+  },
+  {
+    id: 'sys.support',
+    name: 'Help & Support',
+    description: 'Guides, account assistance, and documentation.',
+  },
+  {
+    id: 'sys.billing',
+    name: 'Billing & Subscription',
+    description: 'Trial credits, plans, and payment settings.',
+  },
 ];
 
 export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
@@ -41,7 +73,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.crm',
     name: 'Customer Directory / CRM',
     category: 'Customers & Marketing',
-    description: 'Centralized profiles, visit history, notes, and contact preferences.',
+    description:
+      'Centralized profiles, visit history, notes, and contact preferences.',
     minPlan: 'starter',
     requires: [],
   },
@@ -49,7 +82,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.catalogue',
     name: 'Product & Service Catalogue',
     category: 'Commerce & POS',
-    description: 'Structured list of items, treatments, menu items, or billable services.',
+    description:
+      'Structured list of items, treatments, menu items, or billable services.',
     minPlan: 'starter',
     requires: [],
   },
@@ -57,7 +91,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.bookings',
     name: 'Bookings & Appointments',
     category: 'Bookings & Operations',
-    description: 'Calendar scheduling, time slots, reminders, and walk-in queues.',
+    description:
+      'Calendar scheduling, time slots, reminders, and walk-in queues.',
     minPlan: 'starter',
     requires: ['mod.crm', 'mod.catalogue'],
   },
@@ -65,7 +100,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.pos',
     name: 'Point of Sale & Checkout',
     category: 'Commerce & POS',
-    description: 'Fast counter billing, split payments, receipts, and daily register close.',
+    description:
+      'Fast counter billing, split payments, receipts, and daily register close.',
     minPlan: 'starter',
     requires: ['mod.catalogue'],
   },
@@ -73,7 +109,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.orders',
     name: 'Order Management',
     category: 'Commerce & POS',
-    description: 'Track active orders from intake to preparation, fulfillment, and completion.',
+    description:
+      'Track active orders from intake to preparation, fulfillment, and completion.',
     minPlan: 'starter',
     requires: ['mod.catalogue'],
   },
@@ -81,7 +118,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.inventory',
     name: 'Inventory & Stock',
     category: 'Finance & Inventory',
-    description: 'Real-time stock levels, low-stock alerts, SKUs, and stock adjustments.',
+    description:
+      'Real-time stock levels, low-stock alerts, SKUs, and stock adjustments.',
     minPlan: 'starter',
     requires: ['mod.catalogue'],
   },
@@ -89,7 +127,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.invoicing',
     name: 'Invoicing & Finance',
     category: 'Finance & Inventory',
-    description: 'Professional invoices, tax calculations, payment tracking, and expenses.',
+    description:
+      'Professional invoices, tax calculations, payment tracking, and expenses.',
     minPlan: 'starter',
     requires: ['mod.crm'],
   },
@@ -97,7 +136,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.sales_history',
     name: 'Sales History',
     category: 'Commerce & POS',
-    description: 'Searchable ledger of completed sales, refunds, and payment methods.',
+    description:
+      'Searchable ledger of completed sales, refunds, and payment methods.',
     minPlan: 'starter',
     requires: ['mod.pos'],
   },
@@ -105,7 +145,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.team',
     name: 'Team Management',
     category: 'Team & Delivery',
-    description: 'Staff profiles, shift scheduling, commission rules, and branch assignments.',
+    description:
+      'Staff profiles, shift scheduling, commission rules, and branch assignments.',
     minPlan: 'starter',
     requires: [],
   },
@@ -113,7 +154,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.reports',
     name: 'Reports',
     category: 'Finance & Inventory',
-    description: 'Standard revenue, tax, and operational performance summaries.',
+    description:
+      'Standard revenue, tax, and operational performance summaries.',
     minPlan: 'starter',
     requires: [],
   },
@@ -121,7 +163,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.profit_analytics',
     name: 'Profit & Analytics',
     category: 'Finance & Inventory',
-    description: 'Gross margin, product profitability, and trend breakdown across periods.',
+    description:
+      'Gross margin, product profitability, and trend breakdown across periods.',
     minPlan: 'growth',
     requires: ['mod.invoicing'],
   },
@@ -137,7 +180,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.credit_khata',
     name: 'Credit Ledger',
     category: 'Finance & Inventory',
-    description: 'Customer and trade buyer credit balances, due dates, and ledger settlements.',
+    description:
+      'Customer and trade buyer credit balances, due dates, and ledger settlements.',
     minPlan: 'starter',
     requires: ['mod.crm', 'mod.invoicing'],
   },
@@ -145,7 +189,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.delivery',
     name: 'Delivery & Dispatch',
     category: 'Team & Delivery',
-    description: 'Driver assignment, delivery statuses, zones, and proof of drop-off.',
+    description:
+      'Driver assignment, delivery statuses, zones, and proof of drop-off.',
     minPlan: 'growth',
     requires: ['mod.orders'],
   },
@@ -153,7 +198,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.field_service',
     name: 'Field Service & Job Cards',
     category: 'Bookings & Operations',
-    description: 'On-site work orders, technician dispatch, parts used, and job sign-off.',
+    description:
+      'On-site work orders, technician dispatch, parts used, and job sign-off.',
     minPlan: 'growth',
     requires: ['mod.crm', 'mod.team'],
   },
@@ -161,7 +207,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.projects',
     name: 'Projects & Retainers',
     category: 'Bookings & Operations',
-    description: 'Milestones, deliverables, time tracking, and recurring client engagements.',
+    description:
+      'Milestones, deliverables, time tracking, and recurring client engagements.',
     minPlan: 'growth',
     requires: ['mod.crm', 'mod.invoicing'],
   },
@@ -169,7 +216,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.online_store',
     name: 'Online Storefront',
     category: 'Commerce & POS',
-    description: 'Web catalog with live inventory sync and online order capture.',
+    description:
+      'Web catalog with live inventory sync and online order capture.',
     minPlan: 'growth',
     requires: ['mod.catalogue', 'mod.orders'],
     requiresConnection: true,
@@ -195,7 +243,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.whatsapp',
     name: 'WhatsApp Business Messaging',
     category: 'Customers & Marketing',
-    description: 'Order updates, appointment reminders, and two-way customer inbox.',
+    description:
+      'Order updates, appointment reminders, and two-way customer inbox.',
     minPlan: 'growth',
     requires: ['mod.crm'],
     requiresConnection: true,
@@ -205,7 +254,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.marketing',
     name: 'Marketing Automation',
     category: 'Customers & Marketing',
-    description: 'Segmented customer campaigns, win-back sequences, and follow-ups.',
+    description:
+      'Segmented customer campaigns, win-back sequences, and follow-ups.',
     minPlan: 'growth',
     requires: ['mod.crm'],
   },
@@ -221,7 +271,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.photo_digitizer',
     name: 'Photo Record Digitizer',
     category: 'Automation & AI',
-    description: 'Scan paper invoices, menus, price lists, and stock sheets into structured records.',
+    description:
+      'Scan paper invoices, menus, price lists, and stock sheets into structured records.',
     minPlan: 'starter',
     requires: [],
   },
@@ -229,7 +280,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.workflows',
     name: 'Workflow Automation',
     category: 'Automation & AI',
-    description: 'Rule-based triggers for alerts, follow-ups, and routine admin tasks.',
+    description:
+      'Rule-based triggers for alerts, follow-ups, and routine admin tasks.',
     minPlan: 'growth',
     requires: [],
   },
@@ -237,7 +289,8 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.bi',
     name: 'Business Intelligence',
     category: 'Automation & AI',
-    description: 'Multi-branch executive dashboards, forecasting, and cohort metrics.',
+    description:
+      'Multi-branch executive dashboards, forecasting, and cohort metrics.',
     minPlan: 'scale',
     requires: ['mod.reports'],
   },
@@ -245,13 +298,16 @@ export const NOXTILL_MODULE_REGISTRY: NoxtillModuleDef[] = [
     id: 'mod.multi_branch',
     name: 'Multi-Branch Control',
     category: 'Team & Delivery',
-    description: 'Cross-location stock transfers, centralized pricing, and branch permissions.',
+    description:
+      'Cross-location stock transfers, centralized pricing, and branch permissions.',
     minPlan: 'scale',
     requires: ['mod.team'],
   },
 ];
 
-export const MODULE_MAP = new Map(NOXTILL_MODULE_REGISTRY.map((m) => [m.id, m]));
+export const MODULE_MAP = new Map(
+  NOXTILL_MODULE_REGISTRY.map((m) => [m.id, m]),
+);
 
 export function getModuleById(id: string): NoxtillModuleDef | undefined {
   return MODULE_MAP.get(id);
@@ -297,6 +353,9 @@ export function getDependentModulesForDisable(
 ): NoxtillModuleDef[] {
   const currentSet = new Set(currentlyEnabledIds);
   return NOXTILL_MODULE_REGISTRY.filter(
-    (m) => currentSet.has(m.id) && m.id !== moduleId && m.requires.includes(moduleId),
+    (m) =>
+      currentSet.has(m.id) &&
+      m.id !== moduleId &&
+      m.requires.includes(moduleId),
   );
 }
