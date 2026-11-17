@@ -204,17 +204,17 @@ export function ChatWidget() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={open ? "Close chat" : "Open chat"}
-        className="relative h-14 w-14 transition-transform hover:scale-105 sm:h-[84px] sm:w-[84px]"
+        aria-label={open ? "Close chat" : "Ask Noxtill AI"}
+        aria-expanded={open}
+        className="flex items-center gap-3 rounded-full bg-[#0C4B3B] py-2.5 pl-3 pr-6 text-left shadow-[0_14px_32px_-8px_rgba(7,51,40,0.55)] ring-1 ring-white/10 transition-transform hover:scale-[1.03] hover:bg-[#0F5A47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35D492]"
       >
-        <Image
-          src={ROBOT_IMAGE}
-          alt="Noxtill AI Assistant"
-          fill
-          sizes="(min-width: 640px) 84px, 56px"
-          priority
-          className="object-contain drop-shadow-[0_14px_28px_rgba(13,21,18,0.35)]"
-        />
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-white/90 sm:h-11 sm:w-11">
+          <Image src="/icon.png" alt="" width={26} height={26} priority className="h-[26px] w-[26px] object-contain" />
+        </span>
+        <span className="flex flex-col leading-tight">
+          <span className="font-display text-[15px] font-bold text-white sm:text-[16px]">Ask Noxtill AI</span>
+          <span className="text-[12px] text-white/75 sm:text-[12.5px]">Sales &amp; support</span>
+        </span>
       </button>
     </div>
   );
