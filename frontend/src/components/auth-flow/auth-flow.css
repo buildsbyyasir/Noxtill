@@ -11,11 +11,11 @@
   box-sizing: border-box;
 }
 .nx-flow a {
-  color: #0b6e3b;
+  color: #0c4b3b;
   text-decoration: none;
 }
 .nx-flow a:hover {
-  color: #095a31;
+  color: #093a2e;
   text-decoration: underline;
 }
 .nx-flow input,
@@ -25,21 +25,21 @@
 }
 .nx-flow input:focus,
 .nx-flow textarea:focus {
-  outline: 2px solid #12a150;
+  outline: 2px solid rgba(12, 75, 59, 0.25);
   outline-offset: 0;
-  border-color: #12a150 !important;
+  border-color: #0c4b3b !important;
 }
 .nx-flow button:disabled {
   cursor: not-allowed !important;
 }
 .nx-hover-soft:hover:not(:disabled) {
-  background: #f8fafc !important;
+  background: #f7f9f8 !important;
 }
 .nx-hover-primary:hover:not(:disabled) {
-  background: #095a31 !important;
+  background: #093a2e !important;
 }
 .nx-hover-confirm:hover:not(:disabled) {
-  background: #0a7540 !important;
+  background: #093a2e !important;
 }
 .nx-hover-row:hover {
   background: #f1f5f9 !important;
@@ -117,4 +117,15 @@
     zoom: 0.75;
     min-height: calc(100vh / 0.75);
   }
+}
+
+.nx-flow a.nx-tab:hover {
+  text-decoration: none;
+}
+
+/* Headings use Plus Jakarta Sans here, not the app-wide heading font. */
+.nx-flow h1,
+.nx-flow h2,
+.nx-flow h3 {
+  font-family: var(--font-nx-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
 }

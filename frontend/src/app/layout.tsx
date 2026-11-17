@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { rootDmSans as dmSans, rootJetBrainsMono as jetbrainsMono, rootPoppins as poppins } from "@/fonts";
 import { AppProviders } from "@/providers/app-providers";
+import { Analytics } from "@/components/seo/Analytics";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://noxtill.com"),
+  verification: { google: "2hS23xy5UoqugXptOYtmQIhY3Xg0BdZc1YzRytYwTq0" },
   title: "Noxtill",
   description: "The WhatsApp-first business platform for local businesses.",
   openGraph: {
@@ -76,6 +78,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         <AppProviders>{children}</AppProviders>
+        <Analytics />
       </body>
     </html>
   );

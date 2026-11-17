@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
-import { OnboardingFlow } from "@/components/onboarding-flow/onboarding-flow";
+import { OnboardingV2Flow } from "@/components/onboarding-v2/onboarding-v2-flow";
 
 /** Auth & Onboarding Steps 2–5 (owner only; resumes from the server-side draft). */
 export default function OnboardingPage() {
@@ -20,5 +20,5 @@ export default function OnboardingPage() {
   }, [hasHydrated, isAuthenticated, user, router]);
 
   if (!hasHydrated || !isAuthenticated || !user || user.role !== "owner") return null;
-  return <OnboardingFlow />;
+  return <OnboardingV2Flow />;
 }

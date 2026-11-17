@@ -1,26 +1,27 @@
 "use client";
 
 import type { CSSProperties, InputHTMLAttributes, ReactNode } from "react";
+import Link from "next/link";
 import { useState } from "react";
 
 /* Shared pieces of "Layout A" (Login, Signup, Check email, Confirmed, Forgot, Reset) — every value
  * below is lifted from Noxtill Auth & Onboarding.dc.html. */
 
 export const C = {
-  ink: "#0F172A",
-  secondary: "#64748B",
-  muted: "#94A3B8",
-  slate: "#475569",
-  hairline: "#ECEFF3",
-  inputBorder: "#E2E8F0",
-  divider: "#E8EBF0",
-  primary: "#0B6E3B",
-  confirm: "#0B8A49",
-  active: "#12A150",
-  complete: "#0E8A4A",
-  mint: "#DCF3E5",
-  mintSoft: "#F3FAF6",
-  danger: "#DC2626",
+  ink: "#182420",
+  secondary: "#4A5A53",
+  muted: "#6A7972",
+  slate: "#4A5A53",
+  hairline: "#E4E7E5",
+  inputBorder: "#E4E7E5",
+  divider: "#E7EAE8",
+  primary: "#0C4B3B",
+  confirm: "#0C4B3B",
+  active: "#0C4B3B",
+  complete: "#0C4B3B",
+  mint: "#E6F4ED",
+  mintSoft: "#E6F4ED",
+  danger: "#B94A3D",
 };
 
 export function AuthCard({ children, wide, padding, style }: { children: ReactNode; wide?: boolean; padding?: string; style?: CSSProperties }) {
@@ -29,11 +30,10 @@ export function AuthCard({ children, wide, padding, style }: { children: ReactNo
       className="nx-auth-card"
       style={{
         width: "100%",
-        maxWidth: wide ? 520 : 470,
-        border: `1px solid ${C.hairline}`,
-        borderRadius: 22,
-        padding: padding ?? "40px 36px 32px",
-        boxShadow: "0 18px 50px -24px rgba(15,23,42,.16)",
+        maxWidth: wide ? 520 : 440,
+        borderRadius: 24,
+        padding: padding ?? "26px 32px 28px",
+        boxShadow: "0 24px 64px rgba(4,34,25,0.34)",
         background: "#fff",
         animation: "nxFade .45s ease both",
         ...style,
@@ -44,7 +44,7 @@ export function AuthCard({ children, wide, padding, style }: { children: ReactNo
   );
 }
 
-export function LogoN({ width = 108 }: { width?: number }) {
+export function LogoN({ width = 64 }: { width?: number }) {
   return (
     <div style={{ display: "flex", justifyContent: "center" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- brand asset rendered at an exact design width */}
@@ -53,21 +53,21 @@ export function LogoN({ width = 108 }: { width?: number }) {
   );
 }
 
-export function Title({ children, size = 32, margin = "20px 0 6px" }: { children: ReactNode; size?: number; margin?: string }) {
+export function Title({ children, size = 25, margin = "8px 0 4px" }: { children: ReactNode; size?: number; margin?: string }) {
   return (
-    <h1 style={{ fontSize: size, lineHeight: 1.15, fontWeight: 800, letterSpacing: "-.02em", textAlign: "center", margin, color: C.ink }}>
+    <h1 style={{ fontSize: size, lineHeight: 1.15, fontWeight: 700, letterSpacing: "-.02em", textAlign: "center", margin, color: C.ink }}>
       {children}
     </h1>
   );
 }
 
-export function Subtitle({ children, size = 17, margin = "0 0 26px", lineHeight }: { children: ReactNode; size?: number; margin?: string; lineHeight?: number }) {
+export function Subtitle({ children, size = 14, margin = "0 0 16px", lineHeight }: { children: ReactNode; size?: number; margin?: string; lineHeight?: number }) {
   return <p style={{ fontSize: size, color: C.secondary, textAlign: "center", margin, lineHeight }}>{children}</p>;
 }
 
 export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} style={{ display: "block", fontSize: 14, fontWeight: 700, marginBottom: 8, color: C.ink }}>
+    <label htmlFor={htmlFor} style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: C.ink }}>
       {children}
     </label>
   );
@@ -75,17 +75,45 @@ export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor
 
 const inputStyle: CSSProperties = {
   width: "100%",
-  height: 52,
+  height: 42,
   border: `1px solid ${C.inputBorder}`,
   borderRadius: 12,
-  padding: "0 16px",
-  fontSize: 16,
+  padding: "0 14px",
+  fontSize: 14,
   color: C.ink,
-  background: "#fff",
+  background: "#F3F5F4",
 };
 
-export function TextField({ style, invalid, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
-  return <input {...props} style={{ ...inputStyle, ...(invalid ? { border: `1px solid ${C.danger}` } : null), ...style }} />;
+export function MailIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </svg>
+  );
+}
+
+export function LockIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="11" width="18" height="11" rx="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  );
+}
+
+const leadingIcon: CSSProperties = { position: "absolute", left: 14, top: 13, color: C.secondary, pointerEvents: "none", display: "flex" };
+
+export function TextField({ style, invalid, icon, ...props }: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; icon?: ReactNode }) {
+  const own: CSSProperties = { ...inputStyle, ...(icon ? { paddingLeft: 40 } : null), ...(invalid ? { border: `1px solid ${C.danger}` } : null) };
+  if (!icon) return <input {...props} style={{ ...own, ...style }} />;
+  // Spacing the caller passes (marginBottom) belongs on the wrapper so the icon stays inside the field.
+  return (
+    <div style={{ position: "relative", ...style }}>
+      <span style={leadingIcon}>{icon}</span>
+      <input {...props} style={own} />
+    </div>
+  );
 }
 
 export function PasswordField({
@@ -96,6 +124,7 @@ export function PasswordField({
   autoComplete,
   id,
   invalid,
+  icon = true,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -104,10 +133,16 @@ export function PasswordField({
   autoComplete?: string;
   id?: string;
   invalid?: boolean;
+  icon?: boolean;
 }) {
   const [show, setShow] = useState(false);
   return (
     <div style={{ position: "relative", marginBottom }}>
+      {icon && (
+        <span style={leadingIcon}>
+          <LockIcon />
+        </span>
+      )}
       <input
         id={id}
         type={show ? "text" : "password"}
@@ -115,15 +150,15 @@ export function PasswordField({
         value={value}
         autoComplete={autoComplete}
         onChange={(e) => onChange(e.target.value)}
-        style={{ ...inputStyle, padding: "0 48px 0 16px", ...(invalid ? { border: `1px solid ${C.danger}` } : null) }}
+        style={{ ...inputStyle, padding: icon ? "0 44px 0 40px" : "0 44px 0 14px", ...(invalid ? { border: `1px solid ${C.danger}` } : null) }}
       />
       <button
         type="button"
         onClick={() => setShow((v) => !v)}
         aria-label={show ? "Hide password" : "Show password"}
-        style={{ position: "absolute", right: 8, top: 8, width: 36, height: 36, border: 0, background: "transparent", cursor: "pointer", color: C.secondary, display: "grid", placeItems: "center" }}
+        style={{ position: "absolute", right: 6, top: 3, width: 36, height: 36, border: 0, background: "transparent", cursor: "pointer", color: C.secondary, display: "grid", placeItems: "center" }}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
           <circle cx="12" cy="12" r="3" />
           {show && <path d="M3 3l18 18" />}
@@ -173,7 +208,7 @@ export function PrimaryButton({
   onClick,
   type = "button",
   disabled,
-  height = 56,
+  height = 42,
   background = C.primary,
   hover = "primary",
   style,
@@ -200,8 +235,8 @@ export function PrimaryButton({
         borderRadius: 12,
         background,
         color: "#fff",
-        fontSize: 17,
-        fontWeight: 700,
+        fontSize: 14,
+        fontWeight: 600,
         cursor: "pointer",
         display: "flex",
         alignItems: "center",
@@ -216,11 +251,11 @@ export function PrimaryButton({
   );
 }
 
-export function OrDivider({ label, margin = "22px 0" }: { label: string; margin?: string }) {
+export function OrDivider({ label, margin = "14px 0" }: { label: string; margin?: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14, margin }}>
       <div style={{ height: 1, background: C.divider, flex: 1 }} />
-      <span style={{ fontSize: 14, color: C.muted }}>{label}</span>
+      <span style={{ fontSize: 12, color: C.secondary }}>{label}</span>
       <div style={{ height: 1, background: C.divider, flex: 1 }} />
     </div>
   );
@@ -256,7 +291,7 @@ export function BackToLogin({ onClick }: { onClick: () => void }) {
 
 export function GoogleIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
       <path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.6z" />
       <path fill="#34A853" d="M12 24c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3A11.9 11.9 0 0 0 12 24z" />
       <path fill="#FBBC05" d="M5.6 14.7a7 7 0 0 1 0-4.6v-3H1.8a12 12 0 0 0 0 10.7z" />
@@ -267,7 +302,7 @@ export function GoogleIcon() {
 
 export function MicrosoftIcon() {
   return (
-    <svg width="19" height="19" viewBox="0 0 21 21" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 21 21" aria-hidden>
       <path fill="#F25022" d="M0 0h10v10H0z" />
       <path fill="#7FBA00" d="M11 0h10v10H11z" />
       <path fill="#00A4EF" d="M0 11h10v10H0z" />
@@ -278,7 +313,7 @@ export function MicrosoftIcon() {
 
 export function FacebookIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden>
       <circle cx="12" cy="12" r="12" fill="#1877F2" />
       <path fill="#fff" d="M15.1 15.5l.5-3.5h-3.3V9.8c0-1 .5-1.9 2-1.9h1.5V5c0 0-1.4-.2-2.7-.2-2.8 0-4.6 1.7-4.6 4.7V12H5.4v3.5h3.1V24c.6.1 1.3.1 1.9.1s1.3 0 1.9-.1v-8.5h2.8z" />
     </svg>
@@ -297,7 +332,7 @@ export function PasskeyIcon() {
   );
 }
 
-export function SocialButton({ children, onClick, disabled, title }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string }) {
+export function SocialButton({ children, onClick, disabled, title, tone = "plain" }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string; tone?: "plain" | "mint" }) {
   return (
     <button
       type="button"
@@ -310,12 +345,12 @@ export function SocialButton({ children, onClick, disabled, title }: { children:
         alignItems: "center",
         justifyContent: "center",
         gap: 12,
-        height: 54,
-        border: `1px solid ${C.inputBorder}`,
-        background: "#fff",
+        height: 38,
+        border: `1px solid ${tone === "mint" ? "#CFE6DA" : "#DCE1DF"}`,
+        background: tone === "mint" ? C.mint : "#fff",
         borderRadius: 12,
-        fontSize: 16,
-        fontWeight: 600,
+        fontSize: 14,
+        fontWeight: 500,
         color: C.ink,
         cursor: "pointer",
         width: "100%",
@@ -332,5 +367,47 @@ export function FormError({ message }: { message?: string | null }) {
     <p role="alert" style={{ margin: "-6px 0 14px", fontSize: 14, color: C.danger, fontWeight: 600, lineHeight: 1.45 }}>
       {message}
     </p>
+  );
+}
+
+/** Logo, headline and the Sign In / Sign Up switch shared by the login and signup cards. */
+export function AuthHeader({ active }: { active: "signin" | "signup" | null }) {
+  const tab = (isActive: boolean): CSSProperties => ({
+    display: "block",
+    textAlign: "center",
+    borderRadius: 999,
+    padding: "8px 0",
+    fontSize: 14,
+    whiteSpace: "nowrap",
+    textDecoration: "none",
+    ...(isActive
+      ? { background: "linear-gradient(90deg,#8BE6BD,#5BD69F)", color: "#07382B", fontWeight: 600, boxShadow: "0 1px 2px rgba(0,0,0,.06)" }
+      : { color: C.secondary, fontWeight: 500 }),
+  });
+  return (
+    <>
+      <LogoN />
+      <Title>Set up your workspace</Title>
+      <Subtitle margin="0 0 16px">2 minutes. No credit card.</Subtitle>
+      {active && (
+        <div role="tablist" aria-label="Authentication mode" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderRadius: 999, background: "#F1F3F2", padding: 4, marginBottom: 16 }}>
+          <Link role="tab" aria-selected={active === "signin"} href="/login" className="nx-tab" style={tab(active === "signin")}>
+            Sign In
+          </Link>
+          <Link role="tab" aria-selected={active === "signup"} href="/signup" className="nx-tab" style={tab(active === "signup")}>
+            Sign Up
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function FormHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <h2 style={{ fontSize: 18, fontWeight: 700, color: C.ink, margin: 0 }}>{title}</h2>
+      <p style={{ fontSize: 12, color: C.secondary, margin: "2px 0 0" }}>{subtitle}</p>
+    </div>
   );
 }
