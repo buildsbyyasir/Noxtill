@@ -26,7 +26,6 @@ yarn-error.log*
 Thumbs.db
 *.pem
 .idea/
-temp_auto_push.bat
 
 # ── Backend (NestJS + Prisma) ────────────────────────────────────────────
 backend/dist/
@@ -58,4 +57,3 @@ docs/Logo asset and green panel/
 config.bat
 docs/Noxtill Pages/
 docs/policies/.gitignore
-branch_structure.json
