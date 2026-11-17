@@ -33,7 +33,7 @@ export function FooterNewsletter() {
         setErr(false);
         setEmail("");
         setTried(false);
-        setMsg("Request received — this address will be added to Noxtill updates.");
+        setMsg("Subscription request received. Noxtill will process your email address.");
       })
       .catch(() => {
         setBusy(false);
