@@ -8,21 +8,20 @@ import { login as loginRequest, type SignInStep } from "@/lib/auth-api";
 import { toast } from "@/lib/toast";
 import {
   AuthCard,
-  ArrowRight,
+  AuthHeader,
   C,
   FieldLabel,
   FormError,
-  LogoN,
+  FormHeading,
+  MailIcon,
   OrDivider,
   PasswordField,
   PasskeyIcon,
   PrimaryButton,
   SocialButton,
-  Subtitle,
   TextField,
-  Title,
 } from "@/components/auth-flow/auth-ui";
-import { SocialButtons, useAuthProviders } from "@/components/auth-flow/social-buttons";
+import { SocialButtons, anySocialProvider, useAuthProviders } from "@/components/auth-flow/social-buttons";
 import { isPasskeyCancel, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 import { establishSession } from "@/components/auth-flow/session";
 import { SignInSteps } from "@/components/auth-flow/sign-in-steps";
@@ -109,12 +108,13 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
     }
   }
 
+  const passkeyAvailable = Boolean(providers?.passkeys && passkeysSupported());
+  const showSocialDivider = anySocialProvider(providers) || passkeyAvailable;
+
   return (
     <>
       <AuthCard>
-        <LogoN />
-        <Title>Welcome back</Title>
-        <Subtitle>Log in to your account</Subtitle>
+        <AuthHeader active={step ? null : "signin"} />
 
         {step ? (
           <SignInSteps
@@ -127,7 +127,7 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
           />
         ) : (
           <>
-            <SocialButtons />
+            <FormHeading title="Welcome back" subtitle="Sign in to your account" />
             <form key="credentials" onSubmit={onSubmit} noValidate>
               <FieldLabel htmlFor="email">Email</FieldLabel>
               <TextField
@@ -135,76 +135,77 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
                 type="text"
                 inputMode="email"
                 autoComplete="username"
-                placeholder="you@company.com"
+                placeholder="Enter your email"
+                icon={<MailIcon />}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                style={{ marginBottom: 16 }}
+                style={{ marginBottom: 14 }}
               />
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              <PasswordField id="password" value={password} onChange={setPassword} placeholder="Enter your password" autoComplete="current-password" />
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 22 }}>
+              <PasswordField id="password" value={password} onChange={setPassword} placeholder="Enter your password" autoComplete="current-password" marginBottom={12} />
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={remember}
                   onClick={() => setRemember((v) => !v)}
-                  style={{ display: "flex", alignItems: "center", gap: 10, border: 0, background: "transparent", padding: 0, cursor: "pointer", fontSize: 15, color: C.ink, fontWeight: 500 }}
+                  style={{ display: "flex", alignItems: "center", gap: 8, border: 0, background: "transparent", padding: 0, cursor: "pointer", fontSize: 12, color: C.ink, fontWeight: 500 }}
                 >
                   <span
                     style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 6,
+                      width: 16,
+                      height: 16,
+                      borderRadius: 4,
                       display: "grid",
                       placeItems: "center",
                       background: remember ? C.active : "#fff",
-                      border: remember ? "0" : "1.8px solid #CBD5E1",
+                      border: remember ? "0" : "1.5px solid #B7C2BC",
                       color: "#fff",
                     }}
                   >
                     {remember && (
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m5 13 4 4L19 7" />
                       </svg>
                     )}
                   </span>
                   Remember me
                 </button>
-                <Link href="/forgot-password" style={{ fontSize: 15, fontWeight: 600 }}>
+                <Link href="/forgot-password" style={{ fontSize: 12, fontWeight: 600 }}>
                   Forgot password?
                 </Link>
               </div>
               <Turnstile onToken={setTurnstileToken} />
               <FormError message={error} />
               <PrimaryButton type="submit" disabled={submitting}>
-                {submitting ? "Logging in…" : "Log In"}
-                <ArrowRight />
+                {submitting ? "Signing in…" : "Sign In"}
               </PrimaryButton>
             </form>
-            {providers?.passkeys && passkeysSupported() && (
-              <>
-                <OrDivider label="or" margin="18px 0" />
-                <SocialButton onClick={onPasskey} disabled={passkeyBusy || submitting}>
+            {showSocialDivider && <OrDivider label="or" />}
+            <SocialButtons withDivider={false} />
+            {passkeyAvailable && (
+              <div style={{ marginTop: 8 }}>
+                <SocialButton tone="mint" onClick={onPasskey} disabled={passkeyBusy || submitting}>
                   <PasskeyIcon />
-                  {passkeyBusy ? "Waiting for your passkey…" : "Continue with a passkey"}
+                  {passkeyBusy ? "Waiting for your passkey…" : "Continue with Passkey"}
                 </SocialButton>
-              </>
+              </div>
             )}
-            <p style={{ textAlign: "center", fontSize: 15, color: C.secondary, margin: "20px 0 0" }}>
+            <p style={{ textAlign: "center", fontSize: 12, color: C.secondary, margin: "14px 0 0" }}>
               Don&apos;t have an account?{" "}
               <Link href="/signup" style={{ fontWeight: 700 }}>
-                Create new account
+                Sign Up now
               </Link>
             </p>
           </>
         )}
       </AuthCard>
-      <p style={{ fontSize: 13, color: C.muted, display: "flex", gap: 14, alignItems: "center", margin: 0, flexWrap: "wrap", justifyContent: "center" }}>
+      <p style={{ fontSize: 12, color: "rgba(255,255,255,.78)", display: "flex", gap: 14, alignItems: "center", margin: 0, flexWrap: "wrap", justifyContent: "center" }}>
         <span>©2026 Noxtill LLC. All Rights Reserved.</span>
         <span>|</span>
-        <Link href="/legal/privacy">Privacy Policy</Link>
+        <Link href="/legal/privacy" style={{ color: "inherit" }}>Privacy Policy</Link>
         <span>|</span>
-        <Link href="/privacy/choices">Manage Cookies</Link>
+        <Link href="/privacy/choices" style={{ color: "inherit" }}>Manage Cookies</Link>
       </p>
     </>
   );
