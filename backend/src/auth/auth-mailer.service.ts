@@ -89,7 +89,7 @@ export class AuthMailerService {
   sendPasswordReset(to: string, url: string, ttlMinutes = 15) {
     return this.send({
       to,
-      subject: 'Reset your Noxtill password',
+      subject: 'Reset Your Noxtill Password',
       heading: 'Reset your password',
       body: 'We received a request to reset the password for this Noxtill account.',
       cta: 'Set a new password',
@@ -172,8 +172,9 @@ export class AuthMailerService {
           socketTimeout: 20_000,
         });
         await this.smtpTransport.sendMail({
-          from: configuredFrom,
+          from: `Noxtill Accounts <${configuredFrom}>`,
           to: mail.to,
+          replyTo: configuredFrom,
           subject: mail.subject,
           text: `${mail.heading}\n\n${mail.body}\n\n${mail.code ? `Your code: ${mail.code}` : `${mail.cta}: ${mail.url}`}\n\n${mail.footnote}`,
           html: renderHtml(mail),

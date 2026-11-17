@@ -6,12 +6,12 @@ import {
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { BookDemoRequestDto } from './dto/book-demo-request.dto';
+import { sendPublicSmtpMail } from '../common/mail/smtp-delivery';
 
 const SALES_INBOX = 'sales@noxtill.com';
 
 /**
- * Sends the marketing site's "Book a Demo" form straight to Sales — same Resend HTTP API as
- * `messaging/channels/email.service.ts`, called directly here since that service's
+ * Sends the marketing site's "Book a Demo" form straight to Sales, called directly here since the messaging service's
  * `ChannelSendParams` contract requires a tenant `businessId`/`locale` that don't apply to an
  * anonymous public-website lead.
  */
@@ -40,6 +40,16 @@ export class BookDemoService {
     ].filter(Boolean);
 
     try {
+      if (this.config.get<string>('EMAIL_TRANSPORT') === 'smtp') {
+        await sendPublicSmtpMail(this.config, {
+          from: SALES_INBOX,
+          to: SALES_INBOX,
+          replyTo: dto.email,
+          subject: `New demo request — ${dto.businessName}`,
+          text: lines.join('\n\n'),
+        });
+        return;
+      }
       const response = await axios.post<{ id: string }>(
         'https://api.resend.com/emails',
         {
