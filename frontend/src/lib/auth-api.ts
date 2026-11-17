@@ -144,8 +144,6 @@ export interface VerificationStatus {
   codeLength: number;
   /** Minutes an emailed code stays valid. */
   codeTtlMinutes: number;
-  /** Non-production only: the last code sent, so signup works without an email provider. */
-  devVerifyCode?: string;
 }
 
 export interface ResendResult {
