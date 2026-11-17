@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
+import nodemailer, { type Transporter } from 'nodemailer';
+import { readFileSync } from 'fs';
 
 interface AuthEmail {
   to: string;
@@ -25,6 +28,7 @@ interface AuthEmail {
 @Injectable()
 export class AuthMailerService {
   private readonly logger = new Logger(AuthMailerService.name);
+  private smtpTransport?: Transporter;
   /** Last verification code per address, so dev (no email provider) can still finish signup. */
   private readonly devVerifyCodes = new Map<string, string>();
 
@@ -127,6 +131,101 @@ export class AuthMailerService {
     const configuredFrom =
       this.config.get<string>('AUTH_EMAIL_FROM_ADDRESS') ||
       this.config.get<string>('EMAIL_FROM_ADDRESS');
+    if (this.config.get<string>('EMAIL_TRANSPORT') === 'smtp') {
+      const host = this.config.get<string>('SMTP_HOST');
+      const user = this.config.get<string>('SMTP_USER');
+      let pass =
+        this.config.get<string>('SMTP_PASSWORD') ??
+        this.config.get<string>('SMTP_PASS');
+      const passwordFile = this.config.get<string>('SMTP_PASSWORD_FILE');
+      if (!pass && passwordFile) {
+        try {
+          pass = readFileSync(passwordFile, 'utf8').replace(/\r?\n$/, '');
+        } catch {
+          this.logger.error('SMTP password file is unavailable');
+          return false;
+        }
+      }
+      const port = Number(this.config.get<string>('SMTP_PORT') ?? '587');
+      if (
+        !host ||
+        !user ||
+        !pass ||
+        !configuredFrom ||
+        !Number.isInteger(port) ||
+        port < 1 ||
+        port > 65535
+      ) {
+        this.logger.error('SMTP email configuration is incomplete');
+        return false;
+      }
+      try {
+        const secure = port === 465;
+        this.smtpTransport ??= nodemailer.createTransport({
+          host,
+          port,
+          secure,
+          requireTLS: !secure,
+          auth: { user, pass },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
+        });
+        await this.smtpTransport.sendMail({
+          from: configuredFrom,
+          to: mail.to,
+          subject: mail.subject,
+          text: `${mail.heading}\n\n${mail.body}\n\n${mail.code ? `Your code: ${mail.code}` : `${mail.cta}: ${mail.url}`}\n\n${mail.footnote}`,
+          html: renderHtml(mail),
+        });
+        return true;
+      } catch (err) {
+        this.logger.error(
+          `SMTP failed to deliver ${mail.label} to ${mail.to}`,
+          err instanceof Error ? err.name : undefined,
+        );
+        return false;
+      }
+    }
+    if (this.config.get<string>('EMAIL_TRANSPORT') === 'ses') {
+      if (!configuredFrom) {
+        this.logger.error('SES sender address is not configured');
+        return false;
+      }
+      try {
+        const ses = new SESv2Client({
+          region:
+            this.config.get<string>('AWS_REGION') ??
+            this.config.get<string>('S3_REGION') ??
+            'us-east-1',
+        });
+        await ses.send(
+          new SendEmailCommand({
+            FromEmailAddress: configuredFrom,
+            Destination: { ToAddresses: [mail.to] },
+            Content: {
+              Simple: {
+                Subject: { Data: mail.subject, Charset: 'UTF-8' },
+                Body: {
+                  Text: {
+                    Data: `${mail.heading}\n\n${mail.body}\n\n${mail.code ? `Your code: ${mail.code}` : `${mail.cta}: ${mail.url}`}\n\n${mail.footnote}`,
+                    Charset: 'UTF-8',
+                  },
+                  Html: { Data: renderHtml(mail), Charset: 'UTF-8' },
+                },
+              },
+            },
+          }),
+        );
+        return true;
+      } catch (err) {
+        this.logger.error(
+          `SES failed to deliver ${mail.label} to ${mail.to}`,
+          err instanceof Error ? err.name : undefined,
+        );
+        return false;
+      }
+    }
     if (!apiKey || !configuredFrom) {
       // Never log the code or link itself (spec §11) — dev reads codes from the check-email screen.
       this.logger.warn(

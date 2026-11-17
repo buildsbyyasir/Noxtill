@@ -1,0 +1,17 @@
+{
+  "Rules": [
+    {
+      "ID": "ExpireDeploymentArtifacts",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "artifacts/" },
+      "Expiration": { "Days": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+    },
+    {
+      "ID": "KeepDatabaseBackupsFor30Days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "backups/mysql/" },
+      "Expiration": { "Days": 30 }
+    }
+  ]
+}

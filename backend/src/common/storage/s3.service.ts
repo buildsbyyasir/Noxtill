@@ -44,10 +44,16 @@ export class S3Service {
   private readonly localSigningSecret: Buffer;
 
   constructor(private readonly config: ConfigService) {
-    this.bucket = this.config.get<string>('S3_BUCKET', 'noxtill-dev');
+    const configuredBucket = this.config.get<string>('S3_BUCKET');
+    this.bucket = configuredBucket || 'noxtill-dev';
     const accessKeyId = this.config.get<string>('S3_ACCESS_KEY_ID');
     const secretAccessKey = this.config.get<string>('S3_SECRET_ACCESS_KEY');
-    this.useLocalStorage = !accessKeyId || !secretAccessKey;
+    // Production tasks use their instance/task IAM role through the SDK default credential chain.
+    this.useLocalStorage =
+      !(accessKeyId && secretAccessKey) &&
+      !(
+        this.config.get<string>('NODE_ENV') === 'production' && configuredBucket
+      );
 
     this.localRoot = path.resolve(
       this.config.get<string>('LOCAL_STORAGE_ROOT') ??
@@ -75,10 +81,9 @@ export class S3Service {
         endpoint: this.config.get<string>('S3_ENDPOINT') || undefined,
         forcePathStyle:
           this.config.get<string>('S3_FORCE_PATH_STYLE') === 'true',
-        credentials: {
-          accessKeyId: accessKeyId!,
-          secretAccessKey: secretAccessKey!,
-        },
+        ...(accessKeyId && secretAccessKey
+          ? { credentials: { accessKeyId, secretAccessKey } }
+          : {}),
       });
     }
   }

@@ -1,0 +1,8 @@
+noxtill.com {
+  encode zstd gzip
+  reverse_proxy frontend:3000
+}
+
+www.noxtill.com, noxill.zentraai.tech {
+  redir https://noxtill.com{uri} permanent
+}

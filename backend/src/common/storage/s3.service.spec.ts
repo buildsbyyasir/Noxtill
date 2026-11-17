@@ -127,6 +127,13 @@ describe('S3Service — local-disk fallback (no real S3 credentials configured)'
 });
 
 describe('S3Service — real S3 mode when credentials are configured', () => {
+  it('uses the instance IAM role in production when a bucket is configured', () => {
+    const service = new S3Service(
+      new ConfigService({ NODE_ENV: 'production', S3_BUCKET: 'noxtill-prod' }),
+    );
+    expect(service.storageMode()).toBe('s3');
+  });
+
   it('never falls back to local disk once real credentials are present', async () => {
     const config = new ConfigService({
       S3_ACCESS_KEY_ID: 'AKIA_TEST',
