@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { DcLogic } from "@/components/site/dc/dc-host";
 import { dcIcon } from "@/components/site/dc/dc-icon";
+import { LANGUAGES, applyLanguage, languageLabel, loadTranslateScript, readLanguage } from "@/lib/site-translate";
 
 /**
  * Component logic of `docs/Noxtill Header Build/NoxtillHeader.dc.html`, ported verbatim. Changes:
@@ -8,7 +9,7 @@ import { dcIcon } from "@/components/site/dc/dc-icon";
  * width is fixed so server and client render the same markup — the real width is read on mount.
  */
 type Props = { previewMenu?: string; forceMobile?: boolean; collapseUtility?: boolean };
-type State = { open: string | null; w: number; scrolled: boolean; drawer: boolean; sect: string | null; acc?: number | null };
+type State = { open: string | null; w: number; scrolled: boolean; drawer: boolean; sect: string | null; acc?: number | null; langOpen?: boolean; lang?: string };
 
 export class HeaderLogic extends DcLogic<Props, State> {
   state: State = { open: null, w: 1400, scrolled: false, drawer: false, sect: null };
@@ -77,11 +78,13 @@ export class HeaderLogic extends DcLogic<Props, State> {
       if (s !== this.state.scrolled) this.setState({ scrolled: s });
     };
     this.onDown = (e) => {
+      if (this.state.langOpen && !(e.target as HTMLElement | null)?.closest?.("[data-nx-lang]")) this.setState({ langOpen: false });
       if (this.state.open && this.root && !this.root.contains(e.target as Node)) this.close();
     };
     this.onKey = (e) => {
       if (e.key !== "Escape") return;
       const o = this.state.open;
+      if (this.state.langOpen) this.setState({ langOpen: false });
       if (o) {
         this.close();
         this.trig[o]?.focus();
@@ -93,6 +96,12 @@ export class HeaderLogic extends DcLogic<Props, State> {
     document.addEventListener("keydown", this.onKey);
     this.onResize();
     this.onScroll();
+    // The language cookie is only readable in the browser, so it is applied after mount.
+    const lang = readLanguage();
+    if (lang !== "en") {
+      this.setState({ lang });
+      loadTranslateScript();
+    }
   }
   componentDidUpdate(prev: Props) {
     if (prev.previewMenu !== this.props.previewMenu) this.setState({ open: this.props.previewMenu && this.props.previewMenu !== "none" ? this.props.previewMenu : null });
@@ -201,6 +210,18 @@ export class HeaderLogic extends DcLogic<Props, State> {
     });
     const mroot = [sec("platform", "Platform"), sec("ai", "AI & Intelligence"), sec("solutions", "Solutions"), sec("industries", "Industries"), { label: "Pricing", href: "/pricing", isLink: true, isSect: false }, sec("resources", "Resources")];
     const collapse = (this.props.collapseUtility ?? true) && this.state.scrolled;
+    const cur = this.state.lang || "en";
+    const langs = LANGUAGES.map((l) => ({
+      label: l.label,
+      bg: l.code === cur ? "rgba(24,190,134,.12)" : "transparent",
+      sel: l.code === cur ? "true" : "false",
+      pick: () => {
+        this.setState({ langOpen: false });
+        if (l.code === cur) return;
+        this.setState({ lang: l.code });
+        applyLanguage(l.code);
+      },
+    }));
 
     return {
       rootRef: (el: HTMLElement | null) => {
@@ -209,6 +230,16 @@ export class HeaderLogic extends DcLogic<Props, State> {
       isDesktop: !mobile,
       isMobile: mobile,
       utilH: collapse ? "0px" : "30px",
+      // The language menu hangs below the 30px utility bar, so it can only be clipped while collapsing.
+      utilOverflow: collapse ? "hidden" : "visible",
+      langLabel: languageLabel(cur),
+      langs,
+      langOpen: !!this.state.langOpen && (mobile || !collapse),
+      langRot: this.state.langOpen ? "180deg" : "0deg",
+      toggleLang: () => {
+        if (!this.state.langOpen) loadTranslateScript();
+        this.setState({ langOpen: !this.state.langOpen });
+      },
       barShadow: this.state.scrolled ? "0 8px 24px -14px rgba(6,23,29,.18)" : "none",
       scrimOp: o ? 1 : 0,
       m,

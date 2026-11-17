@@ -208,8 +208,8 @@ export function ChatWidget() {
         aria-expanded={open}
         className="flex items-center gap-3 rounded-full bg-[#0C4B3B] py-2.5 pl-3 pr-6 text-left shadow-[0_14px_32px_-8px_rgba(7,51,40,0.55)] ring-1 ring-white/10 transition-transform hover:scale-[1.03] hover:bg-[#0F5A47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35D492]"
       >
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-white/90 sm:h-11 sm:w-11">
-          <Image src="/icon.png" alt="" width={26} height={26} priority className="h-[26px] w-[26px] object-contain" />
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-white sm:h-11 sm:w-11">
+          <Image src="/brand/noxtill-n.png" alt="" width={26} height={18} priority className="h-auto w-[24px] object-contain" />
         </span>
         <span className="flex flex-col leading-tight">
           <span className="font-display text-[15px] font-bold text-white sm:text-[16px]">Ask Noxtill AI</span>
