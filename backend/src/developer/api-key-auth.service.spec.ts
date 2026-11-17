@@ -65,12 +65,17 @@ describe('ApiKeyAuthService (UPD-BE-081)', () => {
       CAPABILITIES.ADS_MANAGE,
     ]);
 
-    // `lastUsedAt` is updated fire-and-forget (never awaited by `authenticate()`, by design) — give it a moment to land.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const refreshed = await prisma.apiKey.findUniqueOrThrow({
-      where: { id: created.id },
-    });
-    expect(refreshed.lastUsedAt).not.toBeNull();
+    // `lastUsedAt` is updated fire-and-forget (never awaited by `authenticate()`, by design), so
+    // poll for it rather than sleeping a fixed time — a loaded CI DB can take well over 50ms.
+    let lastUsedAt: Date | null = null;
+    for (let attempt = 0; attempt < 50 && !lastUsedAt; attempt++) {
+      const refreshed = await prisma.apiKey.findUniqueOrThrow({
+        where: { id: created.id },
+      });
+      lastUsedAt = refreshed.lastUsedAt;
+      if (!lastUsedAt) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(lastUsedAt).not.toBeNull();
   });
 
   it('rejects an unknown key', async () => {
