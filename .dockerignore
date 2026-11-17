@@ -1,0 +1,18 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/*.log
+.git
+.github
+aws-accesskeys.csv
+noxtil_cli_accessKeys.csv
+my-awskeys.csv
+aws_cli_accessKeys (1).csv
+noxtill-source.tgz
+noxtill-release-*.tgz
+smtp mail info.txt
+deploy/aws/smtp_password
+backend/local-storage

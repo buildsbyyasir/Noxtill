@@ -13,7 +13,7 @@ export const LEGAL_FORM_ROUTES = {
   support: { inbox: 'support@noxtill.com', label: 'Support request' },
   sales: { inbox: 'sales@noxtill.com', label: 'Sales & demo request' },
   privacy: { inbox: 'privacy@noxtill.com', label: 'Privacy request' },
-  general: { inbox: 'contact@noxtill.com', label: 'General enquiry' },
+  general: { inbox: 'info@noxtill.com', label: 'General enquiry' },
   info: { inbox: 'info@noxtill.com', label: 'Information & press request' },
   accessibility: {
     inbox: 'support@noxtill.com',

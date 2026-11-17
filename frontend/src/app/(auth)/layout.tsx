@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import { nxJakarta as jakarta } from "@/fonts";
 import "@/components/auth-flow/auth-flow.css";
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+// Auth pages are never indexed: noindex + nofollow for the whole
+// (auth) group — /login, /signup, /forgot-password, /reset-password,
+// /verify-email, /setup-mfa, /check-email. robots.txt also disallows
+// them, but the meta tag is what removes an already-indexed URL.
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 /** Auth screens: one white card centred on the emerald backdrop (Noxtill auth design). */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {

@@ -1,0 +1,72 @@
+{
+  "__inputs": [
+    { "name": "DS_PROMETHEUS", "label": "Grafana Cloud Metrics", "description": "", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus" }
+  ],
+  "id": null,
+  "uid": "noxtill-production",
+  "title": "Noxtill Production Overview",
+  "tags": ["noxtill", "production"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "title": "Backend scrape", "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "up{job=\"noxtill/backend\"}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }] }, "overrides": [] }
+    },
+    {
+      "id": 2, "title": "Requests per second", "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "sum(rate(noxtill_http_requests_total[5m]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 3, "title": "5xx errors per minute", "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "sum(rate(noxtill_http_requests_total{status_class=\"5xx\"}[5m])) * 60", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 4, "title": "Backend memory", "type": "stat", "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "noxtill_process_resident_memory_bytes", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 5, "title": "Traffic by module", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "sum by (module) (rate(noxtill_http_requests_total[5m]))", "legendFormat": "{{module}}", "refId": "A" }]
+    },
+    {
+      "id": 6, "title": "HTTP failures by module", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "sum by (module, status_class) (rate(noxtill_http_requests_total{status_class=~\"4xx|5xx\"}[5m]))", "legendFormat": "{{module}} {{status_class}}", "refId": "A" }]
+    },
+    {
+      "id": 7, "title": "API p95 response time", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le, module) (rate(noxtill_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{module}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    },
+    {
+      "id": 8, "title": "Key flows and email delivery", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "sum by (flow, outcome) (increase(noxtill_flow_events_total[5m]))", "legendFormat": "{{flow}} {{outcome}}", "refId": "A" }]
+    },
+    {
+      "id": 9, "title": "Backend CPU cores", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "rate(noxtill_process_cpu_seconds_total[5m])", "refId": "A" }]
+    },
+    {
+      "id": 10, "title": "Backend event loop lag", "type": "timeseries", "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "datasource": "${DS_PROMETHEUS}",
+      "targets": [{ "expr": "noxtill_nodejs_eventloop_lag_seconds", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    }
+  ]
+}

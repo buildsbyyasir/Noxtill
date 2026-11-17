@@ -109,7 +109,7 @@ export default function CheckEmailPage() {
       setDeadline(Date.now() + r.resendInSeconds * 1000);
       setCode("");
       setCodeError(null);
-      setNotice({ tone: "success", text: `Updated — we sent a new code to ${r.email}.` });
+      setNotice(r.sent ? { tone: "success", text: `Updated — we sent a new code to ${r.email}.` } : { tone: "danger", text: "Email updated, but we couldn't send the code. Please try again in a minute." });
       await refetch();
       await refreshSession();
     } catch (err) {
@@ -149,7 +149,7 @@ export default function CheckEmailPage() {
       </div>
       <h1 style={{ fontSize: 34, fontWeight: 800, letterSpacing: "-.02em", textAlign: "center", margin: "22px 0 10px" }}>Check your email</h1>
       <p style={{ fontSize: 16.5, color: C.secondary, textAlign: "center", margin: "0 0 24px", lineHeight: 1.55 }}>
-        We sent a {codeLength}-digit code to your email address. Enter it below to verify your account and continue to Step 2.
+        Enter the {codeLength}-digit code from your email to verify your account and continue to Step 2. If it hasn&apos;t arrived, use Resend code below.
       </p>
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, background: C.mintSoft, border: "1px solid #DEF0E6", borderRadius: 14, padding: "14px 16px", marginBottom: 18 }}>
@@ -175,7 +175,7 @@ export default function CheckEmailPage() {
           </span>
         ) : (
           <span style={{ display: "block", minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: 14, color: C.secondary }}>Code sent to</span>
+            <span style={{ display: "block", fontSize: 14, color: C.secondary }}>Verification email</span>
             <span style={{ display: "block", fontSize: 17, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis" }}>{email || "…"}</span>
           </span>
         )}

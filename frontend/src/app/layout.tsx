@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { rootDmSans as dmSans, rootJetBrainsMono as jetbrainsMono, rootPoppins as poppins } from "@/fonts";
 import { AppProviders } from "@/providers/app-providers";
-import { Analytics } from "@/components/seo/Analytics";
+import Analytics from "@/components/seo/Analytics";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://noxtill.com"),
-  verification: { google: "2hS23xy5UoqugXptOYtmQIhY3Xg0BdZc1YzRytYwTq0" },
   title: "Noxtill",
   description: "The WhatsApp-first business platform for local businesses.",
   openGraph: {
@@ -40,6 +39,14 @@ export const metadata: Metadata = {
     ],
     shortcut: "/favicon.png?v=3",
     apple: "/apple-icon.png?v=3",
+  },
+  // Search Console verification (16 Nov 2026, account Malik Fayyaz):
+  // property https://noxtill.com/ is already verified via DNS TXT, so
+  // this tag is optional — but it is the correct code for the property
+  // if the tag method is used. No Bing msvalidate.01 code exists: Bing
+  // verified ownership automatically via the Search Console import.
+  verification: {
+    google: "2hS23xy5UoqugXptOYtmQIhY3Xg0BdZc1YzRytYwTq0",
   },
 };
 

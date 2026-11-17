@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   // The build outgrew Vercel's 8 GB build container (the compile worker was OOM-killed). Lower peak
   // memory, per Next's memory-usage guide (node_modules/next/dist/docs/01-app/02-guides/memory-usage.md).
   experimental: {
@@ -11,6 +12,8 @@ const nextConfig: NextConfig = {
   },
   enablePrerenderSourceMaps: false,
   productionBrowserSourceMaps: false,
+  // Do not advertise the framework in the X-Powered-By header.
+  poweredByHeader: false,
   webpack: (config, { dev }) => {
     // Keep webpack's module cache out of memory in production builds.
     if (!dev) config.cache = false;
@@ -21,25 +24,13 @@ const nextConfig: NextConfig = {
   turbopack: {},
   images: {
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
+    // Serve modern formats first (SEO / Core Web Vitals), with automatic
+    // fallback for older browsers. Added 16 Nov 2026.
     formats: ["image/avif", "image/webp"],
   },
   async headers() {
     // Spec §7.4: the reset page never leaks its URL (token) through the Referer header.
-    return [
-      // Site-wide baseline security headers (no CSP here: it needs a per-script audit).
-      {
-        source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" },
-        ],
-      },
-      // Static brand/marketing assets are safe to cache for a day.
-      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
-      { source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
-    ];
+    return [{ source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] }];
   },
   async redirects() {
     return [
@@ -64,12 +55,18 @@ const nextConfig: NextConfig = {
       { source: "/privacy-choices", destination: "/privacy/choices", permanent: true },
       // The real blog (docs/Noxtill Header Build/Blog*.dc.html) replaced the placeholder resources page.
       { source: "/resources/blog", destination: "/blog", permanent: true },
+      // One canonical auth URL: /login. /signin was a temporary 307;
+      // made permanent (308) 16 Nov 2026 — same for /platform/finance,
+      // which permanently lives at /platform/finance-accounting.
+      { source: "/signin", destination: "/login", permanent: true },
+      {
+        source: "/platform/finance",
+        destination: "/platform/finance-accounting",
+        permanent: true,
+      },
       // The marketing header/pages (docs/Noxtill Header Build) link to their own URL scheme. Where an
       // equivalent page already exists, send visitors there (temporary: these URLs may get their own
       // pages). Destinations were checked to exist.
-      // Permanent: /login is the canonical auth URL; Finance moved to finance-accounting.
-      { source: "/signin", destination: "/login", permanent: true },
-      { source: "/platform/finance", destination: "/platform/finance-accounting", permanent: true },
       ...(
         [
           ["/demo", "/book-a-demo"],
