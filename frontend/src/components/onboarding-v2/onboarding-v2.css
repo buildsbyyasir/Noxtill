@@ -1,0 +1,16 @@
+@keyframes nxIndeterminate {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(60%); }
+  100% { transform: translateX(220%); }
+}
+.nx-indeterminate { animation: nxIndeterminate 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nx-indeterminate { animation: none; transform: translateX(0); width: 100%; opacity: 0.5; }
+}
+
+/* Design uses Plus Jakarta Sans for headings; the app-wide heading font would otherwise win. */
+.nx-flow h1,
+.nx-flow h2,
+.nx-flow h3 {
+  font-family: var(--font-nx-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+}

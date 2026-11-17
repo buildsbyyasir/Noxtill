@@ -30,14 +30,7 @@ interface AuthEmail {
 export class AuthMailerService {
   private readonly logger = new Logger(AuthMailerService.name);
   private smtpTransport?: Transporter;
-  /** Last verification code per address, so dev (no email provider) can still finish signup. */
-  private readonly devVerifyCodes = new Map<string, string>();
-
   constructor(private readonly config: ConfigService) {}
-
-  getLatestDevVerifyCode(email: string): string | undefined {
-    return this.devVerifyCodes.get(email.toLowerCase());
-  }
 
   frontendUrl(path: string): string {
     const base = (
@@ -47,9 +40,6 @@ export class AuthMailerService {
   }
 
   sendVerifyCode(to: string, code: string, ttlMinutes: number) {
-    if (this.config.get<string>('NODE_ENV') !== 'production') {
-      this.devVerifyCodes.set(to.toLowerCase(), code);
-    }
     return this.send({
       to,
       subject: `${code} is your Noxtill verification code`,
@@ -71,9 +61,6 @@ export class AuthMailerService {
     ttlMinutes: number,
     purpose: 'login_device' | 'link_email',
   ) {
-    if (this.config.get<string>('NODE_ENV') !== 'production') {
-      this.devVerifyCodes.set(to.toLowerCase(), code);
-    }
     const link = purpose === 'link_email';
     return this.send({
       to,
@@ -241,7 +228,7 @@ export class AuthMailerService {
       }
     }
     if (!apiKey || !configuredFrom) {
-      // Never log the code or link itself (spec §11) — dev reads codes from the check-email screen.
+      // Never log or expose the code or link itself (spec §11).
       this.logger.warn(
         `Email provider not configured — ${mail.label} not sent`,
       );
