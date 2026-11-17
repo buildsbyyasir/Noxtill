@@ -4,6 +4,7 @@ import axios from 'axios';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { readFileSync } from 'fs';
+import { recordFlowEvent } from '../monitoring/metrics';
 
 interface AuthEmail {
   to: string;
@@ -57,6 +58,9 @@ export class AuthMailerService {
       code,
       label: 'email verification code',
       footnote: `This code expires in ${ttlMinutes} minutes and can be used once. Never share it with anyone. If you didn't create a Noxtill account, you can ignore this email.`,
+    }).then((sent) => {
+      recordFlowEvent('otp_email_delivery', sent ? 'success' : 'failure');
+      return sent;
     });
   }
 
@@ -83,6 +87,9 @@ export class AuthMailerService {
       code,
       label: link ? 'link confirmation code' : 'new-device sign-in code',
       footnote: `This code expires in ${ttlMinutes} minutes and can be used once. Never share it. If this wasn't you, change your password — someone may know it.`,
+    }).then((sent) => {
+      recordFlowEvent('signin_email_delivery', sent ? 'success' : 'failure');
+      return sent;
     });
   }
 
@@ -96,6 +103,12 @@ export class AuthMailerService {
       url,
       label: 'password reset link',
       footnote: `This link expires in ${ttlMinutes} minutes and can be used once. If you didn't ask for a reset, you can ignore this email — your password stays the same.`,
+    }).then((sent) => {
+      recordFlowEvent(
+        'password_reset_email_delivery',
+        sent ? 'success' : 'failure',
+      );
+      return sent;
     });
   }
 

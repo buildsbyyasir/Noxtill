@@ -128,6 +128,7 @@ Resources:
           cat > deploy/aws/.env.production <<EOF
           NODE_ENV=production
           PORT=5000
+          METRICS_ENABLED=true
           DATABASE_URL=mysql://noxtill:$MYSQL_PASSWORD@mysql:3306/Noxtill?connection_limit=10
           MYSQL_PASSWORD=$MYSQL_PASSWORD
           MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD
