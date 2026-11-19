@@ -65,9 +65,10 @@ jobs:
             case "$status" in
               Success) exit 0 ;;
               Failed|Cancelled|TimedOut|Cancelling)
+                echo "AWS release command $command_id did not complete successfully. Check its invocation in Systems Manager."
                 aws ssm get-command-invocation --command-id "$command_id" \
                   --instance-id i-073de049d8b59a1c7 \
-                  --query '{Status:Status,Error:StandardErrorContent}' --output json
+                  --query '{Status:Status,ResponseCode:ResponseCode}' --output json
                 exit 1 ;;
             esac
             sleep 20

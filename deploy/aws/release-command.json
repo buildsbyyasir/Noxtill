@@ -26,7 +26,7 @@
           "tar -xzf \"/tmp/noxtill-$sha.tgz\" -C \"$release_dir\"",
           "install -m 600 \"$config_dir/.env.production\" \"$release_dir/deploy/aws/.env.production\"",
           "install -o 1000 -g 1000 -m 400 \"$config_dir/smtp_password\" \"$release_dir/deploy/aws/smtp_password\"",
-          "bash \"$config_dir/backup.sh\"",
+          "bash \"$release_dir/deploy/aws/backup.sh\"",
           "cd \"$release_dir\"",
           "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml config --quiet",
           "docker compose -p aws --env-file deploy/aws/.env.production -f deploy/aws/compose.yml build backend",
