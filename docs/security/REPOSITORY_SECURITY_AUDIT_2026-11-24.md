@@ -62,3 +62,8 @@ The all-ref workflow change must complete its own CI run successfully before it 
 The all-ref scanner found `feature/seven-client-modules:docs/support.js`. Review showed a generated design-component runtime that fetches component HTML/external module source and evaluates component logic with `new Function`. Its comments describe it as generated output, but the corresponding `dc-runtime/src` source directory, HTML entrypoints, and component documents were absent from that branch tree, and repository code search found no references to the artifact. This is a high-risk dynamic-code execution capability; the review did not establish that it was malware or that it executed.
 
 To keep the stale feature branch from reintroducing an unused remote-code-evaluation artifact, only `docs/support.js` was removed from that branch in commit `ff385e2b4c5476d1500b018fb8e1e0c8dda392db`. The rest of the feature branch was left untouched. The all-ref scanner must be rerun to discover any further findings across all branch heads.
+
+
+### Additional copies removed from legacy branches
+
+The same orphaned generated runtime was present at the tips of `fix/patch-vulnerabilities-96a6cec9-1791305074`, `free-tools-favicon-update`, `fullcode`, `module21-contact-center`, `new-Test-branch`, and `updatedCode`. The first four used blob `cb009b69ec6b5e00f48c6287a587fe7e0c6c421b`; the latter two used blob `1cde5a16a6dc29a732c7e7325fe66710882f83f6`. Only `docs/support.js` was removed from each branch. No feature source or other files were changed. The all-ref scan must still finish before this cleanup is marked verified.
