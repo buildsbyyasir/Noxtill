@@ -28,10 +28,11 @@ export interface PublicPage {
   priority: number;
 }
 
-/** All 243 canonical public pages, exactly as in the live sitemap. */
+/** All 260 canonical public pages: the 246 on the branch plus the 13 blog posts and /ai added 24 Nov 2026 (SEO-02). */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/", lastModified: "2026-10-10", changeFrequency: "daily", priority: 1.0 },
   { path: "/about", lastModified: "2026-10-06", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/ai", lastModified: "2026-09-03", changeFrequency: "weekly", priority: 0.8 },
   { path: "/ai/agents-workflows", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
   { path: "/ai/assistant", lastModified: "2026-10-11", changeFrequency: "weekly", priority: 0.7 },
   { path: "/ai/autonomous-commerce", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.8 },
@@ -42,9 +43,22 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/ai/reply-drafting", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
   { path: "/ai/seo-autopilot", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.8 },
   { path: "/blog", lastModified: "2026-10-10", changeFrequency: "daily", priority: 0.8 },
+  { path: "/blog/ai-agents-small-business-human-oversight", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/ai-photo-digitizer-for-small-business-paper-records", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/blog/ai-receptionist-for-small-business", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.7 },
   { path: "/blog/all-in-one-business-software-small-business", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/appointment-scheduling-for-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/autonomous-commerce-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/business-intelligence-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/field-service-management-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/review-management-for-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/blog/small-business-automation-ideas", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/small-business-crm-playbook", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/small-business-operations-playbook", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/small-business-pos-system-guide", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/small-business-seo-practical-system", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/small-business-workflow-automation", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/blog/unified-inbox-small-business", lastModified: "2026-11-06", changeFrequency: "monthly", priority: 0.7 },
   { path: "/book-a-demo", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
   { path: "/contact", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
   { path: "/developers/api", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
