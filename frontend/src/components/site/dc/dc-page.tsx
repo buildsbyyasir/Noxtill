@@ -8,7 +8,7 @@ import { renderDc, type DcContext, type DcNode, type DcPageData } from "./dc-ren
 import "./dc.css";
 import "./dc-responsive.css";
 
-const DEFAULT_OG_IMAGE = "https://noxtill.com/brand/og-image.png?v=2";
+const DEFAULT_OG_IMAGE = "https://noxtill.com/brand/og-image.png?v=3";
 
 /**
  * One standard robots-meta tag for every indexable page (SEO-07) — the
@@ -129,6 +129,29 @@ export function dcBody(page: DcPageData): DcNode[] {
   return page.tree.filter((n) => !isImport(n) && !isDesignHeader(n) && !isDesignFooter(n) && !(typeof n === "string" && !n.trim()));
 }
 
+/** True when any <main> exists anywhere in the tree (UX-17). */
+function hasMain(nodes: DcNode[]): boolean {
+  return nodes.some((n) => {
+    if (typeof n === "string") return false;
+    return n[0] === "main" || hasMain(n[2]);
+  });
+}
+
+/** Add id="main" to the first <main> in the tree, if it lacks one (UX-17). */
+function ensureMainId(nodes: DcNode[]): DcNode[] {
+  let done = false;
+  const walk = (ns: DcNode[]): DcNode[] =>
+    ns.map((n) => {
+      if (typeof n === "string") return n;
+      if (!done && n[0] === "main") {
+        done = true;
+        return n[1].id ? n : ["main", { ...n[1], id: "main" }, n[2]];
+      }
+      return [n[0], n[1], walk(n[2])];
+    });
+  return walk(nodes);
+}
+
 /**
  * A marketing page rendered from its design. The header import renders as SiteHeader and the page
  * always ends with SiteFooter; everything else renders inside `.dcx` with the design's own (scoped) CSS. Pages with
@@ -158,6 +181,11 @@ export function DcPage({
   const imports = page.tree.filter(isImport) as [string, Record<string, string>, DcNode[]][];
   const header = withHeader ?? (imports.some((n) => n[1].name === "NoxtillHeader") || true);
   const hasFit1040 = effects.includes("fit1040") || effects.includes("fit1040Md");
+  // UX-17: exactly one <main> landmark, targeted by the skip link (#main). Designs that
+  // already carry a <main> keep it (id added when missing); designs without one get their
+  // body wrapped. Pages with a client `body` carry their own <main id="main"> in the design.
+  const bodyNodes = dcBody(page);
+  const bodyHasMain = hasMain(bodyNodes);
   return (
     <div data-theme="light">
       {(page.head.jsonLd ?? []).map((ld, i) => (
@@ -166,7 +194,12 @@ export function DcPage({
       {header ? DC_IMPORTS.NoxtillHeader : null}
       <div className={`dcx ${jakarta.variable}${fontClass ? " " + fontClass : ""}${fitDesign ? " dcx-fit" : ""}${hasFit1040 ? " dcx-fit1040" : ""}`}>
         <style dangerouslySetInnerHTML={{ __html: page.css }} />
-        {body ?? renderDc(dcBody(page), {}, ctx)}
+        {body ??
+          (bodyHasMain ? (
+            renderDc(ensureMainId(bodyNodes), {}, ctx)
+          ) : (
+            <main id="main">{renderDc(bodyNodes, {}, ctx)}</main>
+          ))}
       </div>
       {/* Every marketing page keeps the existing site footer, whatever footer the design shows. */}
       {DC_IMPORTS.NoxtillFooter}

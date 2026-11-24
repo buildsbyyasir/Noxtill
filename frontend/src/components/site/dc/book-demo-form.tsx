@@ -77,8 +77,9 @@ export function BookDemoForm({ node }: { node: El }) {
 
   return (
     <form aria-label={node[1]["aria-label"]} className="np-bookdemo" style={st(node)} onSubmit={submit} noValidate>
-      {/* The design pins this card at 622px with a -250px overlap on the hero image; below the design's
-          own 1100px breakpoint that pushes it off-screen, so let it fill the column there. */}
+      {/* UX-05: the design is fluid — width:100%, max-width:640px, margin:0 auto, height:auto —
+          so the card centres in its column at every width instead of pinning at 622px with a
+          -250px overlap. Below the design's own 1100px breakpoint the card still fills the column. */}
       <style>{"@media (max-width:1100px){.np-bookdemo{width:100%!important;height:auto!important;margin-left:0!important;margin-right:0!important}}"}</style>
       <h2 data-h2="1" style={st(h2)}>
         {text(h2)}

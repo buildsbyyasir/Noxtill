@@ -83,16 +83,16 @@ Due Date: ${result.dueDate}`;
   return (
     <div className="space-y-8">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-[12px] border border-[#E1E8E4] bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-[12px] border border-[#D8E2DC] bg-white">
         <div className="flex items-center gap-2">
-          <FileText className="w-5 h-5 text-[#0B8A4C]" />
-          <span className="font-semibold text-[#10201A] text-sm">Invoice Editor & Live Preview</span>
+          <FileText className="w-5 h-5 text-[#0C4B3B]" />
+          <span className="font-semibold text-[#182420] text-sm">Invoice Editor & Live Preview</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={copySummary}
-            className="px-3 py-1.5 rounded-[10px] border border-[#D5DED9] text-xs text-[#0B8A4C] hover:bg-[#EAF6EF] transition-colors inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-[10px] border border-[#D8E2DC] text-xs text-[#0C4B3B] hover:bg-[#FAF7F0] transition-colors inline-flex items-center gap-1.5"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? "Copied" : "Copy Summary"}
@@ -100,7 +100,7 @@ Due Date: ${result.dueDate}`;
           <button
             type="button"
             onClick={triggerPrint}
-            className="px-4 py-1.5 rounded-[10px] bg-[#0FA45B] text-white text-xs font-bold hover:bg-[#0D9452] transition-colors inline-flex items-center gap-1.5"
+            className="px-4 py-1.5 rounded-[10px] bg-[#0C4B3B] text-white text-xs font-bold hover:bg-[#04271C] transition-colors inline-flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
             Print / Save PDF
@@ -112,24 +112,26 @@ Due Date: ${result.dueDate}`;
         {/* Editor Form (Left 6 cols) */}
         <div className="lg:col-span-6 space-y-6">
           {/* Metadata Card */}
-          <div className="rounded-[16px] border border-[#E1E8E4] bg-white p-5 space-y-4">
-            <h3 className="text-[14px] font-bold text-[#10201A]">Invoice Details</h3>
+          <div className="rounded-[16px] border border-[#D8E2DC] bg-white p-5 space-y-4">
+            <h2 className="text-[14px] font-bold text-[#182420]">Invoice Details</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="col-span-2">
-                <label className="text-[11px] font-semibold text-[#6B7A72] block mb-1">Invoice Number</label>
+                <label htmlFor="inv-number" className="text-[11px] font-semibold text-[#4A5A53] block mb-1">Invoice Number</label>
                 <input
+                  id="inv-number"
                   type="text"
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A] focus:outline-none focus:border-[#0FA45B] focus:ring-[3px] focus:ring-[#0FA45B]/15 placeholder:text-[#9AA7A1]"
+                  className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420] focus:outline-none focus:border-[#0C4B3B] focus:ring-[3px] focus:ring-[#0C4B3B]/15 placeholder:text-[#4A5A53]"
                 />
               </div>
               <div className="col-span-2">
-                <label className="text-[11px] font-semibold text-[#6B7A72] block mb-1">Currency</label>
+                <label htmlFor="inv-currency" className="text-[11px] font-semibold text-[#4A5A53] block mb-1">Currency</label>
                 <select
+                  id="inv-currency"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A] focus:outline-none focus:border-[#0FA45B] focus:ring-[3px] focus:ring-[#0FA45B]/15 placeholder:text-[#9AA7A1]"
+                  className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420] focus:outline-none focus:border-[#0C4B3B] focus:ring-[3px] focus:ring-[#0C4B3B]/15 placeholder:text-[#4A5A53]"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="EUR">EUR (€)</option>
@@ -139,21 +141,23 @@ Due Date: ${result.dueDate}`;
                 </select>
               </div>
               <div className="col-span-2">
-                <label className="text-[11px] font-semibold text-[#6B7A72] block mb-1">Issue Date</label>
+                <label htmlFor="inv-issue-date" className="text-[11px] font-semibold text-[#4A5A53] block mb-1">Issue Date</label>
                 <input
+                  id="inv-issue-date"
                   type="date"
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
-                  className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A] focus:outline-none focus:border-[#0FA45B] focus:ring-[3px] focus:ring-[#0FA45B]/15 placeholder:text-[#9AA7A1]"
+                  className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420] focus:outline-none focus:border-[#0C4B3B] focus:ring-[3px] focus:ring-[#0C4B3B]/15 placeholder:text-[#4A5A53]"
                 />
               </div>
               <div className="col-span-2">
-                <label className="text-[11px] font-semibold text-[#6B7A72] block mb-1">Due Date</label>
+                <label htmlFor="inv-due-date" className="text-[11px] font-semibold text-[#4A5A53] block mb-1">Due Date</label>
                 <input
+                  id="inv-due-date"
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A] focus:outline-none focus:border-[#0FA45B] focus:ring-[3px] focus:ring-[#0FA45B]/15 placeholder:text-[#9AA7A1]"
+                  className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420] focus:outline-none focus:border-[#0C4B3B] focus:ring-[3px] focus:ring-[#0C4B3B]/15 placeholder:text-[#4A5A53]"
                 />
               </div>
             </div>
@@ -161,72 +165,79 @@ Due Date: ${result.dueDate}`;
 
           {/* Parties Card */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-[16px] border border-[#E1E8E4] bg-white p-4 space-y-2.5">
-              <h3 className="text-[14px] font-bold text-[#10201A]">Seller (From)</h3>
+            <div className="rounded-[16px] border border-[#D8E2DC] bg-white p-4 space-y-2.5">
+              <h2 className="text-[14px] font-bold text-[#182420]">Seller (From)</h2>
               <input
                 type="text"
+                aria-label="Business Name"
                 placeholder="Business Name"
                 value={seller.name}
                 onChange={(e) => setSeller({ ...seller, name: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
               <input
                 type="email"
+                aria-label="Email Address"
                 placeholder="Email Address"
                 value={seller.email || ""}
                 onChange={(e) => setSeller({ ...seller, email: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
               <input
                 type="text"
+                aria-label="Address / City"
                 placeholder="Address / City"
                 value={seller.address || ""}
                 onChange={(e) => setSeller({ ...seller, address: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
               <input
                 type="text"
+                aria-label="Tax / VAT ID (optional)"
                 placeholder="Tax / VAT ID (optional)"
                 value={seller.taxId || ""}
                 onChange={(e) => setSeller({ ...seller, taxId: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
             </div>
 
-            <div className="rounded-[16px] border border-[#E1E8E4] bg-white p-4 space-y-2.5">
-              <h3 className="text-[14px] font-bold text-[#10201A]">Client (Bill To)</h3>
+            <div className="rounded-[16px] border border-[#D8E2DC] bg-white p-4 space-y-2.5">
+              <h2 className="text-[14px] font-bold text-[#182420]">Client (Bill To)</h2>
               <input
                 type="text"
+                aria-label="Client Name"
                 placeholder="Client Name"
                 value={buyer.name}
                 onChange={(e) => setBuyer({ ...buyer, name: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
               <input
                 type="email"
+                aria-label="Client Email"
                 placeholder="Client Email"
                 value={buyer.email || ""}
                 onChange={(e) => setBuyer({ ...buyer, email: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
               <input
                 type="text"
+                aria-label="Client Address"
                 placeholder="Client Address"
                 value={buyer.address || ""}
                 onChange={(e) => setBuyer({ ...buyer, address: e.target.value })}
-                className="w-full bg-white border border-[#D5DED9] rounded-[10px] px-3 py-1.5 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[10px] px-3 py-1.5 text-xs text-[#182420]"
               />
             </div>
           </div>
 
           {/* Line Items Card */}
-          <div className="rounded-[16px] border border-[#E1E8E4] bg-white p-5 space-y-3">
+          <div className="rounded-[16px] border border-[#D8E2DC] bg-white p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-[14px] font-bold text-[#10201A]">Line Items</h3>
+              <h2 className="text-[14px] font-bold text-[#182420]">Line Items</h2>
               <button
                 type="button"
                 onClick={addLine}
-                className="text-xs text-[#0B8A4C] hover:underline inline-flex items-center gap-1 font-semibold"
+                className="text-xs text-[#0C4B3B] hover:underline inline-flex items-center gap-1 font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Line
               </button>
@@ -234,14 +245,15 @@ Due Date: ${result.dueDate}`;
 
             <div className="space-y-3">
               {lines.map((line, idx) => (
-                <div key={idx} className="p-3 rounded-[12px] bg-white border border-[#EEF2EF] space-y-2 text-xs">
+                <div key={idx} className="p-3 rounded-[12px] bg-white border border-[#D8E2DC] space-y-2 text-xs">
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
+                      aria-label="Description"
                       placeholder="Description"
                       value={line.description}
                       onChange={(e) => updateLine(idx, { description: e.target.value })}
-                      className="flex-1 bg-transparent border-b border-[#E6ECE8] px-2 py-1 text-[#10201A] focus:outline-none focus:border-[#0FA45B] focus:ring-[3px] focus:ring-[#0FA45B]/15"
+                      className="flex-1 bg-transparent border-b border-[#D8E2DC] px-2 py-1 text-[#182420] focus:outline-none focus:border-[#0C4B3B] focus:ring-[3px] focus:ring-[#0C4B3B]/15"
                     />
                     {lines.length > 1 && (
                       <button
@@ -256,47 +268,51 @@ Due Date: ${result.dueDate}`;
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     <div>
-                      <span className="text-[10px] text-[#6B7A72] block">Qty</span>
+                      <label htmlFor={`line-${idx}-qty`} className="text-[10px] text-[#4A5A53] block">Qty</label>
                       <input
+                        id={`line-${idx}-qty`}
                         type="number"
                         min="0.1"
                         step="1"
                         value={line.quantity}
                         onChange={(e) => updateLine(idx, { quantity: parseFloat(e.target.value) || 1 })}
-                        className="w-full bg-transparent border-b border-[#E6ECE8] px-1 py-0.5 text-[#10201A]"
+                        className="w-full bg-transparent border-b border-[#D8E2DC] px-1 py-0.5 text-[#182420]"
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] text-[#6B7A72] block">Unit Price</span>
+                      <label htmlFor={`line-${idx}-unit-price`} className="text-[10px] text-[#4A5A53] block">Unit Price</label>
                       <input
+                        id={`line-${idx}-unit-price`}
                         type="number"
                         min="0"
                         step="1"
                         value={line.unitPrice}
                         onChange={(e) => updateLine(idx, { unitPrice: parseFloat(e.target.value) || 0 })}
-                        className="w-full bg-transparent border-b border-[#E6ECE8] px-1 py-0.5 text-[#10201A]"
+                        className="w-full bg-transparent border-b border-[#D8E2DC] px-1 py-0.5 text-[#182420]"
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] text-[#6B7A72] block">Disc %</span>
+                      <label htmlFor={`line-${idx}-disc`} className="text-[10px] text-[#4A5A53] block">Disc %</label>
                       <input
+                        id={`line-${idx}-disc`}
                         type="number"
                         min="0"
                         max="100"
                         value={line.discountPercent || 0}
                         onChange={(e) => updateLine(idx, { discountPercent: parseFloat(e.target.value) || 0 })}
-                        className="w-full bg-transparent border-b border-[#E6ECE8] px-1 py-0.5 text-[#10201A]"
+                        className="w-full bg-transparent border-b border-[#D8E2DC] px-1 py-0.5 text-[#182420]"
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] text-[#6B7A72] block">Tax %</span>
+                      <label htmlFor={`line-${idx}-tax`} className="text-[10px] text-[#4A5A53] block">Tax %</label>
                       <input
+                        id={`line-${idx}-tax`}
                         type="number"
                         min="0"
                         max="100"
                         value={line.taxPercent || 0}
                         onChange={(e) => updateLine(idx, { taxPercent: parseFloat(e.target.value) || 0 })}
-                        className="w-full bg-transparent border-b border-[#E6ECE8] px-1 py-0.5 text-[#10201A]"
+                        className="w-full bg-transparent border-b border-[#D8E2DC] px-1 py-0.5 text-[#182420]"
                       />
                     </div>
                   </div>
@@ -304,15 +320,16 @@ Due Date: ${result.dueDate}`;
               ))}
             </div>
 
-            <div className="pt-3 border-t border-[#EEF2EF]">
-              <label className="text-[11px] font-semibold text-[#6B7A72] block mb-1">
+            <div className="pt-3 border-t border-[#D8E2DC]">
+              <label htmlFor="inv-notes" className="text-[11px] font-semibold text-[#4A5A53] block mb-1">
                 Payment Terms & Notes
               </label>
               <textarea
+                id="inv-notes"
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-white border border-[#D5DED9] rounded-[12px] px-3 py-2 text-xs text-[#10201A]"
+                className="w-full bg-white border border-[#D8E2DC] rounded-[12px] px-3 py-2 text-xs text-[#182420]"
               />
             </div>
           </div>
@@ -322,12 +339,12 @@ Due Date: ${result.dueDate}`;
         <div className="lg:col-span-6">
           <div
             id="printable-invoice"
-            className="rounded-[16px] border border-[#E1E8E4] bg-white text-gray-900 p-8 shadow-[0_1px_2px_rgba(16,32,26,.04),0_10px_30px_rgba(16,32,26,.07)] space-y-6"
+            className="rounded-[16px] border border-[#D8E2DC] bg-white text-gray-900 p-8 shadow-[0_1px_2px_rgba(16,32,26,.04),0_10px_30px_rgba(16,32,26,.07)] space-y-6"
           >
             {/* Invoice Header */}
             <div className="flex justify-between items-start border-b border-gray-200 pb-6">
               <div>
-                <h2 className="text-2xl font-black tracking-tight text-[#0A5A44]">INVOICE</h2>
+                <h2 className="text-2xl font-black tracking-tight text-[#0C4B3B]">INVOICE</h2>
                 <div className="text-xs font-semibold text-gray-500 mt-1">#{invoiceNumber}</div>
               </div>
               <div className="text-right text-xs text-gray-600 space-y-1">
@@ -361,7 +378,7 @@ Due Date: ${result.dueDate}`;
             </div>
 
             {/* Items Table */}
-            <div className="border border-gray-200 rounded-[10px] overflow-x-auto">
+            <div className="border border-gray-200 rounded-[10px] overflow-x-auto" tabIndex={0} role="region" aria-label="Invoice items">
               <table className="w-full min-w-[420px] text-left text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold">
                   <tr>
@@ -416,7 +433,7 @@ Due Date: ${result.dueDate}`;
                   )}
                   <div className="flex justify-between py-2 border-t border-gray-300 text-sm font-bold text-gray-900">
                     <span>Total Due:</span>
-                    <span className="text-[#0A5A44] font-black text-base">
+                    <span className="text-[#0C4B3B] font-black text-base">
                       {currency} {result.totalAmount.toFixed(2)}
                     </span>
                   </div>

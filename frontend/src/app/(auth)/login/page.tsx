@@ -132,7 +132,7 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
               <FieldLabel htmlFor="email">Email</FieldLabel>
               <TextField
                 id="email"
-                type="text"
+                type="email"
                 inputMode="email"
                 autoComplete="username"
                 placeholder="Enter your email"

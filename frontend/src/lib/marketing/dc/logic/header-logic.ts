@@ -21,6 +21,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
   ct?: ReturnType<typeof setTimeout>;
   hoverAt = 0;
   onResize: () => void = () => {};
+  mq?: MediaQueryList;
   onScroll: () => void = () => {};
   onDown: (e: MouseEvent) => void = () => {};
   onKey: (e: KeyboardEvent) => void = () => {};
@@ -72,7 +73,10 @@ export class HeaderLogic extends DcLogic<Props, State> {
   componentDidMount() {
     const pm = this.props.previewMenu;
     if (pm && pm !== "none") this.setState({ open: pm });
-    this.onResize = () => this.setState({ w: window.innerWidth });
+    // RSP-01: the 1180px nav breakpoint is a media query, not a resize listener —
+    // no work on every window resize, and the initial value matches the SSR render.
+    this.mq = window.matchMedia("(min-width: 1180px)");
+    this.onResize = () => this.setState({ w: this.mq && this.mq.matches ? 1400 : 1179 });
     this.onScroll = () => {
       const s = window.scrollY > 24;
       if (s !== this.state.scrolled) this.setState({ scrolled: s });
@@ -90,7 +94,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
         this.trig[o]?.focus();
       } else if (this.state.drawer) this.setState({ drawer: false, sect: null });
     };
-    window.addEventListener("resize", this.onResize);
+    this.mq.addEventListener("change", this.onResize);
     window.addEventListener("scroll", this.onScroll, { passive: true });
     document.addEventListener("mousedown", this.onDown);
     document.addEventListener("keydown", this.onKey);
@@ -107,7 +111,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     if (prev.previewMenu !== this.props.previewMenu) this.setState({ open: this.props.previewMenu && this.props.previewMenu !== "none" ? this.props.previewMenu : null });
   }
   componentWillUnmount() {
-    window.removeEventListener("resize", this.onResize);
+    this.mq?.removeEventListener("change", this.onResize);
     window.removeEventListener("scroll", this.onScroll);
     document.removeEventListener("mousedown", this.onDown);
     document.removeEventListener("keydown", this.onKey);
@@ -171,7 +175,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     this.IDS.forEach((id) => {
       const on = o === id;
       m[id] = { op: on ? 1 : 0, vis: on ? "visible" : "hidden", ty: on ? "0px" : "-6px" };
-      t[id] = { bg: on ? "rgba(24,190,134,.08)" : "transparent", fg: on ? "#053F2B" : "#06171D", rot: on ? "180deg" : "0deg", exp: on ? "true" : "false" };
+      t[id] = { bg: on ? "rgba(12,75,59,.08)" : "transparent", fg: on ? "#0C4B3B" : "#182420", rot: on ? "180deg" : "0deg", exp: on ? "true" : "false" };
       enter[id] = () => this.enter(id);
       click[id] = () => this.click(id);
       key[id] = (e: React.KeyboardEvent) => this.key(e, id);
@@ -194,9 +198,9 @@ export class HeaderLogic extends DcLogic<Props, State> {
     const mobile = !!this.props.forceMobile || this.state.w < 1180;
     const sects: Record<string, { title: string; href: string; cta: string; groups: { h: string; items: any[] }[] }> = {
       platform: { title: "Platform", href: "/platform", cta: "Explore Platform", groups: platform },
-      ai: { title: "AI & Intelligence", href: "/ai", cta: "Explore AI & Intelligence", groups: [{ h: "", items: ai }, { h: "Responsible AI", items: [{ label: "AI Transparency", href: "/ai-transparency", ic: ic("ShieldCheck", 18) }] }] },
+      ai: { title: "AI & Intelligence", href: "/ai", cta: "Explore AI & Intelligence", groups: [{ h: "", items: ai }, { h: "Responsible AI", items: [{ label: "AI Transparency", href: "/legal/ai-transparency", ic: ic("ShieldCheck", 18) }] }] },
       solutions: { title: "Solutions", href: "/solutions", cta: "Explore All Solutions", groups: [{ h: "", items: solutions }] },
-      industries: { title: "Industries", href: "/industries", cta: "See All 300 Business Types", groups: [{ h: "", items: industries }] },
+      industries: { title: "Industries", href: "/solutions", cta: "See All 300 Business Types", groups: [{ h: "", items: industries }] },
       resources: { title: "Resources", href: "/resources", cta: "Visit Resources", groups: resources },
     };
     const sec = (id: string, label: string) => ({
@@ -213,7 +217,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     const cur = this.state.lang || "en";
     const langs = LANGUAGES.map((l) => ({
       label: l.label,
-      bg: l.code === cur ? "rgba(24,190,134,.12)" : "transparent",
+      bg: l.code === cur ? "rgba(12,75,59,.12)" : "transparent",
       sel: l.code === cur ? "true" : "false",
       pick: () => {
         this.setState({ langOpen: false });
@@ -289,7 +293,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
               show: !acc || isOpen,
               exp: isOpen ? "true" : "false",
               rot: isOpen ? "180deg" : "0deg",
-              bg: isOpen ? "rgba(24,190,134,.08)" : "transparent",
+              bg: isOpen ? "rgba(12,75,59,.08)" : "transparent",
               toggle: () => this.setState((s2) => ({ acc: s2.acc === i ? null : i })),
             });
           }),

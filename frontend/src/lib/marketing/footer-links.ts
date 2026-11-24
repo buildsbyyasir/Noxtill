@@ -41,7 +41,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
   {
     title: "Solutions",
     links: [
-      { label: "Small Business", href: "/solutions" },
+      { label: "Growing Businesses", href: "/solutions" },
       { label: "Multi-Location", href: "/solutions/run-several-locations" },
       { label: "Sales & Commerce", href: "/platform/fast-sale" },
       { label: "Customers & Communication", href: "/platform/crm" },
@@ -56,11 +56,9 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Salons & Beauty", href: "/industries/beauty-personal-care" },
       { label: "Restaurants", href: "/industries/restaurants-food" },
       { label: "Retail Stores", href: "/industries/retail-local-commerce" },
-      { label: "Cleaning Services", href: "/industries/home-field-services" },
-      { label: "Automotive Services", href: "/industries/automotive" },
+            { label: "Automotive Services", href: "/industries/automotive" },
       { label: "Professional Services", href: "/industries/real-estate-property" },
-      { label: "Marketing Agencies", href: "/solutions" },
-      { label: "View All Industries", href: "/solutions#navigator" },
+            { label: "View All Industries", href: "/solutions#navigator" },
     ],
   },
   {
@@ -85,8 +83,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Guides", href: "/getting-started" },
       { label: "Blog", href: "/blog" },
       { label: "API Docs", href: "/developers/api" },
-      { label: "Product Updates", href: "/product-updates" },
-      { label: "Status", href: "/status" },
+            { label: "Status", href: "/status" },
       { label: "Community", href: "/resources" },
       { label: "Contact Support", href: "/support" },
     ],
@@ -96,12 +93,10 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
     links: [
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
-      { label: "Partners & Referrals", href: "/contact" },
-      { label: "Book a Demo", href: "/book-a-demo" },
+            { label: "Book a Demo", href: "/book-a-demo" },
       { label: "Company Information", href: "/legal/company" },
       { label: "Trust Center", href: "/trust" },
-      { label: "Legal", href: "/trust" },
-    ],
+          ],
   },
 ];
 
