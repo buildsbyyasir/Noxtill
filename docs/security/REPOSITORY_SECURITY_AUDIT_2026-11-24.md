@@ -46,3 +46,31 @@ Known malicious entry points (`init`, `backend/init`, `frontend/init`) are absen
 ## Scope and limitations
 
 This was a static repository and Git-history review plus targeted CI checks. It was not a line-by-line manual audit of every TypeScript/JavaScript file, a complete dependency supply-chain certification, or a forensic examination of the production host. Production runtime compromise and credential theft remain unconfirmed. No scanner can guarantee that a repository contains no malicious behavior.
+
+
+## Branch-reference coverage follow-up — 24 November 2026
+
+The repository had 17 active branch refs and no Git tags at the time of this check. Their current trees were previously checked for the known loader paths, which were absent. This was not a full scanner pass of every branch tip.
+
+A follow-up CI change now fetches every remote branch and tag using a short-lived, read-only GitHub token scoped to one fetch step. It then runs the independently pinned baseline scanner and the reviewed enhanced scanner against every fetched ref. The enhanced scanner integrity check runs before the enhanced scanner is executed. The token is not persisted in Git configuration and is not available to npm lifecycle scripts.
+
+The all-ref workflow change must complete its own CI run successfully before it is treated as verified. If a legacy branch tip contains an old malicious file or a heuristic hit, CI will report the exact ref and file; that branch must be reviewed and cleaned before it is merged. No branch or tag has been deleted as part of this change.
+
+
+## Legacy feature-branch finding — 24 November 2026
+
+The all-ref scanner found `feature/seven-client-modules:docs/support.js`. Review showed a generated design-component runtime that fetches component HTML/external module source and evaluates component logic with `new Function`. Its comments describe it as generated output, but the corresponding `dc-runtime/src` source directory, HTML entrypoints, and component documents were absent from that branch tree, and repository code search found no references to the artifact. This is a high-risk dynamic-code execution capability; the review did not establish that it was malware or that it executed.
+
+To keep the stale feature branch from reintroducing an unused remote-code-evaluation artifact, only `docs/support.js` was removed from that branch in commit `ff385e2b4c5476d1500b018fb8e1e0c8dda392db`. The rest of the feature branch was left untouched. The all-ref scanner must be rerun to discover any further findings across all branch heads.
+
+
+### Additional copies removed from legacy branches
+
+The same orphaned generated runtime was present at the tips of `fix/patch-vulnerabilities-96a6cec9-1791305074`, `free-tools-favicon-update`, `fullcode`, `module21-contact-center`, `new-Test-branch`, and `updatedCode`. The first four used blob `cb009b69ec6b5e00f48c6287a587fe7e0c6c421b`; the latter two used blob `1cde5a16a6dc29a732c7e7325fe66710882f83f6`. Only `docs/support.js` was removed from each branch. No feature source or other files were changed. The all-ref scan must still finish before this cleanup is marked verified.
+
+
+## All-reference scan result — 24 November 2026
+
+The updated all-ref CI workflow completed its malware gate successfully on branch commit `d988248f85c36e4dabdf1928da2e2bd8a13c9456`. It fetched and scanned 18 remote branch/tag refs (18 branch refs, no tags) with both the independently pinned baseline scanner and the reviewed enhanced scanner. Every scanned ref passed after the orphaned `docs/support.js` runtime was removed from the seven affected legacy branch tips and the CRLF-only byte-identical converter blob was pinned to the reviewed allowlist. Candidate-commit scanning and scanner-integrity verification also passed.
+
+The verification-only push trigger has been restored to `main` before this PR is merged. The `pull_request` trigger remains scoped to PRs targeting `main`.
