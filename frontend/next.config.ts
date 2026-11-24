@@ -96,6 +96,14 @@ const nextConfig: NextConfig = {
       // Gate B (decided 24 Nov 2026): /features/follow-ups-reminders is canonical;
       // the twin slug redirects to it permanently (308).
       { source: "/features/follow-ups-and-reminders", destination: "/features/follow-ups-reminders", statusCode: 308 },
+      // Remaining 02 broken-link destinations (SEO-04), each verified as a
+      // functioning live route before redirecting — 308, plan default.
+      { source: "/features/ai-insights", destination: "/features/ai-powered-insights", statusCode: 308 },
+      { source: "/features/ai-phone-operations", destination: "/features/ai-call-answering", statusCode: 308 },
+      { source: "/features/customer-segmentation", destination: "/features/segmentation", statusCode: 308 },
+      { source: "/features/payments-billing", destination: "/platform/payments-billing", statusCode: 308 },
+      { source: "/features/team-assignment-inbox", destination: "/features/team-assignment", statusCode: 308 },
+      { source: "/trial", destination: "/signup", statusCode: 308 },
     ];
   },
   async rewrites() {
