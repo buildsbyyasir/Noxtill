@@ -67,3 +67,10 @@ To keep the stale feature branch from reintroducing an unused remote-code-evalua
 ### Additional copies removed from legacy branches
 
 The same orphaned generated runtime was present at the tips of `fix/patch-vulnerabilities-96a6cec9-1791305074`, `free-tools-favicon-update`, `fullcode`, `module21-contact-center`, `new-Test-branch`, and `updatedCode`. The first four used blob `cb009b69ec6b5e00f48c6287a587fe7e0c6c421b`; the latter two used blob `1cde5a16a6dc29a732c7e7325fe66710882f83f6`. Only `docs/support.js` was removed from each branch. No feature source or other files were changed. The all-ref scan must still finish before this cleanup is marked verified.
+
+
+## All-reference scan result — 24 November 2026
+
+The updated all-ref CI workflow completed its malware gate successfully on branch commit `d988248f85c36e4dabdf1928da2e2bd8a13c9456`. It fetched and scanned 18 remote branch/tag refs (18 branch refs, no tags) with both the independently pinned baseline scanner and the reviewed enhanced scanner. Every scanned ref passed after the orphaned `docs/support.js` runtime was removed from the seven affected legacy branch tips and the CRLF-only byte-identical converter blob was pinned to the reviewed allowlist. Candidate-commit scanning and scanner-integrity verification also passed.
+
+The verification-only push trigger has been restored to `main` before this PR is merged. The `pull_request` trigger remains scoped to PRs targeting `main`.
