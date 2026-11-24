@@ -7,7 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://noxtill.com"),
   title: "Noxtill",
-  description: "The WhatsApp-first business platform for local businesses.",
+  description: "Noxtill is the AI-powered Business Operating System for growing businesses.",
   openGraph: {
     type: "website",
     siteName: "Noxtill",
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     description: "Run sales, customers, bookings, inventory, payments, marketing, staff and AI workflows in one connected business management platform with Noxtill.",
     images: [
       {
-        url: "https://noxtill.com/brand/og-image.png?v=3",
+        url: "https://noxtill.com/brand/og-image.png?v=2",
         width: 1200,
         height: 630,
         alt: "Noxtill — AI-Powered Business Operating System",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Noxtill — AI-Powered Business Operating System",
     description: "Run sales, customers, bookings, inventory, payments, marketing, staff and AI workflows in one connected business management platform with Noxtill.",
-    images: ["https://noxtill.com/brand/og-image.png?v=3"],
+    images: ["https://noxtill.com/brand/og-image.png?v=2"],
   },
   // "?v=3": the new N mark replaced the old ribbon-N under the same file names — the version
   // query makes browsers that cached the old favicon fetch the new one.

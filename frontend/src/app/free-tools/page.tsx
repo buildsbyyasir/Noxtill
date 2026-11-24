@@ -24,7 +24,7 @@ export default function FreeToolsHubPage() {
 
       <section className="border-b border-[#E6ECE8] bg-[linear-gradient(180deg,#F1F9F5_0%,#FFFFFF_100%)]">
         <div className="mx-auto max-w-[1180px] px-5 pb-14 pt-14 text-center sm:px-8 sm:pt-20">
-          <p className="mb-4 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B8A4C]">Free tools for small businesses</p>
+          <p className="mb-4 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B8A4C]">Free tools for growing businesses</p>
           <h1 className="mx-auto max-w-[820px] text-[34px] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[52px]">
             Free tools for everyday business numbers.
           </h1>

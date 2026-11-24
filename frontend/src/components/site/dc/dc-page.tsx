@@ -8,7 +8,7 @@ import { renderDc, type DcContext, type DcNode, type DcPageData } from "./dc-ren
 import "./dc.css";
 import "./dc-responsive.css";
 
-const DEFAULT_OG_IMAGE = "https://noxtill.com/brand/og-image.png?v=3";
+const DEFAULT_OG_IMAGE = "https://noxtill.com/brand/og-image.png?v=2";
 
 /**
  * One standard robots-meta tag for every indexable page (SEO-07) — the

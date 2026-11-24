@@ -1,8 +1,8 @@
 # Noxtill — Caddyfile (snap-p, branch noxtill-transformation-2026-11-24)
 #
 # SEC-01 (phase2/security-header-policy.md, reconciled policy): Caddy owns
-# ALL static security headers. Next.js middleware owns CSP only
-# (frontend/middleware.ts, Report-Only). The backend API middleware
+# ALL static security headers. Next.js proxy owns CSP only
+# (frontend/src/proxy.ts, Report-Only). The backend API middleware
 # (helmet() defaults in backend/src/main.ts) is left in place for now:
 # whether Caddy proxies /api/v1 is O-1 in the policy and is NOT settled
 # by this change, so the API header set is aligned, not removed.

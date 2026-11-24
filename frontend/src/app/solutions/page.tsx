@@ -43,18 +43,18 @@ const JSON_LD = {
     { "@type": "Organization", "@id": "https://noxtill.com/#organization", name: "Noxtill", url: "https://noxtill.com/" },
     {
       "@type": "WebPage",
-      "@id": "https://noxtill.com/solutions/",
-      url: "https://noxtill.com/solutions/",
-      name: "Business Solutions for Small Businesses",
+      "@id": "https://noxtill.com/solutions",
+      url: "https://noxtill.com/solutions",
+      name: "Business Software Solutions for Growing Businesses | Noxtill",
       description:
-        "How Noxtill fits salons, restaurants, clinics, retail, service businesses and multi-location operations, and how it solves no-shows, reviews, customer credit, profit visibility, paper records and multi-branch reporting.",
-      isPartOf: { "@id": "https://noxtill.com/#organization" },
+        "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
     },
     {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Solutions", item: "https://noxtill.com/solutions/" },
+        { "@type": "ListItem", position: 2, name: "Solutions", item: "https://noxtill.com/solutions" },
       ],
     },
   ],

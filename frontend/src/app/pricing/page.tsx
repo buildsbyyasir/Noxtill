@@ -20,7 +20,7 @@ export const metadata: Metadata = {
       "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
     images: [
       {
-        url: "https://noxtill.com/brand/og-image.png?v=3",
+        url: "https://noxtill.com/brand/og-image.png?v=2",
         width: 1200,
         height: 630,
         alt: "Noxtill Pricing — Business Management Software Plans",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     title: "Noxtill Pricing — Business Management Software Plans",
     description:
       "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
-    images: ["https://noxtill.com/brand/og-image.png?v=3"],
+    images: ["https://noxtill.com/brand/og-image.png?v=2"],
   },
 };
 
@@ -45,7 +45,7 @@ const PRICING_JSON_LD = {
       "url": "https://noxtill.com/pricing",
       "name": "Noxtill Pricing — Business Management Software Plans",
       "description":
-        "Simple, transparent pricing for Noxtill's all-in-one business software. 14-day free trial, no credit card required.",
+        "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
       "inLanguage": "en",
       "isPartOf": { "@id": "https://noxtill.com/#website" },
       "about": { "@id": "https://noxtill.com/#organization" },
