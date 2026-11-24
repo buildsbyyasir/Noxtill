@@ -55,3 +55,10 @@ The repository had 17 active branch refs and no Git tags at the time of this che
 A follow-up CI change now fetches every remote branch and tag using a short-lived, read-only GitHub token scoped to one fetch step. It then runs the independently pinned baseline scanner and the reviewed enhanced scanner against every fetched ref. The enhanced scanner integrity check runs before the enhanced scanner is executed. The token is not persisted in Git configuration and is not available to npm lifecycle scripts.
 
 The all-ref workflow change must complete its own CI run successfully before it is treated as verified. If a legacy branch tip contains an old malicious file or a heuristic hit, CI will report the exact ref and file; that branch must be reviewed and cleaned before it is merged. No branch or tag has been deleted as part of this change.
+
+
+## Legacy feature-branch finding — 24 November 2026
+
+The all-ref scanner found `feature/seven-client-modules:docs/support.js`. Review showed a generated design-component runtime that fetches component HTML/external module source and evaluates component logic with `new Function`. Its comments describe it as generated output, but the corresponding `dc-runtime/src` source directory, HTML entrypoints, and component documents were absent from that branch tree, and repository code search found no references to the artifact. This is a high-risk dynamic-code execution capability; the review did not establish that it was malware or that it executed.
+
+To keep the stale feature branch from reintroducing an unused remote-code-evaluation artifact, only `docs/support.js` was removed from that branch in commit `ff385e2b4c5476d1500b018fb8e1e0c8dda392db`. The rest of the feature branch was left untouched. The all-ref scanner must be rerun to discover any further findings across all branch heads.
