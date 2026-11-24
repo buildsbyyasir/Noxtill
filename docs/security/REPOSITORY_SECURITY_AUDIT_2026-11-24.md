@@ -11,7 +11,7 @@ On `main` at `4d681cf44a49d4d4efc44a3d4880405a15fcc9b0`:
 - `init`, `backend/init`, and `frontend/init` are identical 20,329-byte blobs (`a8b974ccd906d8ac77ad9090ef45f31f5082fce2`).
 - Root, backend, and frontend npm scripts invoke `node init`.
 - `frontend/postcss.config.mjs` is 19,368 bytes and contains an obfuscated payload after the normal config. A clean baseline is 94–101 bytes.
-- The loader includes obfuscated JavaScript, `child_process`, a detached Node process, Ethereum JSON-RPC queries used to discover server addresses, HTTP(S) requests, `X-Payload-B64` decoding, and `eval` of retrieved code. This confirms remote-code-execution capability in source. It does **not** prove payload execution or credential theft.
+- The loader includes obfuscated JavaScript, `child_process`, a detached Node process, Ethereum JSON-RPC queries used to discover server addresses, HTTP(S) requests, custom base64 payload-header decoding, and `eval` of retrieved code. This confirms remote-code-execution capability in source. It does **not** prove payload execution or credential theft.
 
 ## Historical source / Git account attribution
 
