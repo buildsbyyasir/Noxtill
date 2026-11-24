@@ -10,6 +10,13 @@ export interface ToolFaqItem {
   answer: string;
 }
 
+/** One contextual link from a free tool to the Noxtill module it feeds into. */
+export interface ToolPlatformLink {
+  href: string;
+  label: string;
+  text: string;
+}
+
 export interface ToolFormulaInfo {
   title: string;
   formula?: string;
@@ -25,6 +32,7 @@ export interface ToolPageLayoutProps {
   currentSlug: string;
   formulaInfo?: ToolFormulaInfo;
   faqs?: ToolFaqItem[];
+  platformLink?: ToolPlatformLink;
   children: React.ReactNode;
 }
 
@@ -43,7 +51,7 @@ const RANGE_CSS = `
 `;
 
 /** Shell of every /free-tools/[slug] page: hero, the tool itself, method + FAQ, more tools, CTA. */
-export function ToolPageLayout({ title, description, currentSlug, formulaInfo, faqs = [], children }: ToolPageLayoutProps) {
+export function ToolPageLayout({ title, description, currentSlug, formulaInfo, faqs = [], platformLink, children }: ToolPageLayoutProps) {
   const meta = toolBySlug(currentSlug);
   const Icon = meta?.icon;
   // Same category first, then the rest, so "more tools" stays relevant.
@@ -142,6 +150,18 @@ export function ToolPageLayout({ title, description, currentSlug, formulaInfo, f
               </section>
             )}
           </div>
+        )}
+
+        {/* See it in Noxtill */}
+        {platformLink && (
+          <section aria-label="See it in Noxtill" className="border-t border-[#E6ECE8] py-10">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#F1F9F5] px-6 py-5">
+              <p className="text-[15px] leading-relaxed text-[#10201A]">{platformLink.text}</p>
+              <Link href={platformLink.href} className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#0B8A4C] hover:underline">
+                {platformLink.label} <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+            </div>
+          </section>
         )}
 
         {/* More tools */}

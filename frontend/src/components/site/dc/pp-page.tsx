@@ -14,7 +14,7 @@ import type { DcPageData } from "./dc-render";
  * and footer were removed by the converter; every page gets the site-wide SiteHeader and SiteFooter.
  */
 
-type LegalDoc = { key: string; route: string; title: string; desc: string };
+type LegalDoc = { key: string; route: string; title: string; desc: string; metaTitle?: string };
 const DOCS = (legal as unknown as { docs: LegalDoc[] }).docs;
 
 async function load(key: string): Promise<DcPageData | null> {
@@ -49,15 +49,19 @@ function legalTitle(title: string): string {
 
 export function legalMetadata(doc: LegalDoc): Metadata {
   const url = "https://noxtill.com" + doc.route;
+  // 04-META §K: a doc may carry its own served <title> (metaTitle) while the
+  // rendered H1 stays the document title (doc.title). Without metaTitle the
+  // legacy "title | Noxtill Legal & Trust Center" composition applies.
+  const servedTitle = doc.metaTitle ?? legalTitle(doc.title);
   return {
-    title: legalTitle(doc.title),
+    title: servedTitle,
     description: doc.desc,
     alternates: { canonical: url },
     openGraph: {
       type: "article",
       siteName: "Noxtill",
       locale: "en_US",
-      title: `${doc.title} | Noxtill`,
+      title: servedTitle,
       description: doc.desc,
       url,
       images: [
@@ -71,7 +75,7 @@ export function legalMetadata(doc: LegalDoc): Metadata {
     },
     twitter: {
       card: "summary_large_image",
-      title: `${doc.title} | Noxtill`,
+      title: servedTitle,
       description: doc.desc,
       images: ["https://noxtill.com/brand/og-image.png?v=2"],
     },
