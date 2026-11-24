@@ -39,7 +39,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          refs="$(git for-each-ref --format='%(refname)' refs/remotes/origin refs/tags | grep -v '^refs/remotes/origin/HEAD      - name: Verify enhanced scanner integrity
+          mapfile -t refs < <(git for-each-ref --format='%(refname)' refs/remotes/origin refs/tags | grep -v 'refs/remotes/origin/HEAD' || true)
+          count=0
+          for ref in "${refs[@]}"; do
+            [ -n "$ref" ] || continue
+            count=$((count + 1))
+            echo "::group::Malware scan $ref ($(git rev-parse "$ref"))"
+            node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$ref"
+            node scripts/malware-guard.mjs --ref "$ref"
+            echo "::endgroup::"
+          done
+          echo "Scanned $count branch/tag refs."
+      - name: Verify enhanced scanner integrity
         shell: bash
         run: |
           actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
