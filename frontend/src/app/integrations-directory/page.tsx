@@ -59,11 +59,11 @@ const JSON_LD = {
       "@type": "WebPage",
       "@id": "https://noxtill.com/integrations-directory",
       url: "https://noxtill.com/integrations-directory",
-      name: "Noxtill Integrations",
+      name: "Noxtill Integrations | Connect Your Business Software & Data",
       description:
         "Connect Noxtill with the tools you already use. Sync sales, customers, payments, inventory, bookings, marketing and reporting in one system. See the list.",
       inLanguage: "en",
-      isPartOf: { "@id": "https://noxtill.com/#organization" },
+      isPartOf: { "@id": "https://noxtill.com/#website" },
     },
     {
       "@type": "FAQPage",

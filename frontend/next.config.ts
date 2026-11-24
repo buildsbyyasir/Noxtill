@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
     // /login already returns this; /signup and /dashboard return
     // s-maxage=31536000 today. No other header is added here: static
     // security headers are owned by Caddy, CSP is owned by
-    // frontend/middleware.ts (Report-Only). Do not add them here.
+    // frontend/src/proxy.ts (Report-Only). Do not add them here.
     const privateNoStore = "private, no-cache, no-store, max-age=0, must-revalidate";
     return [
       // One entry per source (Next.js merges duplicate sources, but a
@@ -59,15 +59,15 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // One canonical host: www.noxtill.com → noxtill.com (301), path and query kept.
+      // One canonical host: www.noxtill.com → noxtill.com (308), path and query kept.
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.noxtill.com" }],
         destination: "https://noxtill.com/:path*",
-        statusCode: 301,
+        statusCode: 308,
       },
       // /legal was a second copy of the Legal & Trust Center; /trust is its one URL (the /legal/* documents stay).
-      { source: "/legal", destination: "/trust", statusCode: 301 },
+      { source: "/legal", destination: "/trust", statusCode: 308 },
       // Pre-Legal-&-Trust policy URLs now live under /legal.
       { source: "/terms", destination: "/legal/terms", permanent: true },
       { source: "/privacy", destination: "/legal/privacy", permanent: true },

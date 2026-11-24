@@ -20,7 +20,7 @@ import { PUBLIC_PAGES, SITE_URL } from "@/lib/seo/site";
  *    registry — update it when content changes, not on every deploy.
  *
  * If the public page count ever exceeds ~40,000 URLs, split into a
- * sitemap index (app/sitemap.ts can return an index instead). At 243
+ * sitemap index (app/sitemap.ts can return an index instead). At 260
  * URLs a single sitemap is correct.
  */
 export default function sitemap(): MetadataRoute.Sitemap {

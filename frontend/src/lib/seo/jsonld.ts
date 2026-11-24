@@ -20,10 +20,8 @@ import { SITE_URL } from "./site";
  *  - Use stable @id values (…/#organization, …/#website) so every
  *    page's graph links to the same entities.
  *  - One graph per page: homepageGraph() is the homepage's ONLY graph.
- *    home.json still carries its own head.jsonLd block with a second
- *    Organization — that block must be removed by the home.json owner
- *    (or this JsonLd render dropped) so the homepage emits exactly one
- *    Organization; until then the page emits both.
+ *    home.json's own head.jsonLd block was removed (Push 3), so the
+ *    homepage now emits exactly one Organization, via this graph.
  */
 
 // Canonical logo URL: the logo rendered by the site-wide header
@@ -217,7 +215,7 @@ export function pageGraph(input: {
 
 /**
  * The homepage's 8 real Q&As, verbatim from the FAQ section printed on
- * the homepage (home.json head.jsonLd FAQPage, branch tip). Update here
+ * the homepage. Update here
  * ONLY when the printed questions or answers change.
  */
 export const HOMEPAGE_FAQ = [
@@ -298,7 +296,7 @@ export function faqPageJsonLd() {
 
 /**
  * The 13 AI products listed on the homepage, verbatim from the
- * homepage's own ItemList (home.json head.jsonLd, branch tip). URLs are
+ * homepage's own ItemList. URLs are
  * the served (no-slash) URLs.
  */
 export const HOMEPAGE_AI_PRODUCTS = [
@@ -342,9 +340,9 @@ export function homepageGraph() {
       websiteJsonLd(),
       webPageJsonLd({
         path: "/",
-        name: "AI Business Management Software | Noxtill",
+        name: "AI Business Operating System for Growing Firms | Noxtill",
         description:
-          "Run sales, customers, bookings, inventory, payments, marketing, staff and AI workflows in one connected business management platform with Noxtill.",
+          "Run sales, customers, bookings, inventory, payments, marketing, staff and AI workflows in one connected business operating system from Noxtill. Try free.",
       }),
       softwareApplicationJsonLd(),
       faqPageJsonLd(),
