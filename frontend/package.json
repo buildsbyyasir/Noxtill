@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "preinstall": "node ../scripts/malware-guard.mjs",
     "predev": "node ../scripts/malware-guard.mjs",
     "dev": "next dev",
     "prebuild": "node ../scripts/malware-guard.mjs",
