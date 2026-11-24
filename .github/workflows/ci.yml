@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -11,7 +14,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/malware-guard.mjs
+        with:
+          persist-credentials: false
+      - name: Checkout independently pinned malware scanner
+        uses: actions/checkout@v4
+        with:
+          repository: fullstackpro07/Noxtill
+          ref: 85779107906ced68685061d4fd39ae6ed1a519fb
+          path: .trusted-malware-guard
+          persist-credentials: false
+      - name: Scan candidate commit with pinned baseline guard
+        run: node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$GITHUB_SHA"
+      - name: Run enhanced repository malware scan
+        run: node scripts/malware-guard.mjs
 
   backend:
     needs: malware-guard
@@ -60,6 +75,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -107,6 +124,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
