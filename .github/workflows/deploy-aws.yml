@@ -1,77 +1,16 @@
-name: Deploy AWS
+name: Deploy AWS (disabled during security incident review)
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
-
-concurrency:
-  group: noxtill-production
-  cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == 'fullstackpro07/Noxtill'
+  deployment-hold:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::830460570754:role/NoxtillGithubDeploy
-          aws-region: us-east-1
-
-      - name: Package source and upload
-        env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      - name: Production deployment is intentionally disabled
         run: |
-          set -euo pipefail
-          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          tar --exclude='**/node_modules' --exclude='**/.next' --exclude='**/dist' \
-            --exclude='**/.env' --exclude='**/.env.*' --exclude='*.log' \
-            --exclude='*.stackdump' --exclude='*.tsbuildinfo' \
-            --exclude='backend/local-storage' --exclude='deploy/aws/smtp_password' \
-            -czf "/tmp/noxtill-$RELEASE_SHA.tgz" backend frontend scripts deploy .dockerignore
-          aws s3 cp "/tmp/noxtill-$RELEASE_SHA.tgz" \
-            "s3://noxtill-prod-830460570754-us-east-1/artifacts/releases/$RELEASE_SHA.tgz" \
-            --sse AES256 --no-progress
-
-      - name: Deploy approved release through SSM
-        env:
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          command_id=$(aws ssm send-command \
-            --document-name NoxtillDeployRelease \
-            --instance-ids i-073de049d8b59a1c7 \
-            --parameters "ArtifactKey=artifacts/releases/$RELEASE_SHA.tgz" \
-            --query 'Command.CommandId' --output text)
-          for attempt in $(seq 1 180); do
-            status=$(aws ssm get-command-invocation \
-              --command-id "$command_id" \
-              --instance-id i-073de049d8b59a1c7 \
-              --query Status --output text)
-            case "$status" in
-              Success) exit 0 ;;
-              Failed|Cancelled|TimedOut|Cancelling)
-                echo "AWS release command $command_id did not complete successfully. Check its invocation in Systems Manager."
-                aws ssm get-command-invocation --command-id "$command_id" \
-                  --instance-id i-073de049d8b59a1c7 \
-                  --query '{Status:Status,ResponseCode:ResponseCode}' --output json
-                exit 1 ;;
-            esac
-            sleep 20
-          done
-          echo "Deployment did not finish within one hour" >&2
-          exit 1
+          echo "Noxtill production deployment is disabled pending malware eradication, credential rotation, and release approval."
+          echo "Do not restore automatic deployment until the security incident review is signed off."
