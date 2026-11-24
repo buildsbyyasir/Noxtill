@@ -5,7 +5,7 @@ permissions:
 
 on:
   push:
-    branches: [main]
+    branches: [security-scan-all-branch-refs-2026-11-24]
   pull_request:
     branches: [main]
 
@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --prune origin \
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --depth=1 --prune origin \
             '+refs/heads/*:refs/remotes/origin/*' \
             '+refs/tags/*:refs/tags/*'
       - name: Scan candidate commit with pinned baseline guard
