@@ -80,7 +80,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/features/document-scanning", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
   { path: "/features/dynamic-pricing", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
   { path: "/features/email-inbox", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/features/follow-ups-reminders", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/features/follow-ups-reminders", lastModified: "2026-11-24", changeFrequency: "monthly", priority: 0.7 },
   { path: "/features/inspections-checklists", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
   { path: "/features/instagram-messenger", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
   { path: "/features/intelligence-alerts", lastModified: "2026-10-15", changeFrequency: "monthly", priority: 0.7 },
