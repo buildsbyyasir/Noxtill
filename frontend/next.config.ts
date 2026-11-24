@@ -30,7 +30,32 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     // Spec §7.4: the reset page never leaks its URL (token) through the Referer header.
-    return [{ source: "/reset-password", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] }];
+    // (Unchanged from the branch tip.)
+    //
+    // snap-p (SEC-01 / policy §5.1; P1-04): Cache-Control fix for auth/app
+    // routes, as defence-in-depth alongside the same rule in
+    // deploy/aws/Caddyfile (Caddy is the primary owner and wins if the two
+    // ever disagree — the values are identical, so there is no conflict).
+    // /login already returns this; /signup and /dashboard return
+    // s-maxage=31536000 today. No other header is added here: static
+    // security headers are owned by Caddy, CSP is owned by
+    // frontend/middleware.ts (Report-Only). Do not add them here.
+    const privateNoStore = "private, no-cache, no-store, max-age=0, must-revalidate";
+    return [
+      // One entry per source (Next.js merges duplicate sources, but a
+      // single entry per route is unambiguous).
+      { source: "/reset-password", headers: [
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Cache-Control", value: privateNoStore },
+      ] },
+      { source: "/login", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/signup", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/forgot-password", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/verify", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/setup", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/dashboard", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+      { source: "/app/:path*", headers: [{ key: "Cache-Control", value: privateNoStore }] },
+    ];
   },
   async redirects() {
     return [
