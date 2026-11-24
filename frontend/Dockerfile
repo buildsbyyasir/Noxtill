@@ -1,9 +1,8 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app/frontend
-COPY frontend/package*.json ./
-RUN npm ci
 COPY frontend/ ./
 COPY scripts/ /app/scripts/
+RUN npm ci
 ARG INTERNAL_BACKEND_URL
 ENV INTERNAL_BACKEND_URL=$INTERNAL_BACKEND_URL
 RUN npm run build
