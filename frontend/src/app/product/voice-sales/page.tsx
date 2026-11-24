@@ -26,14 +26,14 @@ const capability = AI_CAPABILITIES.voiceSales;
 
 export const metadata: Metadata = {
   title: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
-  description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
+  description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line. Voice-entry sales, structured in seconds. — in Noxtill.",
   alternates: { canonical: "https://noxtill.com/product/voice-sales" },
   robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
     url: "https://noxtill.com/product/voice-sales",
     title: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
-    description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
+    description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line. Voice-entry sales, structured in seconds. — in Noxtill.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: { card: "summary_large_image", title: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill", images: [DEFAULT_OG_IMAGE.url] },
@@ -55,7 +55,7 @@ const jsonLd = {
       "@id": "https://noxtill.com/product/voice-sales/#webpage",
       url: "https://noxtill.com/product/voice-sales",
       name: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
-      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
+      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line. Voice-entry sales, structured in seconds. — in Noxtill.",
       inLanguage: "en",
       isPartOf: { "@id": "https://noxtill.com/#website" },
       about: { "@id": "https://noxtill.com/#organization" },
@@ -66,7 +66,7 @@ const jsonLd = {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       url: "https://noxtill.com/product/voice-sales",
-      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
+      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line. Voice-entry sales, structured in seconds. — in Noxtill.",
     },
   ],
 };

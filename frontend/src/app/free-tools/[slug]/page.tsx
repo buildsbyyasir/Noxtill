@@ -46,16 +46,40 @@ export default async function FreeToolPage({
 
   const Component = tool.Component;
 
+  // FAQPage schema built only from the FAQs printed on the page
+  // (ToolPageLayout renders tool.faqs verbatim below).
+  const faqJsonLd =
+    tool.faqs.length > 0
+      ? {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: tool.faqs.map((faq) => ({
+            "@type": "Question",
+            name: faq.question,
+            acceptedAnswer: { "@type": "Answer", text: faq.answer },
+          })),
+        }
+      : null;
+
   return (
-    <ToolPageLayout
-      title={tool.title}
-      badge={tool.badge}
-      description={tool.subtitle}
-      currentSlug={slug}
-      formulaInfo={tool.formulaInfo}
-      faqs={tool.faqs}
-    >
-      <Component />
-    </ToolPageLayout>
+    <>
+      {faqJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        />
+      )}
+      <ToolPageLayout
+        title={tool.title}
+        badge={tool.badge}
+        description={tool.subtitle}
+        currentSlug={slug}
+        formulaInfo={tool.formulaInfo}
+        faqs={tool.faqs}
+        platformLink={tool.platformLink}
+      >
+        <Component />
+      </ToolPageLayout>
+    </>
   );
 }
