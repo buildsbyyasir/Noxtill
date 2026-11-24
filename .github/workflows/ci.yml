@@ -25,6 +25,15 @@ jobs:
           persist-credentials: false
       - name: Scan candidate commit with pinned baseline guard
         run: node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$GITHUB_SHA"
+      - name: Verify enhanced scanner integrity
+        shell: bash
+        run: |
+          actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
+          expected="8d3103f643204fd2bdfb2e7fba3b9fdfb457e12f"
+          if [ "$actual" != "$expected" ]; then
+            echo "Security scanner differs from the reviewed blob; refusing CI."
+            exit 1
+          fi
       - name: Run enhanced repository malware scan
         run: node scripts/malware-guard.mjs
 
