@@ -34,13 +34,14 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 export const metadata: Metadata = {
   title: "Noxtill Integrations | Connect Your Business Software & Data",
   description:
-    "Connect Noxtill with the tools you already use. Sync sales, customers, payments, inventory, bookings, marketing and reporting in one system.",
-  alternates: { canonical: "https://noxtill.com/integrations-directory/" },
+    "Connect Noxtill with the tools you already use. Sync sales, customers, payments, inventory, bookings, marketing and reporting in one system. See the list.",
+  alternates: { canonical: "https://noxtill.com/integrations-directory" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/integrations-directory/",
+    url: "https://noxtill.com/integrations-directory",
     title: "Noxtill Integrations | Connect Your Business Software & Data",
-    description: "Connect the tools your business already uses and keep sales, customers, payments, inventory and reporting in sync.",
+    description: "Connect Noxtill with the tools you already use. Sync sales, customers, payments, inventory, bookings, marketing and reporting in one system. See the list.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
@@ -56,9 +57,12 @@ const JSON_LD = {
     { "@type": "Organization", "@id": "https://noxtill.com/#organization", name: "Noxtill", url: "https://noxtill.com/" },
     {
       "@type": "WebPage",
-      "@id": "https://noxtill.com/integrations-directory/",
-      url: "https://noxtill.com/integrations-directory/",
+      "@id": "https://noxtill.com/integrations-directory",
+      url: "https://noxtill.com/integrations-directory",
       name: "Noxtill Integrations",
+      description:
+        "Connect Noxtill with the tools you already use. Sync sales, customers, payments, inventory, bookings, marketing and reporting in one system. See the list.",
+      inLanguage: "en",
       isPartOf: { "@id": "https://noxtill.com/#organization" },
     },
     {
@@ -110,7 +114,7 @@ const JSON_LD = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Integrations", item: "https://noxtill.com/integrations-directory/" },
+        { "@type": "ListItem", position: 2, name: "Integrations", item: "https://noxtill.com/integrations-directory" },
       ],
     },
   ],

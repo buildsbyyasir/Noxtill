@@ -27,10 +27,11 @@ const capability = AI_CAPABILITIES.voiceSales;
 export const metadata: Metadata = {
   title: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
   description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
-  alternates: { canonical: "https://noxtill.com/product/voice-sales/" },
+  alternates: { canonical: "https://noxtill.com/product/voice-sales" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/voice-sales/",
+    url: "https://noxtill.com/product/voice-sales",
     title: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
     description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
     images: [DEFAULT_OG_IMAGE],
@@ -45,9 +46,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "Voice-Entry Sales", item: "https://noxtill.com/product/voice-sales/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "Voice-Entry Sales", item: "https://noxtill.com/product/voice-sales" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/voice-sales/#webpage",
+      url: "https://noxtill.com/product/voice-sales",
+      name: "Voice-Entry Sales — Speak It, Confirm It, Done | Noxtill",
+      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/voice-sales",
+      description: "Say the sale out loud, confirm the details, and Noxtill creates the transaction — no typing every line.",
     },
   ],
 };

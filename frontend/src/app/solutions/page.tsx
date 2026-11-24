@@ -18,20 +18,21 @@ import {
 import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 
 export const metadata: Metadata = {
-  title: "Business Solutions for Small Businesses | Noxtill",
+  title: "Business Software Solutions for Growing Businesses | Noxtill",
   description:
-    "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system.",
+    "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
   alternates: { canonical: "https://noxtill.com/solutions" },
   openGraph: {
     type: "website",
     url: "https://noxtill.com/solutions",
-    title: "Business Solutions for Small Businesses | Noxtill",
-    description: "Enter by your business type or the problem you need to solve, and see exactly how Noxtill fits your daily workflow.",
+    title: "Business Software Solutions for Growing Businesses | Noxtill",
+    description: "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Business Solutions for Small Businesses | Noxtill",
+    title: "Business Software Solutions for Growing Businesses | Noxtill",
+    description: "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
     images: [DEFAULT_OG_IMAGE.url],
   },
 };

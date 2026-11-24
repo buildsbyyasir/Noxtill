@@ -72,6 +72,11 @@ export default function robots(): MetadataRoute.Robots {
     "/rq/",
     "/track/",
     "/unsubscribe",
+    // Parameter hygiene (SEO-01): print/module/tab variants of public
+    // pages are duplicates of the clean URL — keep them out of the crawl.
+    "/*?print=",
+    "/*?module=",
+    "/*?tab=",
   ];
 
   return {
@@ -87,6 +92,6 @@ export default function robots(): MetadataRoute.Robots {
       // guess; that is a business decision, not a default.
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
+    // No Host: line — it is non-standard in robots.txt (SEO-01).
   };
 }

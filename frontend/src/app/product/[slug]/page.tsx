@@ -21,11 +21,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const page = findProductDetailPage(slug);
   if (!page) return {};
 
-  const url = `https://noxtill.com/product/${page.slug}/`;
+  const url = `https://noxtill.com/product/${page.slug}`;
   return {
     title: page.metaTitle,
     description: page.metaDescription,
     alternates: { canonical: url },
+    robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
     openGraph: { type: "website", url, title: page.metaTitle, description: page.metaDescription },
     twitter: { card: "summary_large_image", title: page.metaTitle },
   };
@@ -43,15 +44,27 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-          { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-          { "@type": "ListItem", position: 3, name: page.name, item: `https://noxtill.com/product/${page.slug}/` },
+          { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+          { "@type": "ListItem", position: 3, name: page.name, item: `https://noxtill.com/product/${page.slug}` },
         ],
       },
       {
-        "@type": "Article",
-        headline: page.metaTitle,
+        "@type": "WebPage",
+        "@id": `https://noxtill.com/product/${page.slug}/#webpage`,
+        url: `https://noxtill.com/product/${page.slug}`,
+        name: page.metaTitle,
         description: page.metaDescription,
-        url: `https://noxtill.com/product/${page.slug}/`,
+        inLanguage: "en",
+        isPartOf: { "@id": "https://noxtill.com/#website" },
+        about: { "@id": "https://noxtill.com/#organization" },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "Noxtill",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: `https://noxtill.com/product/${page.slug}`,
+        description: page.metaDescription,
       },
     ],
   };
