@@ -46,3 +46,12 @@ Known malicious entry points (`init`, `backend/init`, `frontend/init`) are absen
 ## Scope and limitations
 
 This was a static repository and Git-history review plus targeted CI checks. It was not a line-by-line manual audit of every TypeScript/JavaScript file, a complete dependency supply-chain certification, or a forensic examination of the production host. Production runtime compromise and credential theft remain unconfirmed. No scanner can guarantee that a repository contains no malicious behavior.
+
+
+## Branch-reference coverage follow-up — 24 November 2026
+
+The repository had 17 active branch refs and no Git tags at the time of this check. Their current trees were previously checked for the known loader paths, which were absent. This was not a full scanner pass of every branch tip.
+
+A follow-up CI change now fetches every remote branch and tag using a short-lived, read-only GitHub token scoped to one fetch step. It then runs the independently pinned baseline scanner and the reviewed enhanced scanner against every fetched ref. The enhanced scanner integrity check runs before the enhanced scanner is executed. The token is not persisted in Git configuration and is not available to npm lifecycle scripts.
+
+The all-ref workflow change must complete its own CI run successfully before it is treated as verified. If a legacy branch tip contains an old malicious file or a heuristic hit, CI will report the exact ref and file; that branch must be reviewed and cleaned before it is merged. No branch or tag has been deleted as part of this change.
