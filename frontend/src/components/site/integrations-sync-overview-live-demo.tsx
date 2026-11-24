@@ -65,7 +65,7 @@ function prefersReducedMotion() {
 
 function ToolBadge({ tool }: { tool: { name: string; logo?: string; letter?: string; bg?: string } }) {
   if (tool.logo) {
-    return <Image src={tool.logo} alt="" width={20} height={20} className="h-5 w-5 flex-none rounded-[5px] object-contain" />;
+    return <Image src={tool.logo} alt={`${tool.name} logo`} width={20} height={20} className="h-5 w-5 flex-none rounded-[5px] object-contain" />;
   }
   return (
     <span className="flex h-5 w-5 flex-none items-center justify-center rounded-[5px] text-[10px] font-bold text-white" style={{ backgroundColor: tool.bg }}>

@@ -10,6 +10,34 @@ import "./dc-responsive.css";
 
 const DEFAULT_OG_IMAGE = "https://noxtill.com/brand/og-image.png?v=2";
 
+/**
+ * One standard robots-meta tag for every indexable page (SEO-07) — the
+ * same fuller variant buildMetadata() in lib/seo/metadata.ts emits:
+ * index, follow, max-image-preview:large, max-snippet:-1,
+ * max-video-preview:-1. Pages whose design data says noindex keep their
+ * noindex value; everything else gets this standard tag.
+ */
+const STANDARD_ROBOTS = {
+  index: true,
+  follow: true,
+  "max-image-preview": "large",
+  "max-snippet": -1,
+  "max-video-preview": -1,
+} as const;
+
+/**
+ * SEO-06: the canonical (and og:url) must be the served URL — absolute
+ * https, no trailing slash (except the root), no query, no hash. Design
+ * data sometimes stores the twin slug or a trailing slash; the served
+ * value is normalised here so a stale value in the JSON cannot ship.
+ */
+function normalizeServedUrl(rawUrl?: unknown): string | undefined {
+  if (typeof rawUrl !== "string" || !rawUrl) return undefined;
+  const clean = rawUrl.split("?")[0].split("#")[0];
+  if (clean === "https://noxtill.com" || clean === "https://noxtill.com/") return "https://noxtill.com";
+  return clean.endsWith("/") ? clean.slice(0, -1) : clean;
+}
+
 function resolveOgImageUrl(rawUrl?: string): string {
   if (!rawUrl) return DEFAULT_OG_IMAGE;
   if (rawUrl.startsWith("http://localhost:") || rawUrl.startsWith("https://localhost:")) {
@@ -32,7 +60,13 @@ function resolveOgImageUrl(rawUrl?: string): string {
 /** Next metadata from a design's <helmet> (title, description, canonical, robots, Open Graph, Twitter). */
 export function dcMetadata(page: DcPageData): Metadata {
   const meta = new Map((page.head.meta ?? []).map(([, k, v]) => [k, v]));
-  const robots = meta.get("robots");
+  const robotsMeta = meta.get("robots");
+  // Explicit noindex in the design data is honoured; any other value
+  // (including a missing robots meta) becomes the one standard tag.
+  const robots =
+    typeof robotsMeta === "string" && /noindex/i.test(robotsMeta) ? robotsMeta : STANDARD_ROBOTS;
+  const canonical = normalizeServedUrl(page.head.canonical);
+  const ogUrl = normalizeServedUrl(meta.get("og:url")) ?? canonical;
   const description =
     meta.get("description") ||
     (page.head.title?.includes("Pricing")
@@ -43,13 +77,13 @@ export function dcMetadata(page: DcPageData): Metadata {
   return {
     title: { absolute: page.head.title ?? "Noxtill" },
     description,
-    alternates: page.head.canonical ? { canonical: page.head.canonical } : undefined,
-    robots: robots ?? undefined,
+    alternates: canonical ? { canonical } : undefined,
+    robots,
     openGraph: {
       type: (meta.get("og:type") as "website" | "article" | undefined) ?? "website",
       siteName: meta.get("og:site_name") ?? "Noxtill",
       locale: meta.get("og:locale") ?? "en_US",
-      url: meta.get("og:url"),
+      url: ogUrl,
       title: meta.get("og:title") ?? page.head.title,
       description: meta.get("og:description") ?? description,
       images: [

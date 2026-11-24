@@ -17,19 +17,20 @@ import { AiPromiseSection } from "@/components/site/ai-promise-section";
 import { AI_CAPABILITIES, AI_FAQ, AI_FINAL_CTA, AI_HERO } from "@/lib/marketing/ai-content";
 
 export const metadata: Metadata = {
-  title: "Noxtill AI | Business Assistant, AI Receptionist, Voice Sales & Insights",
+  title: "Noxtill AI — Assistant, Receptionist & Business Insights",
   description:
-    "Every AI feature in Noxtill: a Business Assistant that answers from your real data, an AI Phone Receptionist, Voice-Entry Sales, a Photo Digitizer for paper records, and AI Insights — with honest limits, not invented numbers.",
-  alternates: { canonical: "https://noxtill.com/ai/" },
+    "Every AI feature in Noxtill: a Business Assistant that answers from your real data, an AI Phone Receptionist, Voice-Entry Sales and a Photo Digitizer.",
+  alternates: { canonical: "https://noxtill.com/ai" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/ai/",
-    title: "Noxtill AI | Business Assistant, AI Receptionist, Voice Sales & Insights",
-    description: "AI that reads your actual business records — and tells you when it doesn't have the answer.",
+    url: "https://noxtill.com/ai",
+    title: "Noxtill AI — Assistant, Receptionist & Business Insights",
+    description: "Every AI feature in Noxtill: a Business Assistant that answers from your real data, an AI Phone Receptionist, Voice-Entry Sales and a Photo Digitizer.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Noxtill AI | Business Assistant, AI Receptionist, Voice Sales & Insights",
+    title: "Noxtill AI — Assistant, Receptionist & Business Insights",
   },
 };
 
@@ -40,8 +41,19 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "AI", item: "https://noxtill.com/ai/" },
+        { "@type": "ListItem", position: 2, name: "AI", item: "https://noxtill.com/ai" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/ai/#webpage",
+      url: "https://noxtill.com/ai",
+      name: "Noxtill AI — Assistant, Receptionist & Business Insights",
+      description:
+        "Every AI feature in Noxtill: a Business Assistant that answers from your real data, an AI Phone Receptionist, Voice-Entry Sales and a Photo Digitizer.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
     },
     {
       "@type": "SoftwareApplication",
@@ -49,7 +61,7 @@ const jsonLd = {
       applicationCategory: "BusinessApplication",
       applicationSubCategory: "Business management software",
       operatingSystem: "Web, iOS, Android",
-      url: "https://noxtill.com/ai/",
+      url: "https://noxtill.com/ai",
       description:
         "Noxtill's AI features: a Business Assistant that answers from connected business data, an AI Phone Receptionist, Voice-Entry Sales, a Photo Digitizer for paper records, and AI Insights — built with explicit limits against invented answers.",
     },

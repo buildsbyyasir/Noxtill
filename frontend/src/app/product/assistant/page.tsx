@@ -24,10 +24,11 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 export const metadata: Metadata = {
   title: "Business Assistant — Ask Your Business a Question | Noxtill",
   description: "Ask about sales, profit, stock or who owes money and get an answer from your connected data in seconds.",
-  alternates: { canonical: "https://noxtill.com/product/assistant/" },
+  alternates: { canonical: "https://noxtill.com/product/assistant" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/assistant/",
+    url: "https://noxtill.com/product/assistant",
     title: "Business Assistant — Ask Your Business a Question | Noxtill",
     description: "Ask about sales, profit, stock or who owes money and get an answer from your connected data in seconds.",
     images: [DEFAULT_OG_IMAGE],
@@ -42,9 +43,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "Business Assistant", item: "https://noxtill.com/product/assistant/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "Business Assistant", item: "https://noxtill.com/product/assistant" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/assistant/#webpage",
+      url: "https://noxtill.com/product/assistant",
+      name: "Business Assistant — Ask Your Business a Question | Noxtill",
+      description: "Ask about sales, profit, stock or who owes money and get an answer from your connected data in seconds.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/assistant",
+      description: "Ask about sales, profit, stock or who owes money and get an answer from your connected data in seconds.",
     },
   ],
 };

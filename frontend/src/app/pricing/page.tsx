@@ -6,7 +6,7 @@ import { PpPage } from "@/components/site/dc/pp-page";
 export const metadata: Metadata = {
   title: "Noxtill Pricing — Business Management Software Plans",
   description:
-    "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
+    "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
   alternates: {
     canonical: "https://noxtill.com/pricing",
   },
@@ -17,10 +17,10 @@ export const metadata: Metadata = {
     url: "https://noxtill.com/pricing",
     title: "Noxtill Pricing — Business Management Software Plans",
     description:
-      "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
+      "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
     images: [
       {
-        url: "https://noxtill.com/brand/og-image.png?v=2",
+        url: "https://noxtill.com/brand/og-image.png?v=3",
         width: 1200,
         height: 630,
         alt: "Noxtill Pricing — Business Management Software Plans",
@@ -31,8 +31,8 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Noxtill Pricing — Business Management Software Plans",
     description:
-      "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
-    images: ["https://noxtill.com/brand/og-image.png?v=2"],
+      "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
+    images: ["https://noxtill.com/brand/og-image.png?v=3"],
   },
 };
 

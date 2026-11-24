@@ -65,8 +65,9 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       // The marketing header/pages (docs/Noxtill Header Build) link to their own URL scheme. Where an
-      // equivalent page already exists, send visitors there (temporary: these URLs may get their own
-      // pages). Destinations were checked to exist.
+      // equivalent page already exists, send visitors there. Permanent (308): owner confirmed 308 for
+      // all permanent redirects 24 Nov 2026 (Gate C); these 11 aliases have permanent homes.
+      // Destinations were checked to exist.
       ...(
         [
           ["/demo", "/book-a-demo"],
@@ -81,7 +82,7 @@ const nextConfig: NextConfig = {
           ["/ai/phone-receptionist/how-it-works", "/ai/phone-receptionist"],
           ["/industries", "/solutions"],
         ] as const
-      ).map(([source, destination]) => ({ source, destination, permanent: false })),
+      ).map(([source, destination]) => ({ source, destination, permanent: true })),
       // Dead sub-page URLs (Moz 4xx, Phase 1 crawl): the parent pages link to
       // sub-pages that were never built. Permanent (308) to the parent page;
       // the linking anchors in the parent design JSONs were repointed too.
