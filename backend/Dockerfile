@@ -2,11 +2,9 @@ FROM node:22-bookworm-slim AS build
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/backend
-COPY backend/package*.json ./
-COPY backend/prisma ./prisma
-RUN npm ci
 COPY backend/ ./
 COPY scripts/ /app/scripts/
+RUN npm ci
 RUN npm run build
 
 FROM node:22-bookworm-slim
