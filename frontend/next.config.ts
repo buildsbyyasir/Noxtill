@@ -82,6 +82,20 @@ const nextConfig: NextConfig = {
           ["/industries", "/solutions"],
         ] as const
       ).map(([source, destination]) => ({ source, destination, permanent: false })),
+      // Dead sub-page URLs (Moz 4xx, Phase 1 crawl): the parent pages link to
+      // sub-pages that were never built. Permanent (308) to the parent page;
+      // the linking anchors in the parent design JSONs were repointed too.
+      { source: "/features/video-meetings/how-it-works", destination: "/features/video-meetings", statusCode: 308 },
+      { source: "/features/video-meetings/overview", destination: "/features/video-meetings", statusCode: 308 },
+      { source: "/features/audio-conference-calls/overview", destination: "/features/audio-conference-calls", statusCode: 308 },
+      { source: "/features/audio-conference-calls/schedule", destination: "/features/audio-conference-calls", statusCode: 308 },
+      { source: "/features/screen-sharing/how-it-works", destination: "/features/screen-sharing", statusCode: 308 },
+      { source: "/features/screen-sharing/video", destination: "/features/screen-sharing", statusCode: 308 },
+      { source: "/features/instagram-messenger-inbox", destination: "/features/instagram-messenger", statusCode: 308 },
+      { source: "/features/appointment-rescheduling", destination: "/features/rescheduling", statusCode: 308 },
+      // Gate B (decided 24 Nov 2026): /features/follow-ups-reminders is canonical;
+      // the twin slug redirects to it permanently (308).
+      { source: "/features/follow-ups-and-reminders", destination: "/features/follow-ups-reminders", statusCode: 308 },
     ];
   },
   async rewrites() {
