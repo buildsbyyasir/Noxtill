@@ -91,11 +91,12 @@ const nextConfig: NextConfig = {
       },
       // The marketing header/pages (docs/Noxtill Header Build) link to their own URL scheme. Where an
       // equivalent page already exists, send visitors there. Permanent (308): owner confirmed 308 for
-      // all permanent redirects 24 Nov 2026 (Gate C); these 11 aliases have permanent homes.
+      // all permanent redirects 24 Nov 2026 (Gate C); these 12 aliases have permanent homes.
       // Destinations were checked to exist.
       ...(
         [
           ["/demo", "/book-a-demo"],
+          ["/book-demo", "/book-a-demo"],
           ["/contact-sales", "/contact"],
           ["/security", "/trust/security"],
           ["/ai-transparency", "/legal/ai-transparency"],
