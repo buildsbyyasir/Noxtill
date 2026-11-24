@@ -33,7 +33,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     { h: "Marketing & Growth", items: [["Marketing & Campaigns", "marketing-campaigns", "Megaphone"], ["Social Media Management", "social-media", "Share2"], ["Advertising", "advertising", "Target"], ["Business Listings", "business-listings", "MapPin"], ["Competitive Insights", "competitive-insights", "Radar"]] },
     { h: "Finance & Operations", items: [["Credit", "credit", "NotebookPen"], ["Profit & Analytics", "profit-analytics", "TrendingUp"], ["Finance & Accounting", "finance-accounting", "Landmark"], ["Payments & Billing", "payments-billing", "CreditCard"], ["Procurement", "procurement", "ClipboardList"]] },
     { h: "People & Field Operations", items: [["Staff", "staff", "UsersRound"], ["People & Payroll", "people-payroll", "Wallet"], ["Delivery & Riders", "delivery-riders", "Bike"], ["Field Service & Work Orders", "field-service", "Wrench"], ["Assets & Maintenance", "assets-maintenance", "PackageCheck"]] },
-    { h: "Business Management & Platform", items: [["Dashboard", "dashboard", "LayoutDashboard"], ["Branches", "branches", "Building2"], ["Reports", "reports", "ChartNoAxesCombined"], ["Settings", "settings", "Settings"], ["Integrations", "integrations", "Plug"], ["Projects & Tasks", "projects-tasks", "ListChecks"], ["Automations & Workflows", "automations-workflows", "Workflow"], ["Documents, Contracts & eSign", "documents-esign", "Signature"]] },
+    { h: "Business Management & Platform", items: [["Dashboard", "dashboard", "LayoutDashboard"], ["Branches", "/solutions/run-several-locations", "Building2"], ["Reports", "reports", "ChartNoAxesCombined"], ["Settings", "settings", "Settings"], ["Integrations", "integrations", "Plug"], ["Projects & Tasks", "projects-tasks", "ListChecks"], ["Automations & Workflows", "automations-workflows", "Workflow"], ["Documents, Contracts & eSign", "documents-esign", "Signature"]] },
   ];
   AI = [
     ["AI Assistant", "assistant", "Sparkles", "Ask about sales, customers, bookings and stock."],
@@ -53,7 +53,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     ["Know Your Real Profit", "know-your-real-profit", "CircleDollarSign", "See margins after every cost, not just revenue."],
     ["Run Several Locations", "run-several-locations", "MapPinned", "One clear view across every branch."],
     ["Bring Paper Records In", "bring-paper-records-in", "FileScan", "Move notebooks and files into Noxtill."],
-    ["Fast Sale", "fast-sale", "Timer", "Ring up a sale in seconds, at the counter or on the go."],
+    ["Fast Sale", "/platform/fast-sale", "Timer", "Ring up a sale in seconds, at the counter or on the go."],
   ];
   IND = [
     ["Automotive", "automotive", "Car"], ["Auto Detailing", "auto-detailing", "SprayCan"], ["Car Washes", "car-washes", "Droplets"], ["Beauty & Personal Care", "beauty-personal-care", "Scissors"],
@@ -186,10 +186,10 @@ export class HeaderLogic extends DcLogic<Props, State> {
         this.pan[id] = el;
       };
     });
-    const platform = this.P.map((g) => ({ h: g.h, items: g.items.map(([label, s, i]) => ({ label, href: "/platform/" + s, ic: ic(i, 16) })) }));
+    const platform = this.P.map((g) => ({ h: g.h, items: g.items.map(([label, s, i]) => ({ label, href: s.startsWith("/") ? s : "/platform/" + s, ic: ic(i, 16) })) }));
     const platCols = [0, 2, 4].map((i) => ({ groups: [platform[i], platform[i + 1]] }));
     const ai = this.AI.map(([label, s, i, desc]) => ({ label, desc, href: "/ai/" + s, ic: ic(i, 18) }));
-    const solutions = this.SOL.map(([label, s, i, desc]) => ({ label, desc, href: "/solutions/" + s, ic: ic(i, 18) }));
+    const solutions = this.SOL.map(([label, s, i, desc]) => ({ label, desc, href: s.startsWith("/") ? s : "/solutions/" + s, ic: ic(i, 18) }));
     const industries = this.IND.map(([label, s, i]) => ({ label, href: "/industries/" + s, ic: ic(i, 17) }));
     const resources = this.RES.map((g) => ({ h: g.h, items: g.items.map(([label, href, i, desc]) => ({ label, href, desc, ic: ic(i, 18) })) }));
     const flow = ["Data", "Context", "Intelligence", "Draft", "Approval", "Action", "Audit"];

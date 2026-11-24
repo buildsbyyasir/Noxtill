@@ -19,7 +19,10 @@ export class Logic extends DcLogic {
     const addons = { calling: { fromPlan: 1, proPlan: 2, voicePerMin: 0.35, seat: 19, callMin: 0.03, numberFrom: 4, speechMin: 0.05 }, user: 10, location: 39, website: 15, credits: [10, 1000], emails: [1.5, 1000], pages: [5, 100], keywords: [10, 100], envelope: 1, payroll: { base: 29, per: 6 }, storage: [5, 100], videoMin: 0.01, meetRec: 0.5 };
     const enterpriseFrom = 799;
     const enterprise = { id: 'enterprise', name: 'Enterprise', pill: 'For complex organizations', best: 'For franchises, multi-brand groups and large teams that need a dedicated team.', price: 'Custom', from: enterpriseFrom, users: 'Custom users', locations: 'Custom locations', after: 'business', modules: 'All 40 modules + custom' };
-    const offer = { name: 'Founding Member Offer', short: 'Founding member', plans: ['professional', 'business'], extraMonths: 2, termMonths: 12, limit: 100 };
+    const offer = { name: 'Founding Member Offer', short: 'Founding member', plans: ['professional', 'business'], extraMonths: 2, termMonths: 12, limit: 100, endsAt: '2027-01-01T00:00:00Z' };
+    // Auto-expiry (UX-10): the offer ends 31 December 2026 — 'join before January 1, 2027' in the
+    // pill, fine print, chip tip and FAQ. After that instant the pill, chips and FAQ disappear.
+    const offerActive = Date.now() < Date.parse(offer.endsAt);
     const usage = { users: ['2', '5', '15', '40'], locations: ['1', '1', '3', '10'], credits: ['500', '1,500', '4,000', '8,000'], emails: ['2,000', '10,000', '25,000', '75,000'], runs: [0, '2,000', '10,000', '50,000'] };
     const A = 1, N = 0, all = [A, A, A, A];
     const money = n => '$' + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toFixed(2));
@@ -207,7 +210,7 @@ export class Logic extends DcLogic {
       ['Can I export my data if I leave?', `Yes. Export everything anytime, and for ${trial.exportDays} days after cancelling.`, true]
     ];
     const tools = [['pos', 'POS', 'pos'], ['booking', 'Booking', 'bookings'], ['crm', 'CRM', 'crm'], ['marketing', 'Email/SMS marketing', 'campaigns'], ['social', 'Social scheduling', 'social'], ['website', 'Website builder', 'website'], ['helpdesk', 'Helpdesk', 'helpdesk'], ['accounting', 'Accounting', 'accounting'], ['payroll', 'Payroll', 'payroll'], ['esign', 'E-signature', 'esign']];
-    return { saveOf, offer, trial, plans, addons, enterpriseFrom, enterprise, columns, usage, sections, bullets, R, m, discount, addonRows, faqs, tools };
+    return { saveOf, offer, offerActive, trial, plans, addons, enterpriseFrom, enterprise, columns, usage, sections, bullets, R, m, discount, addonRows, faqs, tools };
   }
 
   bulletText(b) { if (typeof b === 'string') { const x = this.D.R[b]; return x ? x.short || x.name : b; } return b.label; }
@@ -347,16 +350,16 @@ export class Logic extends DcLogic {
     const mobile = st.vw < 640, swipe = !wide && !mobile;
     const cardFlex = swipe ? '0 0 min(300px, calc(100vw - 72px))' : '1 1 auto';
     const planCards = D.plans.map((p, i) => {
-      const offer = yearly && D.offer.plans.includes(p.id);
+      const offer = yearly && D.offerActive && D.offer.plans.includes(p.id);
       return {
-        hid: 'plan-' + p.id, name: p.name, best: p.best, price: m(priceOf(p)), perMonth: true, note: !yearly ? `Billed monthly · or save ${D.discount}% yearly` : `${m(p.yearly)}/mo billed ${m(p.yearlyTotal)}/year · Save ${m(D.saveOf(p))} · ${D.offer.plans.includes(p.id) ? `${D.offer.termMonths + D.offer.extraMonths} months for the price of ${D.offer.termMonths} · ` : ''}or ${m(p.monthly)} month-to-month`,
+        hid: 'plan-' + p.id, name: p.name, best: p.best, price: m(priceOf(p)), perMonth: true, note: !yearly ? `Billed monthly · or save ${D.discount}% yearly` : `${m(p.yearly)}/mo billed ${m(p.yearlyTotal)}/year · Save ${m(D.saveOf(p))} · ${D.offerActive && D.offer.plans.includes(p.id) ? `${D.offer.termMonths + D.offer.extraMonths} months for the price of ${D.offer.termMonths} · ` : ''}or ${m(p.monthly)} month-to-month`,
         users: `${D.usage.users[i]} users`, modules: p.modules, usersNote: `${D.usage.users[i]} users — everyone on your team can use Noxtill.`, locs: `${D.usage.locations[i]} location${+D.usage.locations[i] > 1 ? 's' : ''}`,
         popular: !!p.popular, plain: !p.popular, std: true, ent: false, border: p.popular ? '2px solid #0E7C4F' : '1px solid #E4ECE8', icon: ['store', 'trending-up', 'briefcase', 'building-2'][i], trialBtn: `Start ${D.trial.days}-day free trial`,
         hasIntro: true, intro: i > 0 ? `Everything in ${D.plans[i - 1].name}, plus:` : 'Includes:',
         bullets: D.bullets[p.id].map(toCard), seeLabel: 'Compare all features ↓',
         ...(p.popular ? { band: true, bandBg: '#0B3B2A', bandFg: '#fff', bandIcon: 'crown', bandIconColor: '#fff', bandText: 'Most popular' }
           : { band: true, bandBg: '#CFEEDD', bandFg: '#0B3B2A', bandIcon: '', bandIconColor: '', bandText: ['Best to start', '', 'Best for growing teams', 'Best for multi-location'][i] }),
-        hasChip: D.offer.plans.includes(p.id), chipVis: offer ? 'visible' : 'hidden', chipText: `+${D.offer.extraMonths} months free`, chipTipId: 'chip-tip-' + p.id, chipTip: 'Founding Member Offer: join before January 1, 2027. Applies to your first yearly term.', chipTipDisplay: offer && st.chipTip === p.id ? 'block' : 'none', chipShow: () => this.setState({ chipTip: p.id }), chipHide: () => this.setState(x => x.chipTip === p.id ? { chipTip: null } : null), chipKey: e => { if (e.key === 'Escape') this.setState({ chipTip: null }); }, chipTab: offer ? 0 : -1,
+        hasChip: D.offerActive && D.offer.plans.includes(p.id), chipVis: offer ? 'visible' : 'hidden', chipText: `+${D.offer.extraMonths} months free`, chipTipId: 'chip-tip-' + p.id, chipTip: 'Founding Member Offer: join before January 1, 2027. Applies to your first yearly term.', chipTipDisplay: offer && st.chipTip === p.id ? 'block' : 'none', chipShow: () => this.setState({ chipTip: p.id }), chipHide: () => this.setState(x => x.chipTip === p.id ? { chipTip: null } : null), chipKey: e => { if (e.key === 'Escape') this.setState({ chipTip: null }); }, chipTab: offer ? 0 : -1,
         seeAll: e => { e.preventDefault(); this.openCompare(i); }
       };
     });
@@ -408,9 +411,9 @@ export class Logic extends DcLogic {
       announce: st.announce, wideNav, narrowNav: !wideNav, showMobileMenu: !wideNav && st.menu, menuOpen: st.menu,
       toggleMenu: () => this.setState(x => ({ menu: !x.menu })),
       navItems: navLabels.map(l => ({ label: l, active: l === 'Pricing', menu: l !== 'Pricing', current: l === 'Pricing' ? 'page' : undefined })),
-      offerOn: yearly,
-      offerPill: `${D.offer.short}: ${D.offer.extraMonths} extra months free on yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} · Ends 31 December 2026`,
-      offerFine: `${D.offer.name} for yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} customers who join before January 1, 2027. Applies to your first term only; renews at the standard yearly price. Cannot be combined with other offers.`,
+      offerOn: yearly && D.offerActive,
+      offerPill: D.offerActive ? `${D.offer.short}: ${D.offer.extraMonths} extra months free on yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} · Ends 31 December 2026` : '',
+      offerFine: D.offerActive ? `${D.offer.name} for yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} customers who join before January 1, 2027. Applies to your first term only; renews at the standard yearly price. Cannot be combined with other offers.` : '',
       trialLabel: `${D.trial.days}-day free trial`, trialDays: D.trial.days, discount: D.discount, enterpriseFrom: m(D.enterpriseFrom),
       entCard, entLayout,
       wide, trackDisplay: swipe ? 'flex' : 'grid', trackCols: mobile ? 'minmax(0,1fr)' : 'repeat(4,minmax(0,1fr))', trackOverflow: swipe ? 'auto' : 'visible', trackSnap: swipe ? 'x mandatory' : 'none', showDots: swipe, dots,
@@ -463,7 +466,7 @@ export class Logic extends DcLogic {
       team: st.team, setTeam: e => this.setState({ team: e.target.value }),
       calcEmpty: !ticked.length, calcReady: !!ticked.length, calcLines, calcHeadline, calcMonthly, calcYearly,
       calcBasis: yearly ? 'Based on yearly billing at the effective monthly price, billed upfront.' : 'Based on monthly billing.',
-      faqs: D.faqs.filter(f => f[3] !== 'yearlyOnly' || yearly).map(([q, a, link]) => { const i = D.faqs.findIndex(f => f[0] === q); return { q, a, hasLink: !!link, bid: 'faq-b-' + i, pid: 'faq-p-' + i, open: !!st.faq[i], rot: st.faq[i] ? 'rotate(180deg)' : 'none', toggle: () => this.setState(x => ({ faq: { ...x.faq, [i]: !x.faq[i] } })) }; }),
+      faqs: D.faqs.filter(f => f[3] !== 'yearlyOnly' || (yearly && D.offerActive)).map(([q, a, link]) => { const i = D.faqs.findIndex(f => f[0] === q); return { q, a, hasLink: !!link, bid: 'faq-b-' + i, pid: 'faq-p-' + i, open: !!st.faq[i], rot: st.faq[i] ? 'rotate(180deg)' : 'none', toggle: () => this.setState(x => ({ faq: { ...x.faq, [i]: !x.faq[i] } })) }; }),
       footerCols: [
         { title: 'Platform', links: ['Modules', 'AI & Intelligence', 'Integrations', 'Pricing'] },
         { title: 'Company', links: ['About', 'Careers', 'Contact Sales'] },
