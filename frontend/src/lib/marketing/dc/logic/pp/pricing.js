@@ -409,7 +409,7 @@ export class Logic extends DcLogic {
       toggleMenu: () => this.setState(x => ({ menu: !x.menu })),
       navItems: navLabels.map(l => ({ label: l, active: l === 'Pricing', menu: l !== 'Pricing', current: l === 'Pricing' ? 'page' : undefined })),
       offerOn: yearly,
-      offerPill: `${D.offer.short}: ${D.offer.extraMonths} extra months free on yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} · Ends December 31`,
+      offerPill: `${D.offer.short}: ${D.offer.extraMonths} extra months free on yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} · Ends 31 December 2026`,
       offerFine: `${D.offer.name} for yearly ${D.offer.plans.map(id => D.plans.find(p => p.id === id).name).join(' and ')} customers who join before January 1, 2027. Applies to your first term only; renews at the standard yearly price. Cannot be combined with other offers.`,
       trialLabel: `${D.trial.days}-day free trial`, trialDays: D.trial.days, discount: D.discount, enterpriseFrom: m(D.enterpriseFrom),
       entCard, entLayout,

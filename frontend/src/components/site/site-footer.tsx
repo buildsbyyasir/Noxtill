@@ -37,32 +37,32 @@ export function SiteFooter() {
         >
           <defs>
             <linearGradient id="nxf-a" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#0E7A5A" stopOpacity="0.55" />
-              <stop offset="1" stopColor="#063F31" stopOpacity="0" />
+              <stop offset="0" stopColor="#0C4B3B" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#04271C" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="nxf-b" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#2FE3A6" />
-              <stop offset="0.55" stopColor="#14B886" />
-              <stop offset="1" stopColor="#0B7A58" stopOpacity="0.2" />
+              <stop offset="0" stopColor="#0C4B3B" />
+              <stop offset="0.55" stopColor="#0C4B3B" />
+              <stop offset="1" stopColor="#04271C" stopOpacity="0.2" />
             </linearGradient>
             <linearGradient id="nxf-c" x1="1" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#1FD69C" stopOpacity="0.9" />
-              <stop offset="0.5" stopColor="#0E8F69" stopOpacity="0.75" />
-              <stop offset="1" stopColor="#05352A" stopOpacity="0" />
+              <stop offset="0" stopColor="#0C4B3B" stopOpacity="0.9" />
+              <stop offset="0.5" stopColor="#0C4B3B" stopOpacity="0.75" />
+              <stop offset="1" stopColor="#04271C" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="nxf-d" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#0C6B50" stopOpacity="0" />
-              <stop offset="1" stopColor="#0FA77A" stopOpacity="0.55" />
+              <stop offset="0" stopColor="#04271C" stopOpacity="0" />
+              <stop offset="1" stopColor="#0C4B3B" stopOpacity="0.55" />
             </linearGradient>
           </defs>
           <path d="M-80 -60 C 260 -40 430 40 510 -20 L 520 -80 Z" fill="url(#nxf-a)" />
           <path
             d="M60 -120 C 420 -60 520 60 380 120 C 300 150 120 120 -40 160 L -80 -120 Z"
-            fill="#0B5A44"
+            fill="#0C4B3B"
             opacity="0.35"
           />
           <path d="M0 585 C 70 640 110 720 300 820 L 0 820 Z" fill="url(#nxf-b)" opacity="0.75" />
-          <path d="M0 690 C 120 700 230 760 300 820 L 0 820 Z" fill="#3BEFB4" opacity="0.55" />
+          <path d="M0 690 C 120 700 230 760 300 820 L 0 820 Z" fill="#E8A93C" opacity="0.55" />
           <path
             d="M1672 320 C 1580 420 1530 520 1545 640 C 1560 740 1620 790 1672 820 Z"
             fill="url(#nxf-c)"
@@ -72,7 +72,7 @@ export function SiteFooter() {
             fill="url(#nxf-d)"
             opacity="0.6"
           />
-          <path d="M1560 -40 C 1640 40 1680 120 1700 200 L 1700 -40 Z" fill="#0FA77A" opacity="0.35" />
+          <path d="M1560 -40 C 1640 40 1680 120 1700 200 L 1700 -40 Z" fill="#0C4B3B" opacity="0.35" />
         </svg>
 
         <div className="nxf-container">
@@ -99,14 +99,12 @@ export function SiteFooter() {
           {/* Six Main Link Columns */}
           <div className="nxf-cols-grid">
             {FOOTER_COLUMNS.map((col, idx) => (
-              <nav key={col.title} aria-labelledby={`nxf-col-${idx}`}>
-                <h2 id={`nxf-col-${idx}`} className="nxf-col-title">
-                  {col.title}
-                </h2>
+              <nav key={col.title} aria-label={col.title}>
+                <p className="nxf-col-title">{col.title}</p>
                 <ul className="nxf-col-list">
                   {col.links.map((link) => (
                     <li key={link.label}>
-                      <Link href={link.href} className="nxf-col-link">
+                      <Link href={link.href} className="nxf-col-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
                         {link.label}
                       </Link>
                     </li>
@@ -133,7 +131,7 @@ export function SiteFooter() {
                   <ul className="nxf-cluster-list">
                     {cluster.links.map((item) => (
                       <li key={item.label}>
-                        <Link href={item.href} className="nxf-cluster-link">
+                        <Link href={item.href} className="nxf-cluster-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
                           {item.label}
                         </Link>
                       </li>
@@ -188,7 +186,7 @@ export function SiteFooter() {
                         |
                       </span>
                     )}
-                    <Link href={b.href} className="nxf-legal-link">
+                    <Link href={b.href} className="nxf-legal-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
                       {b.label}
                     </Link>
                   </span>

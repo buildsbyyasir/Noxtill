@@ -42,6 +42,13 @@ function soleFrame(host: HTMLElement): HTMLElement | null {
  *
  * A slot the design never filled renders its empty frame only — the editor caption ("Drop a
  * photo…") is an authoring instruction, not page copy.
+ *
+ * Loading (PERF-03): slots default to `loading="lazy"` + `decoding="async"`. React/Next.js
+ * auto-preloads every eager image rendered in the SSR HTML, so an eager slot costs a preload link
+ * and first-paint bandwidth even when it sits far below the fold — on the homepage that was 13
+ * preloaded AI screenshots. Pass `loading="eager"` (with `fetchPriority="high"` where the image is
+ * the page's LCP element) for a slot that is genuinely above the fold; the design can set those on
+ * the `<image-slot>` node and dc-render passes them through.
  */
 export function DcImageSlot({
   src,
@@ -53,6 +60,9 @@ export function DcImageSlot({
   role,
   ariaLabel,
   className,
+  loading = "lazy",
+  fetchPriority,
+  decoding = "async",
 }: {
   src?: string;
   view: SlotView;
@@ -63,6 +73,11 @@ export function DcImageSlot({
   role?: string;
   ariaLabel?: string;
   className?: string;
+  /** Below-fold by default — an eager slot is auto-preloaded by React/Next.js (PERF-03). */
+  loading?: "lazy" | "eager";
+  /** Only meaningful with `loading="eager"` (e.g. the LCP image); a high-priority lazy image is a contradiction. */
+  fetchPriority?: "high" | "low" | "auto";
+  decoding?: "async" | "sync" | "auto";
 }) {
   const { s: vs, x: vx, y: vy } = view;
   const host = useRef<HTMLSpanElement>(null);
@@ -150,6 +165,9 @@ export function DcImageSlot({
             src={src}
             alt=""
             draggable={false}
+            loading={loading}
+            fetchPriority={fetchPriority}
+            decoding={decoding}
             style={{ position: "absolute", left: "50%", top: "50%", width: "100%", height: "100%", maxWidth: "none", transform: "translate(-50%,-50%)", objectFit: fit, userSelect: "none" }}
           />
         ) : null}
