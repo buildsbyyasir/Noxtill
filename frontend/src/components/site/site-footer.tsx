@@ -13,6 +13,12 @@ import "@/components/site/legal/legal.css";
 
 /**
  * Site-wide footer — redesigned pixel-accurate against the master theme.
+ * CLS (snap-audit-c, 24 Nov 2026): the white wordmark below the fold is rendered twice
+ * (brand column + bottom bar) as eager <img>s, and React/Next.js auto-preloads every eager
+ * image in SSR HTML — that is where the noxtill-logowhite.png preload came from. Both copies
+ * are now loading="lazy" (they already carry width={2047} height={461}, so their aspect
+ * ratio is reserved); the preload should drop. The <ChatWidget /> below the footer is
+ * position:fixed and needs no reserved space (see chat-widget.tsx).
  * Includes 6 comprehensive link columns, 12 business tool clusters,
  * 7 specialized AI agents, updates newsletter card, and bottom legal bar.
  */
@@ -86,6 +92,7 @@ export function SiteFooter() {
                   alt="Noxtill"
                   width={2047}
                   height={461}
+                  loading="lazy"
                   className="nxf-logo-wordmark"
                 />
               </Link>
@@ -116,18 +123,18 @@ export function SiteFooter() {
 
           {/* Everything Your Business Needs Box */}
           <section aria-labelledby="nxf-needs-h" className="nxf-needs-box">
-            <h2 id="nxf-needs-h" className="nxf-needs-title">
+            <p id="nxf-needs-h" className="nxf-needs-title">
               Everything Your Business Needs
-            </h2>
+            </p>
             <p className="nxf-needs-sub">
               Powerful tools to manage, automate and grow your business — all in one place.
             </p>
             <div className="nxf-needs-grid">
               {BUSINESS_NEEDS_CLUSTERS.map((cluster) => (
                 <div key={cluster.title}>
-                  <h3 className="nxf-cluster-title">
+                  <p className="nxf-cluster-title">
                     <Link href={cluster.href}>{cluster.title}</Link>
-                  </h3>
+                  </p>
                   <ul className="nxf-cluster-list">
                     {cluster.links.map((item) => (
                       <li key={item.label}>
@@ -144,9 +151,9 @@ export function SiteFooter() {
 
           {/* Meet Your AI Agents Section */}
           <section aria-labelledby="nxf-agents-h" className="nxf-agents-section">
-            <h2 id="nxf-agents-h" className="nxf-agents-title">
+            <p id="nxf-agents-h" className="nxf-agents-title">
               Meet Your AI Agents
-            </h2>
+            </p>
             <p className="nxf-agents-sub">
               Specialized AI agents to help you automate, communicate and grow.
             </p>
@@ -170,6 +177,7 @@ export function SiteFooter() {
                   alt="Noxtill"
                   width={2047}
                   height={461}
+                  loading="lazy"
                   className="nxf-bottom-brand-wordmark"
                 />
               </Link>

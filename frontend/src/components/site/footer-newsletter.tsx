@@ -44,7 +44,7 @@ export function FooterNewsletter() {
 
   return (
     <div className="nxf-newsletter-box">
-      <h3 className="nxf-newsletter-title">Get Noxtill updates</h3>
+      <p className="nxf-newsletter-title">Get Noxtill updates</p>
       <p className="nxf-newsletter-sub">Product updates, new capabilities and business insights.</p>
 
       <form onSubmit={subscribe} noValidate className="nxf-newsletter-form">
