@@ -31,6 +31,7 @@ export const BLOG_PAGES: Record<string, Loader> = {
   "autonomous-commerce-small-business": () => import("./pages/blog--autonomous-commerce-small-business.json"),
   "business-intelligence-small-business": () => import("./pages/blog--business-intelligence-small-business.json"),
   "field-service-management-small-business": () => import("./pages/blog--field-service-management-small-business.json"),
+  "how-to-send-a-reminder-email": () => import("./pages/blog--how-to-send-a-reminder-email.json"),
   "review-management-for-small-business": () => import("./pages/blog--review-management-for-small-business.json"),
   "small-business-automation-ideas": () => import("./pages/blog--small-business-automation-ideas.json"),
   "small-business-crm-playbook": () => import("./pages/blog--small-business-crm-playbook.json"),

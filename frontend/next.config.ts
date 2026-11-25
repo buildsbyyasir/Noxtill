@@ -150,7 +150,7 @@ const nextConfig: NextConfig = {
       { source: "/product/nightly-close", destination: "/nightly-close", statusCode: 308 },
       // Remaining 02 broken-link destinations (SEO-04), each verified as a
       // functioning live route before redirecting — 308, plan default.
-      { source: "/features/ai-insights", destination: "/features/ai-powered-insights", statusCode: 308 },
+      { source: "/features/ai-insights", destination: "/features/business-brain", statusCode: 308 },
       { source: "/features/ai-phone-operations", destination: "/features/ai-call-answering", statusCode: 308 },
       { source: "/features/customer-segmentation", destination: "/features/segmentation", statusCode: 308 },
       { source: "/features/payments-billing", destination: "/platform/payments-billing", statusCode: 308 },
@@ -165,6 +165,59 @@ const nextConfig: NextConfig = {
       { source: "/tools/discount-calculator", destination: "/free-tools/discount-calculator", statusCode: 308 },
       { source: "/tools/profit-margin-calculator", destination: "/free-tools/profit-margin-calculator", statusCode: 308 },
       { source: "/tools/qr-code-generator", destination: "/free-tools/qr-code-generator", statusCode: 308 },
+      // Round-2 consolidated (25 Nov 2026): Gate B product/agents/features A-M/N-Z + /tools/ merge.
+      // All 308 (statusCode: 308); no destination is itself a redirect source (no chains).
+      // product:
+      // CHAIN-FIX: staged -> /features/ai-powered-insights, itself a redirect source (A-M); final keeper
+      { source: "/product/ai-insights", destination: "/features/business-brain", statusCode: 308 },
+      // CHAIN-FIX: staged -> /features/ai-powered-insights, itself a redirect source (A-M); final keeper
+      { source: "/product/assistant", destination: "/ai/assistant", statusCode: 308 },
+      { source: "/features/ai-business-assistant", destination: "/ai/assistant", statusCode: 308 },
+      { source: "/agents/business-assistant", destination: "/ai/assistant", statusCode: 308 },
+      { source: "/product/catalogue", destination: "/platform/products-services", statusCode: 308 },
+      { source: "/product/credit", destination: "/platform/credit", statusCode: 308 },
+      { source: "/product/fast-sale", destination: "/platform/fast-sale", statusCode: 308 },
+      { source: "/product/inbox", destination: "/platform/unified-inbox", statusCode: 308 },
+      { source: "/product/inventory", destination: "/platform/inventory", statusCode: 308 },
+      { source: "/product/listings", destination: "/platform/business-listings", statusCode: 308 },
+      { source: "/product/marketing", destination: "/platform/marketing-campaigns", statusCode: 308 },
+      { source: "/product/multi-location", destination: "/solutions/run-several-locations", statusCode: 308 },
+      { source: "/product/orders", destination: "/platform/orders", statusCode: 308 },
+      { source: "/product/photo-digitizer", destination: "/ai/photo-digitizer", statusCode: 308 },
+      { source: "/product/pnl", destination: "/platform/profit-analytics", statusCode: 308 },
+      { source: "/product/reports", destination: "/platform/reports", statusCode: 308 },
+      { source: "/product/social", destination: "/platform/social-media", statusCode: 308 },
+      { source: "/product/staff", destination: "/platform/staff", statusCode: 308 },
+      { source: "/agents/sales-agent", destination: "/features/ai-sales-agent", statusCode: 308 },
+      // agents:
+      { source: "/agents/booking-agent", destination: "/features/ai-booking-agent", statusCode: 308 },
+      { source: "/agents/marketing-agent", destination: "/features/ai-marketing-agent", statusCode: 308 },
+      { source: "/agents/seo-agent", destination: "/features/ai-seo-agent", statusCode: 308 },
+      { source: "/agents/support-agent", destination: "/features/ai-support-agent", statusCode: 308 },
+      // am:
+      { source: "/features/ai-agents-workflows", destination: "/ai/agents-workflows", statusCode: 308 },
+      { source: "/features/ai-agents-and-workflows", destination: "/ai/agents-workflows", statusCode: 308 },
+      { source: "/features/ai-powered-insights", destination: "/features/business-brain", statusCode: 308 },
+      { source: "/features/auto-dialer-and-power-dialer", destination: "/features/auto-dialer-power-dialer", statusCode: 308 },
+      { source: "/features/call-transfer-and-routing", destination: "/features/call-transfer-routing", statusCode: 308 },
+      { source: "/features/instagram-and-messenger", destination: "/features/instagram-messenger", statusCode: 308 },
+      { source: "/features/ivr-and-call-menus", destination: "/features/ivr-call-menus", statusCode: 308 },
+      { source: "/features/loyalty-and-memberships", destination: "/features/loyalty-memberships", statusCode: 308 },
+      // nz:
+      { source: "/features/quick-checkout", destination: "/platform/fast-sale", statusCode: 308 },
+      { source: "/features/receipt-and-invoice-scan", destination: "/features/receipt-invoice-scan", statusCode: 308 },
+      { source: "/features/review-and-approve-data", destination: "/features/review-approve-data", statusCode: 308 },
+      { source: "/features/triggers-and-actions", destination: "/features/triggers-actions", statusCode: 308 },
+      { source: "/features/work-orders", destination: "/platform/field-service", statusCode: 308 },
+      // tools:
+      { source: "/tools", destination: "/free-tools", statusCode: 308 },
+      { source: "/tools/break-even-calculator", destination: "/free-tools/break-even-calculator", statusCode: 308 },
+      { source: "/tools/invoice-generator", destination: "/free-tools/invoice-generator", statusCode: 308 },
+      { source: "/tools/google-review-link-generator", destination: "/free-tools/google-review-link-generator", statusCode: 308 },
+      { source: "/tools/whatsapp-link-generator", destination: "/free-tools/whatsapp-link-generator", statusCode: 308 },
+      { source: "/tools/utm-campaign-link-builder", destination: "/free-tools/utm-campaign-link-builder", statusCode: 308 },
+      { source: "/tools/email-signature-generator", destination: "/free-tools/email-signature-generator", statusCode: 308 },
+      { source: "/tools/missed-call-revenue-calculator", destination: "/free-tools/missed-call-revenue-calculator", statusCode: 308 },
     ];
   },
   async rewrites() {
