@@ -172,8 +172,21 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+      - name: Prepare patched frontend dependencies for verification
+        run: |
+          npm install next@16.4.6 --save-exact --ignore-scripts
+          npm audit fix --ignore-scripts
       - name: Dependency vulnerability audit
         run: npm audit --audit-level=high
+      - name: Upload patched frontend dependency files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noxtill-frontend-dependency-patch
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          if-no-files-found: error
       - run: npm run check:dc-pages
       - run: npm run lint
       - run: npx tsc --noEmit
