@@ -27,10 +27,10 @@ export const PRODUCT_GROUPS: NavLinkGroup[] = [
   {
     title: "Run your day",
     items: [
-      { label: "Nightly Close", href: "/product/nightly-close", description: "Your whole day in one message at 10pm", starred: true },
+      { label: "Nightly Close", href: "/nightly-close", description: "Your whole day in one message at 10pm", starred: true },
       { label: "Fast Sale", href: "/product/fast-sale", description: "Take payment in under ten seconds" },
       { label: "Orders", href: "/product/orders", description: "Counter, delivery, dine-in and tables in one board" },
-      { label: "Bookings", href: "/product/bookings", description: "Fewer no-shows, no more phone diary" },
+      { label: "Bookings", href: "/platform/bookings", description: "Fewer no-shows, no more phone diary" },
       { label: "Customer Credit", href: "/product/credit", description: "The Record Bookd Book book, digitised" },
       { label: "Products & Services", href: "/product/catalogue", description: "Your catalogue, with real margins" },
     ],
@@ -42,14 +42,14 @@ export const PRODUCT_GROUPS: NavLinkGroup[] = [
       { label: "Inventory", href: "/product/inventory", description: "Stock, purchases, wastage, low-stock alerts" },
       { label: "Analytics", href: "/product/analytics", description: "Cohorts, retention, and where revenue comes from" },
       { label: "Reports", href: "/product/reports", description: "PDF and Excel, sent straight to WhatsApp" },
-      { label: "Business Health Score", href: "/product/health-score", description: "One number for how the business is doing" },
+      { label: "Business Health Score", href: "/tools/business-health-score", description: "One number for how the business is doing" },
       { label: "Staff & Commissions", href: "/product/staff", description: "Attendance, attribution, and what each person earned" },
     ],
   },
   {
     title: "Grow",
     items: [
-      { label: "Reviews & Reputation", href: "/product/reviews", description: "More five-star reviews, complaints caught privately" },
+      { label: "Reviews & Reputation", href: "/platform/reviews-reputation", description: "More five-star reviews, complaints caught privately" },
       { label: "Unified Inbox", href: "/product/inbox", description: "WhatsApp, Instagram, Messenger, SMS and email in one place" },
       { label: "Marketing & Campaigns", href: "/product/marketing", description: "Reach the right customers at the right moment" },
       { label: "Business Listings", href: "/product/listings", description: "Your details correct everywhere online" },
@@ -65,7 +65,7 @@ export const AI_MENU_ITEMS: NavLinkItem[] = [
   { label: "Photo Digitizer", href: "/product/photo-digitizer", description: "Photograph your paper register — we read it", icon: Camera },
   { label: "Business Assistant", href: "/product/assistant", description: "Ask anything about your own numbers", icon: Bot },
   { label: "AI Insights", href: "/product/ai-insights", description: "What changed, and what to do about it", icon: Sparkles },
-  { label: "AI Phone Receptionist", href: "/product/ai-receptionist", description: "Answers when you cannot", icon: PhoneCall },
+  { label: "AI Phone Receptionist", href: "/ai/phone-receptionist", description: "Answers when you cannot", icon: PhoneCall },
   { label: "What our AI never does", href: "/product/ai-promise", description: "Our three commitments, in plain English", icon: ShieldCheck },
 ];
 
@@ -135,14 +135,14 @@ export const RESOURCES_SUPPORT: NavLinkItem[] = [
 
 /** Flat list for the mobile drawer's Product accordion. */
 export const PRODUCT_DRAWER_LINKS: NavLinkItem[] = [
-  { label: "Nightly Close", href: "/product/nightly-close" },
+  { label: "Nightly Close", href: "/nightly-close" },
   { label: "Fast Sale", href: "/product/fast-sale" },
   { label: "Orders", href: "/product/orders" },
-  { label: "Bookings", href: "/product/bookings" },
+  { label: "Bookings", href: "/platform/bookings" },
   { label: "Customer Credit", href: "/product/credit" },
   { label: "Profit & Loss", href: "/product/pnl" },
   { label: "Inventory", href: "/product/inventory" },
-  { label: "Reviews & Reputation", href: "/product/reviews" },
+  { label: "Reviews & Reputation", href: "/platform/reviews-reputation" },
   { label: "Unified Inbox", href: "/product/inbox" },
 ];
 
