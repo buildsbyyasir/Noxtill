@@ -86,3 +86,7 @@ The latest checked main snapshot is `77377f4975ad7c1c5c4aa269887aeee8ea419219`.
 - The production server, its runtime state, credentials and AWS/GitHub access history are outside this repository scan and remain unverified.
 
 This update is factual status, not a declaration that production or the entire application is safe.
+
+### Frontend Node runtime alignment — 25 November 2026
+
+The frontend lockfile installs `@zxing/library@0.23.0`, whose declared engine is Node.js `>=24.0.0`. Before this remediation the frontend CI and both frontend Docker stages used Node.js 22, which produced an unsupported-engine warning during install. The remediation branch aligns the frontend CI runner, build image and runtime image to Node.js 24 and declares the same minimum in `frontend/package.json`. Backend remains on Node.js 22 because this finding is frontend-specific. Node.js 24 is listed as an LTS release by the Node.js project; Next.js 16 documents a lower minimum Node.js version, so 24 is above its stated minimum. This runtime change still requires successful CI and staging verification before production use.
