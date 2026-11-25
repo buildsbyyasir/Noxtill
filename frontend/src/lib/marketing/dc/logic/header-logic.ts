@@ -21,6 +21,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
   ct?: ReturnType<typeof setTimeout>;
   hoverAt = 0;
   onResize: () => void = () => {};
+  mq?: MediaQueryList;
   onScroll: () => void = () => {};
   onDown: (e: MouseEvent) => void = () => {};
   onKey: (e: KeyboardEvent) => void = () => {};
@@ -32,7 +33,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     { h: "Marketing & Growth", items: [["Marketing & Campaigns", "marketing-campaigns", "Megaphone"], ["Social Media Management", "social-media", "Share2"], ["Advertising", "advertising", "Target"], ["Business Listings", "business-listings", "MapPin"], ["Competitive Insights", "competitive-insights", "Radar"]] },
     { h: "Finance & Operations", items: [["Credit", "credit", "NotebookPen"], ["Profit & Analytics", "profit-analytics", "TrendingUp"], ["Finance & Accounting", "finance-accounting", "Landmark"], ["Payments & Billing", "payments-billing", "CreditCard"], ["Procurement", "procurement", "ClipboardList"]] },
     { h: "People & Field Operations", items: [["Staff", "staff", "UsersRound"], ["People & Payroll", "people-payroll", "Wallet"], ["Delivery & Riders", "delivery-riders", "Bike"], ["Field Service & Work Orders", "field-service", "Wrench"], ["Assets & Maintenance", "assets-maintenance", "PackageCheck"]] },
-    { h: "Business Management & Platform", items: [["Dashboard", "dashboard", "LayoutDashboard"], ["Branches", "branches", "Building2"], ["Reports", "reports", "ChartNoAxesCombined"], ["Settings", "settings", "Settings"], ["Integrations", "integrations", "Plug"], ["Projects & Tasks", "projects-tasks", "ListChecks"], ["Automations & Workflows", "automations-workflows", "Workflow"], ["Documents, Contracts & eSign", "documents-esign", "Signature"]] },
+    { h: "Business Management & Platform", items: [["Dashboard", "dashboard", "LayoutDashboard"], ["Branches", "/solutions/run-several-locations", "Building2"], ["Reports", "reports", "ChartNoAxesCombined"], ["Settings", "settings", "Settings"], ["Integrations", "integrations", "Plug"], ["Projects & Tasks", "projects-tasks", "ListChecks"], ["Automations & Workflows", "automations-workflows", "Workflow"], ["Documents, Contracts & eSign", "documents-esign", "Signature"]] },
   ];
   AI = [
     ["AI Assistant", "assistant", "Sparkles", "Ask about sales, customers, bookings and stock."],
@@ -52,7 +53,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     ["Know Your Real Profit", "know-your-real-profit", "CircleDollarSign", "See margins after every cost, not just revenue."],
     ["Run Several Locations", "run-several-locations", "MapPinned", "One clear view across every branch."],
     ["Bring Paper Records In", "bring-paper-records-in", "FileScan", "Move notebooks and files into Noxtill."],
-    ["Fast Sale", "fast-sale", "Timer", "Ring up a sale in seconds, at the counter or on the go."],
+    ["Fast Sale", "/platform/fast-sale", "Timer", "Ring up a sale in seconds, at the counter or on the go."],
   ];
   IND = [
     ["Automotive", "automotive", "Car"], ["Auto Detailing", "auto-detailing", "SprayCan"], ["Car Washes", "car-washes", "Droplets"], ["Beauty & Personal Care", "beauty-personal-care", "Scissors"],
@@ -72,7 +73,10 @@ export class HeaderLogic extends DcLogic<Props, State> {
   componentDidMount() {
     const pm = this.props.previewMenu;
     if (pm && pm !== "none") this.setState({ open: pm });
-    this.onResize = () => this.setState({ w: window.innerWidth });
+    // RSP-01: the 1180px nav breakpoint is a media query, not a resize listener —
+    // no work on every window resize, and the initial value matches the SSR render.
+    this.mq = window.matchMedia("(min-width: 1180px)");
+    this.onResize = () => this.setState({ w: this.mq && this.mq.matches ? 1400 : 1179 });
     this.onScroll = () => {
       const s = window.scrollY > 24;
       if (s !== this.state.scrolled) this.setState({ scrolled: s });
@@ -90,7 +94,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
         this.trig[o]?.focus();
       } else if (this.state.drawer) this.setState({ drawer: false, sect: null });
     };
-    window.addEventListener("resize", this.onResize);
+    this.mq.addEventListener("change", this.onResize);
     window.addEventListener("scroll", this.onScroll, { passive: true });
     document.addEventListener("mousedown", this.onDown);
     document.addEventListener("keydown", this.onKey);
@@ -107,7 +111,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     if (prev.previewMenu !== this.props.previewMenu) this.setState({ open: this.props.previewMenu && this.props.previewMenu !== "none" ? this.props.previewMenu : null });
   }
   componentWillUnmount() {
-    window.removeEventListener("resize", this.onResize);
+    this.mq?.removeEventListener("change", this.onResize);
     window.removeEventListener("scroll", this.onScroll);
     document.removeEventListener("mousedown", this.onDown);
     document.removeEventListener("keydown", this.onKey);
@@ -171,7 +175,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     this.IDS.forEach((id) => {
       const on = o === id;
       m[id] = { op: on ? 1 : 0, vis: on ? "visible" : "hidden", ty: on ? "0px" : "-6px" };
-      t[id] = { bg: on ? "rgba(24,190,134,.08)" : "transparent", fg: on ? "#053F2B" : "#06171D", rot: on ? "180deg" : "0deg", exp: on ? "true" : "false" };
+      t[id] = { bg: on ? "rgba(12,75,59,.08)" : "transparent", fg: on ? "#0C4B3B" : "#182420", rot: on ? "180deg" : "0deg", exp: on ? "true" : "false" };
       enter[id] = () => this.enter(id);
       click[id] = () => this.click(id);
       key[id] = (e: React.KeyboardEvent) => this.key(e, id);
@@ -182,10 +186,10 @@ export class HeaderLogic extends DcLogic<Props, State> {
         this.pan[id] = el;
       };
     });
-    const platform = this.P.map((g) => ({ h: g.h, items: g.items.map(([label, s, i]) => ({ label, href: "/platform/" + s, ic: ic(i, 16) })) }));
+    const platform = this.P.map((g) => ({ h: g.h, items: g.items.map(([label, s, i]) => ({ label, href: s.startsWith("/") ? s : "/platform/" + s, ic: ic(i, 16) })) }));
     const platCols = [0, 2, 4].map((i) => ({ groups: [platform[i], platform[i + 1]] }));
     const ai = this.AI.map(([label, s, i, desc]) => ({ label, desc, href: "/ai/" + s, ic: ic(i, 18) }));
-    const solutions = this.SOL.map(([label, s, i, desc]) => ({ label, desc, href: "/solutions/" + s, ic: ic(i, 18) }));
+    const solutions = this.SOL.map(([label, s, i, desc]) => ({ label, desc, href: s.startsWith("/") ? s : "/solutions/" + s, ic: ic(i, 18) }));
     const industries = this.IND.map(([label, s, i]) => ({ label, href: "/industries/" + s, ic: ic(i, 17) }));
     const resources = this.RES.map((g) => ({ h: g.h, items: g.items.map(([label, href, i, desc]) => ({ label, href, desc, ic: ic(i, 18) })) }));
     const flow = ["Data", "Context", "Intelligence", "Draft", "Approval", "Action", "Audit"];
@@ -194,9 +198,9 @@ export class HeaderLogic extends DcLogic<Props, State> {
     const mobile = !!this.props.forceMobile || this.state.w < 1180;
     const sects: Record<string, { title: string; href: string; cta: string; groups: { h: string; items: any[] }[] }> = {
       platform: { title: "Platform", href: "/platform", cta: "Explore Platform", groups: platform },
-      ai: { title: "AI & Intelligence", href: "/ai", cta: "Explore AI & Intelligence", groups: [{ h: "", items: ai }, { h: "Responsible AI", items: [{ label: "AI Transparency", href: "/ai-transparency", ic: ic("ShieldCheck", 18) }] }] },
+      ai: { title: "AI & Intelligence", href: "/ai", cta: "Explore AI & Intelligence", groups: [{ h: "", items: ai }, { h: "Responsible AI", items: [{ label: "AI Transparency", href: "/legal/ai-transparency", ic: ic("ShieldCheck", 18) }] }] },
       solutions: { title: "Solutions", href: "/solutions", cta: "Explore All Solutions", groups: [{ h: "", items: solutions }] },
-      industries: { title: "Industries", href: "/industries", cta: "See All 300 Business Types", groups: [{ h: "", items: industries }] },
+      industries: { title: "Industries", href: "/solutions", cta: "See All 300 Business Types", groups: [{ h: "", items: industries }] },
       resources: { title: "Resources", href: "/resources", cta: "Visit Resources", groups: resources },
     };
     const sec = (id: string, label: string) => ({
@@ -213,7 +217,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
     const cur = this.state.lang || "en";
     const langs = LANGUAGES.map((l) => ({
       label: l.label,
-      bg: l.code === cur ? "rgba(24,190,134,.12)" : "transparent",
+      bg: l.code === cur ? "rgba(12,75,59,.12)" : "transparent",
       sel: l.code === cur ? "true" : "false",
       pick: () => {
         this.setState({ langOpen: false });
@@ -289,7 +293,7 @@ export class HeaderLogic extends DcLogic<Props, State> {
               show: !acc || isOpen,
               exp: isOpen ? "true" : "false",
               rot: isOpen ? "180deg" : "0deg",
-              bg: isOpen ? "rgba(24,190,134,.08)" : "transparent",
+              bg: isOpen ? "rgba(12,75,59,.08)" : "transparent",
               toggle: () => this.setState((s2) => ({ acc: s2.acc === i ? null : i })),
             });
           }),

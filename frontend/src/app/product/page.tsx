@@ -11,13 +11,14 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 export const metadata: Metadata = {
   title: "Noxtill Product | One Connected Business Operating System",
   description:
-    "Every Noxtill feature — nightly close, POS, orders, bookings, credit, inventory, reports, reputation, messaging and AI — in one connected system.",
-  alternates: { canonical: "https://noxtill.com/product/" },
+    "Every Noxtill feature — Nightly Close, POS, orders, bookings, credit, inventory, reports, reputation, messaging and AI — in one connected system. See how.",
+  alternates: { canonical: "https://noxtill.com/product" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/",
+    url: "https://noxtill.com/product",
     title: "Noxtill Product | One Connected Business Operating System",
-    description: "Every Noxtill feature in one place: run your day, know your numbers, grow, and the AI tools that sit on top.",
+    description: "Every Noxtill feature — Nightly Close, POS, orders, bookings, credit, inventory, reports, reputation, messaging and AI — in one connected system. See how.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
@@ -34,8 +35,19 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/#webpage",
+      url: "https://noxtill.com/product",
+      name: "Noxtill Product | One Connected Business Operating System",
+      description:
+        "Every Noxtill feature — Nightly Close, POS, orders, bookings, credit, inventory, reports, reputation, messaging and AI — in one connected system. See how.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
     },
     {
       "@type": "SoftwareApplication",
@@ -43,7 +55,7 @@ const jsonLd = {
       applicationCategory: "BusinessApplication",
       applicationSubCategory: "Business management software",
       operatingSystem: "Web, iOS, Android",
-      url: "https://noxtill.com/product/",
+      url: "https://noxtill.com/product",
       description:
         "Noxtill is an AI-powered business management platform covering nightly close, point of sale, orders, bookings, customer credit, products, profit and loss, inventory, analytics, reports, business health, staff and commissions, reputation, unified inbox, marketing, listings, social advertising, multi-location, voice-entry sales, photo digitizer, business assistant, AI insights and an AI phone receptionist.",
     },

@@ -1,20 +1,39 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LANGUAGES, applyLanguage, languageLabel, loadTranslateScript, readLanguage } from "@/lib/site-translate";
 
-/** Footer language menu — see `lib/site-translate.ts` for how the translation works. */
+/**
+ * Footer language menu — see `lib/site-translate.ts` for how the translation works.
+ *
+ * PERF-11: the translate module is dynamically imported instead of statically imported, so the
+ * 17-language list and the Google widget loader are not in the initial bundle. The module is
+ * fetched once on mount (the chunk is cached after that, so the menu-open and language-choose
+ * handlers below are cache hits in practice). Until it loads, the button shows "English" and
+ * the menu is empty — the same initial state as before, since the selected language could only
+ * ever be read in the browser after mount anyway.
+ */
+type TranslateModule = typeof import("@/lib/site-translate");
+
 export function LanguageSelector() {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("en");
+  const [translate, setTranslate] = useState<TranslateModule | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // The cookie can only be read in the browser, so it can't be the initial state.
-    const current = readLanguage();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelected(current);
-    if (current !== "en") loadTranslateScript();
+    let live = true;
+    import("@/lib/site-translate").then((m) => {
+      if (!live) return;
+      setTranslate(m);
+      // The cookie can only be read in the browser, so it can't be the initial state.
+      const current = m.readLanguage();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelected(current);
+      if (current !== "en") m.loadTranslateScript();
+    });
+    return () => {
+      live = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -22,7 +41,7 @@ export function LanguageSelector() {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     if (open) {
-      loadTranslateScript();
+      void import("@/lib/site-translate").then((m) => m.loadTranslateScript());
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -32,13 +51,16 @@ export function LanguageSelector() {
     setOpen(false);
     if (code === selected) return;
     setSelected(code);
-    applyLanguage(code);
+    void import("@/lib/site-translate").then((m) => m.applyLanguage(code));
   }
+
+  const languages = translate?.LANGUAGES ?? [];
+  const label = translate ? translate.languageLabel(selected) : "English";
 
   return (
     <div ref={ref} className="nxf-lang-wrap">
       <button type="button" onClick={() => setOpen(!open)} className="nxf-lang-btn notranslate" aria-expanded={open} aria-haspopup="listbox" aria-label="Select language">
-        <span>{languageLabel(selected)}</span>
+        <span>{label}</span>
         <svg
           width="12"
           height="12"
@@ -57,7 +79,7 @@ export function LanguageSelector() {
 
       {open && (
         <div className="nxf-lang-menu notranslate" role="listbox" aria-label="Available languages" style={{ maxHeight: 280, overflowY: "auto" }}>
-          {LANGUAGES.map((lang) => (
+          {languages.map((lang) => (
             <button
               key={lang.code}
               type="button"

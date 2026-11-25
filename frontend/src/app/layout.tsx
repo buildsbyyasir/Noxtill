@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { rootDmSans as dmSans, rootJetBrainsMono as jetbrainsMono, rootPoppins as poppins } from "@/fonts";
 import { AppProviders } from "@/providers/app-providers";
 import Analytics from "@/components/seo/Analytics";
@@ -7,7 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://noxtill.com"),
   title: "Noxtill",
-  description: "The WhatsApp-first business platform for local businesses.",
+  description: "Noxtill is the AI-powered Business Operating System for growing businesses.",
   openGraph: {
     type: "website",
     siteName: "Noxtill",
@@ -50,11 +50,22 @@ export const metadata: Metadata = {
   },
 };
 
+// Safe-area insets (RSP-10): the viewport extends under notches / home indicators.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 // Runs before paint to avoid a flash of the wrong theme/text-direction —
 // reads the same zustand-persisted key ThemeBootstrap hydrates from later.
 const NO_FLASH_SCRIPT = `
 (function () {
   try {
+    // JS is running: mark the document so CSS can gate JS-only behaviour
+    // (the no-JS header nav, data-reveal). Without JS the class is absent,
+    // so reveal-gated content stays visible.
+    document.documentElement.classList.add("nx-js");
     var raw = localStorage.getItem("noxtill-ui");
     var state = raw ? JSON.parse(raw).state : null;
     var theme = (state && state.theme) || "light";
@@ -84,6 +95,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: NO_FLASH_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <a href="#main" className="nx-skip-link">
+          Skip to content
+        </a>
         <AppProviders>{children}</AppProviders>
         <Analytics />
       </body>

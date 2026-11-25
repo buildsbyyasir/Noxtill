@@ -33,7 +33,7 @@ export function FooterNewsletter() {
         setErr(false);
         setEmail("");
         setTried(false);
-        setMsg("Subscription request received. Noxtill will process your email address.");
+        setMsg("Thanks — you're subscribed.");
       })
       .catch(() => {
         setBusy(false);
@@ -44,7 +44,7 @@ export function FooterNewsletter() {
 
   return (
     <div className="nxf-newsletter-box">
-      <h3 className="nxf-newsletter-title">Get Noxtill updates</h3>
+      <p className="nxf-newsletter-title">Get Noxtill updates</p>
       <p className="nxf-newsletter-sub">Product updates, new capabilities and business insights.</p>
 
       <form onSubmit={subscribe} noValidate className="nxf-newsletter-form">
@@ -79,11 +79,11 @@ export function FooterNewsletter() {
         />
       </form>
 
-      {msg ? (
-        <p id="nxf-msg" role="status" aria-live="polite" className={`nxf-msg ${err ? "nxf-msg-err" : "nxf-msg-ok"}`}>
-          {msg}
-        </p>
-      ) : null}
+      {/* UX-17: the status region is always in the markup (empty until a message),
+          so screen readers have a stable aria-live target to announce into. */}
+      <p id="nxf-msg" role="status" aria-live="polite" className={`nxf-msg ${err ? "nxf-msg-err" : "nxf-msg-ok"}`}>
+        {msg}
+      </p>
 
       <p className="nxf-privacy-note">No spam. Unsubscribe anytime. We respect your privacy.</p>
 

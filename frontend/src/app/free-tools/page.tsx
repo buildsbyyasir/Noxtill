@@ -8,9 +8,9 @@ import { ToolsCta } from "@/components/site/tools/tool-page-layout";
 import { TOOL_CATEGORIES, TOOLS_CATALOG } from "@/lib/tools-catalog";
 
 export const metadata: Metadata = {
-  title: "10 Free Business Tools & Calculators | Noxtill",
+  title: "Free Tools & Calculators for Growing Firms | Noxtill",
   description:
-    "10 free tools for small businesses: discount, margin and break-even calculators, invoices, QR codes, review and WhatsApp links, UTM links and signatures.",
+    "10 free tools for growing businesses: discount, margin and break-even calculators, invoices, QR codes, review and WhatsApp links, UTM links and signatures.",
   alternates: {
     canonical: "https://noxtill.com/free-tools",
   },
@@ -24,9 +24,9 @@ export default function FreeToolsHubPage() {
 
       <section className="border-b border-[#E6ECE8] bg-[linear-gradient(180deg,#F1F9F5_0%,#FFFFFF_100%)]">
         <div className="mx-auto max-w-[1180px] px-5 pb-14 pt-14 text-center sm:px-8 sm:pt-20">
-          <p className="mb-4 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B8A4C]">Free tools for small businesses</p>
+          <p className="mb-4 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#0B8A4C]">Free tools for growing businesses</p>
           <h1 className="mx-auto max-w-[820px] text-[34px] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[52px]">
-            Quick answers for the numbers, links and <span className="text-[#0FA45B]">paperwork you deal with every day.</span>
+            Free tools for everyday business numbers.
           </h1>
           <p className="mx-auto mt-5 max-w-[640px] text-[16px] leading-relaxed text-[#4A5852] sm:text-[18px]">
             10 free calculators and generators. Open one, fill in your numbers, copy or download the result.

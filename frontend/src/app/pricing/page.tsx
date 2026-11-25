@@ -6,7 +6,7 @@ import { PpPage } from "@/components/site/dc/pp-page";
 export const metadata: Metadata = {
   title: "Noxtill Pricing — Business Management Software Plans",
   description:
-    "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
+    "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
   alternates: {
     canonical: "https://noxtill.com/pricing",
   },
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     url: "https://noxtill.com/pricing",
     title: "Noxtill Pricing — Business Management Software Plans",
     description:
-      "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
+      "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
     images: [
       {
         url: "https://noxtill.com/brand/og-image.png?v=2",
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Noxtill Pricing — Business Management Software Plans",
     description:
-      "Simple, transparent pricing for Noxtill. Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required.",
+      "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
     images: ["https://noxtill.com/brand/og-image.png?v=2"],
   },
 };
@@ -45,7 +45,7 @@ const PRICING_JSON_LD = {
       "url": "https://noxtill.com/pricing",
       "name": "Noxtill Pricing — Business Management Software Plans",
       "description":
-        "Simple, transparent pricing for Noxtill's all-in-one business software. 14-day free trial, no credit card required.",
+        "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
       "inLanguage": "en",
       "isPartOf": { "@id": "https://noxtill.com/#website" },
       "about": { "@id": "https://noxtill.com/#organization" },

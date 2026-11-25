@@ -29,10 +29,11 @@ const capability = AI_CAPABILITIES.insights;
 export const metadata: Metadata = {
   title: "AI Insights — What Changed and What to Do Next | Noxtill",
   description: "What changed in the business, why it changed, and what is worth doing about it.",
-  alternates: { canonical: "https://noxtill.com/product/ai-insights/" },
+  alternates: { canonical: "https://noxtill.com/product/ai-insights" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/ai-insights/",
+    url: "https://noxtill.com/product/ai-insights",
     title: "AI Insights — What Changed and What to Do Next | Noxtill",
     description: "What changed in the business, why it changed, and what is worth doing about it.",
     images: [DEFAULT_OG_IMAGE],
@@ -47,9 +48,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "AI Insights", item: "https://noxtill.com/product/ai-insights/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "AI Insights", item: "https://noxtill.com/product/ai-insights" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/ai-insights/#webpage",
+      url: "https://noxtill.com/product/ai-insights",
+      name: "AI Insights — What Changed and What to Do Next | Noxtill",
+      description: "What changed in the business, why it changed, and what is worth doing about it.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/ai-insights",
+      description: "What changed in the business, why it changed, and what is worth doing about it.",
     },
   ],
 };

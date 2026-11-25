@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { CHATBOT_KNOWLEDGE_BASE } from "@/lib/marketing/chatbot-knowledge";
+import {
+  errorResponse,
+  methodNotAllowedResponse,
+} from "@/lib/api-error-response";
 
 // flash-lite answers in ~1-2s with the knowledge base; gemini-flash-latest regularly hung for 60s+
 // or returned 503 "high demand". Each attempt is time-boxed and a second model is tried on failure,
@@ -61,6 +65,10 @@ function fallbackReply() {
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (isRateLimited(ip)) {
+    // Deliberately still a 200 with the fallback reply, not a 429: the chat
+    // widget shows the reply text as-is, so a rate-limited visitor gets a
+    // helpful answer instead of an error bubble. The envelope change (P1-05)
+    // therefore covers the real error paths below, not this soft limit.
     return NextResponse.json({ reply: fallbackReply() }, { status: 200 });
   }
 
@@ -68,12 +76,12 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return errorResponse("INVALID_JSON", "Invalid JSON body", 400, request);
   }
 
   const message = typeof body.message === "string" ? body.message.trim().slice(0, MAX_MESSAGE_LENGTH) : "";
   if (!message) {
-    return NextResponse.json({ error: "message is required" }, { status: 400 });
+    return errorResponse("MESSAGE_REQUIRED", "message is required", 400, request);
   }
 
   const rawHistory = Array.isArray(body.history) ? (body.history as ChatTurnBody[]) : [];
@@ -111,6 +119,24 @@ export async function POST(request: Request) {
     if (text) return NextResponse.json({ reply: text });
   }
   return NextResponse.json({ reply: fallbackReply() }, { status: 200 });
+}
+
+// P1-05: without an exported GET, Next.js answers GET with a 405 and an empty
+// body. Every non-POST method now gets the standard error envelope instead.
+export async function GET(request: Request) {
+  return methodNotAllowedResponse(request, ["POST"]);
+}
+
+export async function PUT(request: Request) {
+  return methodNotAllowedResponse(request, ["POST"]);
+}
+
+export async function PATCH(request: Request) {
+  return methodNotAllowedResponse(request, ["POST"]);
+}
+
+export async function DELETE(request: Request) {
+  return methodNotAllowedResponse(request, ["POST"]);
 }
 
 /** One time-boxed Gemini call. Returns the reply text, or null so the caller can try the next model. */

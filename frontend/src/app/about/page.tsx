@@ -76,7 +76,7 @@ export default function AboutPage() {
                 About Noxtill
               </h1>
               <p style={s("margin: 0; font-size: clamp(36px, 4.8vw, 60px); line-height: 1.04; font-weight: 800; letter-spacing: -0.035em; text-wrap: balance;")}>
-                One <span style={s("color: #079A63;")}>connected system</span> for the way small businesses actually work.
+                One <span style={s("color: #079A63;")}>connected system</span> for the way growing businesses actually work.
               </p>
               <p style={s("margin: 0; font-size: 18px; line-height: 1.6; color: #2A3A42; max-width: 56ch;")}>{NOX.about.copy[0]}</p>
               <div style={s("display: flex; flex-wrap: wrap; gap: 10px;")} data-noprint="true">

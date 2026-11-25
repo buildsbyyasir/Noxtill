@@ -14,11 +14,13 @@ body {
 }
 
 /*
-  Noxtill design tokens (FE-002 marketing redesign).
-  Palette: white ground, bright forest-green primary/accent, WhatsApp green
-  as its own semantic color (never reused for anything else — it must always
-  mean "this is the WhatsApp channel"). Buttons use --radius-md (10-14px);
-  pill shape (--radius-full) is reserved for toggles/filter-chips/badges.
+  Noxtill design tokens (FE-002 marketing redesign, snap-m brand-token swap).
+  Palette: warm paper (#FAF7F0) alternating with white ground, deep ledger green
+  (#0C4B3B) as the single primary/accent, marigold (#E8A93C) as the accent on deep
+  green only. WhatsApp green is its own semantic color (never reused for anything
+  else — it must always mean "this is the WhatsApp channel"). Buttons and cards
+  use --radius-md (12px); pill shape (--radius-full) is reserved for header/nav
+  CTAs, toggles/filter-chips/badges.
 
   Raw values live on plain custom properties (--bg, --fg, ...); `@theme inline`
   below maps each one to the `--color-*` name Tailwind expects. Keeping the
@@ -28,36 +30,38 @@ body {
 :root {
   --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #fbfcfb;
-  /* Alternating section backgrounds — two visible tints of the logo green, used to separate
-     stacked marketing sections by color instead of by whitespace alone (white → tint → tint-2). */
-  --surface-tint: #f2f9f6;
-  --surface-tint-2: #e6f5ee;
-  --border: #e6eae8;
-  --border-strong: #d6ddd9;
+  --surface-2: #faf7f0;
+  /* Alternating section backgrounds — warm paper and white, used to separate
+     stacked marketing sections by color instead of by whitespace alone (white → paper). */
+  --surface-tint: #faf7f0;
+  --surface-tint-2: #ffffff;
+  --border: #d8e2dc;
+  --border-strong: #d8e2dc;
 
-  /* Dark-green "highlight" section background — the logo's deep forest green, used sparingly
-     (1-2 sections per landing page, plus the footer) against an otherwise all-white page.
+  /* Dark-green "highlight" section background — deep ledger green, used sparingly
+     (1-2 sections per landing page, plus the footer) against an otherwise paper/white page.
      Text/links/icons placed directly on this background use the `*-on-deep` tokens below;
      white cards/mockups nested inside a deep section keep their normal light-mode colors as-is. */
-  --surface-deep: #053b2a;
-  --surface-deep-2: #0a4c37;
+  --surface-deep: #0c4b3b;
+  --surface-deep-2: #0c4b3b;
   --border-on-deep: rgba(255, 255, 255, 0.14);
   --fg-on-deep: #f4faf7;
   --fg-on-deep-muted: #bfe0cf;
-  --fg-on-deep-faint: #86ad9a;
-  --accent-on-deep: #4fe3a8;
+  /* #86ad9a was 4.06:1 on deep green (fails AA); #a8cdb8 is 5.80:1. */
+  --fg-on-deep-faint: #a8cdb8;
+  --accent-on-deep: #e8a93c;
 
-  --fg: #0b1620;
-  --fg-muted: #40514a;
-  --fg-faint: #7b8a83;
+  --fg: #182420;
+  --fg-muted: #4a5a53;
+  /* #7b8a83 was 3.62:1 on white (fails AA); #5a665f is 6.00:1 on white, 5.61:1 on paper. */
+  --fg-faint: #5a665f;
 
-  --primary: #07784c;
-  --primary-hover: #043023;
+  --primary: #0c4b3b;
+  --primary-hover: #04271c;
   --primary-foreground: #ffffff;
 
-  --accent: #0ea86a;
-  --accent-hover: #0b8f5c;
+  --accent: #0c4b3b;
+  --accent-hover: #04271c;
   --accent-foreground: #ffffff;
 
   --destructive: #b94a3d;
@@ -70,7 +74,7 @@ body {
   /* One-off, not part of the Tailwind-facing token set — star ratings only. */
   --rating-star: #e8a93c;
 
-  --ring: #0ea86a;
+  --ring: #0c4b3b;
 
   /* Categorical chart series (validated: node scripts/validate_palette.js, dataviz skill) — fixed order, never cycled or reassigned per-filter. */
   --chart-1: #2a78d6;
@@ -82,10 +86,10 @@ body {
   --chart-warning: #fab219;
   --chart-critical: #d03b3b;
 
-  --radius-md: 14px;
-  --radius-sm: 9px;
-  --radius-lg: 20px;
-  --radius-xl: 26px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
   --radius-full: 999px;
 
   --shadow-sm: 0 1px 2px rgba(13, 21, 18, 0.06);
@@ -244,6 +248,7 @@ body {
 
 html {
   color-scheme: light;
+  font-size: 100%;
 }
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -253,10 +258,19 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-body);
+  font-size: 1rem;
 }
 
 h1, h2, h3, h4, .font-display {
   font-family: var(--font-display);
+}
+
+/* Heading weights (UX-15): 800 for H1/H2, 700 for H3. */
+h1, h2 {
+  font-weight: 800;
+}
+h3 {
+  font-weight: 700;
 }
 
 ::selection {
@@ -268,6 +282,24 @@ h1, h2, h3, h4, .font-display {
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Skip link — first focusable element on every page (see layout.tsx); off-screen
+   until focused, then visible at the top-left. */
+.nx-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  background: #0c4b3b;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nx-skip-link:focus {
+  left: 12px;
 }
 
 @keyframes dropdown-in {
@@ -389,8 +421,8 @@ h1, h2, h3, h4, .font-display {
   100% { transform: translateY(28px); opacity: 0; }
 }
 @keyframes step-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 168, 106, 0.35); }
-  50% { box-shadow: 0 0 0 6px rgba(14, 168, 106, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(12, 75, 59, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(12, 75, 59, 0); }
 }
 @keyframes dash-flow {
   to { stroke-dashoffset: -16; }
