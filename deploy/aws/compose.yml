@@ -52,6 +52,11 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         INTERNAL_BACKEND_URL: http://backend:5000
+        # Microsoft Clarity project ID (public, not a secret). Resolved
+        # from deploy/aws/.env.production via the --env-file flag on the
+        # build command; empty when unset, in which case Analytics.tsx
+        # renders no Clarity tag.
+        NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
     restart: unless-stopped
     env_file: .env.production
     environment:
