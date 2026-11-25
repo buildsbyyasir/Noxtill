@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -11,7 +14,54 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node scripts/malware-guard.mjs
+        with:
+          persist-credentials: false
+      - name: Checkout independently pinned malware scanner
+        uses: actions/checkout@v4
+        with:
+          repository: fullstackpro07/Noxtill
+          ref: 85779107906ced68685061d4fd39ae6ed1a519fb
+          path: .trusted-malware-guard
+          persist-credentials: false
+      - name: Fetch every branch and tag for security scanning
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --depth=1 --prune origin \
+            '+refs/heads/*:refs/remotes/origin/*' \
+            '+refs/tags/*:refs/tags/*'
+      - name: Scan candidate commit with pinned baseline guard
+        run: node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$GITHUB_SHA"
+      - name: Verify enhanced scanner integrity
+        shell: bash
+        run: |
+          actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
+          expected="aab5517a0dd0625163a918af424d98d44da91463"
+          if [ "$actual" != "$expected" ]; then
+            echo "Security scanner differs from the reviewed blob; refusing CI."
+            exit 1
+          fi
+      - name: Scan every remote branch and tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          refs="$(git for-each-ref --format='%(refname)' refs/remotes/origin refs/tags)"
+          count=0
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            [ "$ref" = "refs/remotes/origin/HEAD" ] && continue
+            count=$((count + 1))
+            echo "::group::Malware scan $ref"
+            node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$ref"
+            node scripts/malware-guard.mjs --ref "$ref"
+            echo "::endgroup::"
+          done <<< "$refs"
+          echo "Scanned $count branch/tag refs."
+      - name: Run enhanced repository malware scan
+        run: node scripts/malware-guard.mjs
 
   backend:
     needs: malware-guard
@@ -60,6 +110,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -107,6 +159,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
