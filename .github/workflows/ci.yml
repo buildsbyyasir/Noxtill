@@ -120,6 +120,15 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - run: npm ci
+      - name: Dependency advisory report (triage required; non-blocking)
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_exit=$?
+          set -e
+          node ../scripts/print-npm-audit.mjs "$RUNNER_TEMP/npm-audit.json"
+          echo "npm audit exit code: $audit_exit (report-only until existing advisories are triaged)"
 
       - name: Prisma migrate + generate
         run: |
