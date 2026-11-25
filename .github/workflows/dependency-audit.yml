@@ -62,6 +62,11 @@ jobs:
           npm install --package-lock-only --ignore-scripts --save-exact next@16.4.6 eslint-config-next@16.4.6
           npm audit fix --package-lock-only --ignore-scripts || true
 
+      - name: Set up Node.js 22 for backend lockfile
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
       - name: Update semver-compatible backend lockfile dependencies
         shell: bash
         run: |
