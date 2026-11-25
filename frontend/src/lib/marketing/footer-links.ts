@@ -130,12 +130,12 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     title: "Bookings",
     href: "/platform/bookings",
     links: [
-      { label: "Online Booking", href: "/features/online-booking" },
-      { label: "Appointment Calendar", href: "/features/appointment-calendar" },
+      { label: "Online Booking", href: "/platform/bookings" },
+      { label: "Appointment Calendar", href: "/platform/bookings" },
       { label: "Staff Availability", href: "/features/staff-availability" },
       { label: "Automated Reminders", href: "/features/automated-reminders" },
-      { label: "Rescheduling", href: "/features/rescheduling" },
-      { label: "Booking Management", href: "/features/booking-management" },
+      { label: "Rescheduling", href: "/platform/bookings" },
+      { label: "Booking Management", href: "/platform/bookings" },
     ],
   },
   {
@@ -166,7 +166,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
   },
   {
     title: "SEO Autopilot",
-    href: "/platform/marketing-campaigns",
+    href: "/ai/seo-autopilot",
     links: [
       { label: "SEO Audits", href: "/features/seo-audits" },
       { label: "Keyword Tracking", href: "/features/keyword-tracking" },
@@ -180,7 +180,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     title: "Reviews & Reputation",
     href: "/platform/reviews-reputation",
     links: [
-      { label: "Review Management", href: "/features/review-management" },
+      { label: "Review Management", href: "/platform/reviews-reputation" },
       { label: "Review Requests", href: "/features/review-requests" },
       { label: "AI Review Replies", href: "/features/ai-review-replies" },
       { label: "Reputation Monitoring", href: "/features/reputation-monitoring" },
@@ -206,8 +206,8 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     links: [
       { label: "Work Orders", href: "/features/work-orders" },
       { label: "Dispatch Board", href: "/features/dispatch-board" },
-      { label: "Technician Scheduling", href: "/features/technician-scheduling" },
-      { label: "Service Calendar", href: "/features/service-calendar" },
+      { label: "Technician Scheduling", href: "/platform/bookings" },
+      { label: "Service Calendar", href: "/platform/bookings" },
       { label: "Inspections & Checklists", href: "/features/inspections-checklists" },
       { label: "Job Tracking", href: "/features/job-tracking" },
     ],
@@ -254,7 +254,7 @@ export const AI_AGENTS_LIST: AIAgentItem[] = [
   {
     title: "AI Receptionist",
     subtitle: "Calls · Bookings · Leads",
-    href: "/agents/phone-receptionist",
+    href: "/ai/phone-receptionist",
   },
   {
     title: "AI Sales Agent",
