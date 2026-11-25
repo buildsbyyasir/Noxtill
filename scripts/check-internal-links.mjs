@@ -120,7 +120,7 @@ for (const file of files) {
     continue;
   }
   const hrefs = new Set();
-  (function collect(node) {
+  function collect(node) {
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
         if (
@@ -136,7 +136,28 @@ for (const file of files) {
     } else if (node && typeof node === "object") {
       for (const v of Object.values(node)) collect(v);
     }
-  })(data);
+  }
+  // Mirror dcBody (components/site/dc/dc-page.tsx): the renderer drops
+  // dc-import nodes and top-level <header>/<footer> nodes, so links inside
+  // them never render. The design header/footer (tree[0]/tree[2] of NP
+  // pages, and the whole of header.json) carry /signin, /industries and
+  // /trial links that are intentional artifacts of the design source, not
+  // live links — so collect only the renderable top-level nodes. (This
+  // replaced the previous whole-tree walk; see implementation log 2026-11-24.)
+  if (Array.isArray(data.tree)) {
+    for (const node of data.tree) {
+      if (
+        Array.isArray(node) &&
+        typeof node[0] === "string" &&
+        ["dc-import", "header", "footer"].includes(node[0])
+      ) {
+        continue;
+      }
+      collect(node);
+    }
+  } else {
+    collect(data);
+  }
   for (const href of hrefs) {
     if (!isInternal(href)) continue;
     checked++;
