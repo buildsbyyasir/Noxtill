@@ -29,7 +29,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: ${{ matrix.project == 'frontend' && '24' || '22' }}
 
       - name: Audit locked dependencies
         working-directory: ${{ matrix.project }}
@@ -52,7 +52,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Resolve patched Next.js line and semver-compatible frontend dependencies
         shell: bash
@@ -73,11 +73,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dependency-candidate
-          cp frontend/package.json frontend/package-lock.json dependency-candidate/
-          cp backend/package.json backend/package-lock.json dependency-candidate/
-          (cd frontend && npm audit --package-lock-only --json > ../dependency-candidate/frontend-audit.json) || true
-          (cd backend && npm audit --package-lock-only --json > ../dependency-candidate/backend-audit.json) || true
+          mkdir -p dependency-candidate/frontend dependency-candidate/backend
+          cp frontend/package.json frontend/package-lock.json dependency-candidate/frontend/
+          cp backend/package.json backend/package-lock.json dependency-candidate/backend/
+          (cd frontend && npm audit --package-lock-only --json > ../dependency-candidate/frontend/npm-audit.json) || true
+          (cd backend && npm audit --package-lock-only --json > ../dependency-candidate/backend/npm-audit.json) || true
           git diff --check
 
       - name: Upload candidate for independent review
