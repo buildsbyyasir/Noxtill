@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { cssToObj, type DcNode } from "./dc-render";
+import { cssToObj, dcTextValue, isDcElementNode, type DcElementNode, type DcNode } from "./dc-render";
 import { submitBookDemo } from "./dc-forms";
 
-type El = Exclude<DcNode, string>;
-const els = (n: El) => n[2].filter((c): c is El => typeof c !== "string");
+type El = DcElementNode;
+const els = (n: El) => n[2].filter(isDcElementNode);
 const st = (n: El | undefined): CSSProperties => (n?.[1].style ? cssToObj(n[1].style) : {});
-const text = (n: El | undefined) => (n ? n[2].filter((c) => typeof c === "string").join("").trim() : "");
+const text = (n: El | undefined) => (n ? n[2].map((c: DcNode) => dcTextValue(c) ?? "").join("").trim() : "");
 
 const BUSINESS_TYPES = ["Retail", "Restaurant", "Salon or spa", "Healthcare or clinic", "Professional services", "Service business", "Fitness", "Education", "Other"];
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });

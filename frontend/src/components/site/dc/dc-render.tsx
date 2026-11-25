@@ -27,7 +27,20 @@ function lucideSvg(nodes: LucideNode[]): ReactNode {
  * `DcHost` (dc-host.tsx).
  */
 
-export type DcNode = string | [tag: string, attrs: Record<string, string>, kids: DcNode[]];
+export type DcTextNode = [text: string];
+export type DcElementNode = [tag: string, attrs: Record<string, string>, kids: DcNode[]];
+export type DcNode = string | DcTextNode | DcElementNode;
+
+/** The imported design data contains a few single-item arrays for text nodes. */
+export function dcTextValue(node: DcNode): string | null {
+  if (typeof node === "string") return node;
+  return node.length === 1 && typeof node[0] === "string" ? node[0] : null;
+}
+
+export function isDcElementNode(node: DcNode): node is DcElementNode {
+  return Array.isArray(node) && node.length === 3 && typeof node[0] === "string" && node[1] !== null && typeof node[1] === "object" && Array.isArray(node[2]);
+}
+
 export type DcVals = Record<string, unknown>;
 export type DcPageData = {
   tree: DcNode[];
@@ -40,7 +53,7 @@ export type DcContext = {
   /** Render for `<dc-import name="...">` (NoxtillHeader, NoxtillFooter). */
   imports?: Record<string, ReactNode>;
   /** Swap a design node for a component (e.g. a placeholder form made real); undefined = render as-is. */
-  replace?: (node: Exclude<DcNode, string>, key: string | number) => ReactNode | undefined;
+  replace?: (node: DcElementNode, key: string | number) => ReactNode | undefined;
 };
 
 // ── expressions (support.js expr.ts) ──────────────────────────────────────
@@ -301,9 +314,10 @@ const EVENT_ALIASES: Record<string, string> = {
 };
 
 function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | number): ReactNode {
-  if (typeof node === "string") {
-    if (!node.includes("{{")) return node;
-    const parts = node.split(SPLIT_RE);
+  const text = dcTextValue(node);
+  if (text !== null) {
+    if (!text.includes("{{")) return text;
+    const parts = text.split(SPLIT_RE);
     return createElement(
       Fragment,
       { key },
@@ -317,6 +331,7 @@ function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | nu
     );
   }
 
+  if (!isDcElementNode(node)) return null;
   const [tag, attrs, kids] = node;
 
   if (ctx.replace) {
@@ -370,7 +385,10 @@ function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | nu
   // <option> / <title> hold text only: bindings resolve to a plain string (no wrapper span).
   if (tag === "option" || tag === "title") {
     const txt = kids
-      .map((c) => (typeof c !== "string" ? "" : c.split(SPLIT_RE).map((p, i) => (i & 1 ? String(resolve(vals, p) ?? "") : p)).join("")))
+      .map((c) => {
+        const text = dcTextValue(c);
+        return text === null ? "" : text.split(SPLIT_RE).map((p, i) => (i & 1 ? String(resolve(vals, p) ?? "") : p)).join("");
+      })
       .join("");
     return createElement(tag, props, txt);
   }

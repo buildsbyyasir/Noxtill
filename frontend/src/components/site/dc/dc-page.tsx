@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { jakarta } from "@/components/site/legal/fonts";
 import { DcEffects } from "./dc-effects";
-import { renderDc, type DcContext, type DcNode, type DcPageData } from "./dc-render";
+import { isDcElementNode, renderDc, type DcContext, type DcElementNode, type DcNode, type DcPageData } from "./dc-render";
 import "./dc.css";
 import "./dc-responsive.css";
 
@@ -110,18 +110,18 @@ export const DC_IMPORTS: Record<string, ReactNode> = {
   NoxtillFooter: <SiteFooter />,
 };
 
-function isImport(n: DcNode) {
-  return typeof n !== "string" && n[0] === "dc-import";
+function isImport(n: DcNode): n is DcElementNode {
+  return isDcElementNode(n) && n[0] === "dc-import";
 }
 
 /** A design's own top-level <header> (features, agents, etc.) — replaced by the site-wide SiteHeader. */
 function isDesignHeader(n: DcNode) {
-  return typeof n !== "string" && n[0] === "header";
+  return isDcElementNode(n) && n[0] === "header";
 }
 
 /** A design's own top-level <footer> (Home has one) — replaced by the site-wide SiteFooter. */
 function isDesignFooter(n: DcNode) {
-  return typeof n !== "string" && n[0] === "footer";
+  return isDcElementNode(n) && n[0] === "footer";
 }
 
 /** The design's top-level nodes other than the shared header/footer imports and its own header/footer. */
@@ -132,7 +132,7 @@ export function dcBody(page: DcPageData): DcNode[] {
 /** True when any <main> exists anywhere in the tree (UX-17). */
 function hasMain(nodes: DcNode[]): boolean {
   return nodes.some((n) => {
-    if (typeof n === "string") return false;
+    if (!isDcElementNode(n)) return false;
     return n[0] === "main" || hasMain(n[2]);
   });
 }
@@ -142,7 +142,7 @@ function ensureMainId(nodes: DcNode[]): DcNode[] {
   let done = false;
   const walk = (ns: DcNode[]): DcNode[] =>
     ns.map((n) => {
-      if (typeof n === "string") return n;
+      if (!isDcElementNode(n)) return n;
       if (!done && n[0] === "main") {
         done = true;
         return n[1].id ? n : ["main", { ...n[1], id: "main" }, n[2]];
@@ -178,7 +178,7 @@ export function DcPage({
   /** Scale the 1500px-wide design down to the window on screens narrower than it (dc-responsive.css). */
   fitDesign?: boolean;
 }) {
-  const imports = page.tree.filter(isImport) as [string, Record<string, string>, DcNode[]][];
+  const imports = page.tree.filter(isImport);
   const header = withHeader ?? (imports.some((n) => n[1].name === "NoxtillHeader") || true);
   const hasFit1040 = effects.includes("fit1040") || effects.includes("fit1040Md");
   // UX-17: exactly one <main> landmark, targeted by the skip link (#main). Designs that

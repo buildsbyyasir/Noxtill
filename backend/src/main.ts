@@ -12,6 +12,8 @@ import { httpMetrics, startMetricsServer } from './monitoring/metrics';
 
 const MIN_SECRET_LENGTH = 22; // spec §6
 const PLACEHOLDER_SECRETS = new Set(['your-secret', 'your-refresh-secret']);
+type CorsOriginDecision = boolean | string | RegExp | (string | RegExp)[];
+type CorsOriginCallback = (error: Error | null, allow?: CorsOriginDecision) => void;
 
 /**
  * Boot-time guard for the app's own auth secrets (spec §6 — tokens ≥22 chars). Every other
@@ -65,6 +67,10 @@ async function bootstrap() {
   app.use(cookieParser());
 
   const corsAllowlist = parseCorsAllowlist(process.env.CORS_ALLOWLIST);
+  const corsOrigin = (
+    origin: string | undefined,
+    callback: CorsOriginCallback,
+  ): void => callback(null, isAllowedOrigin(origin, corsAllowlist));
   // Downloads (Finance, Helpdesk) read their file name and row count from these response headers.
   // SEC-03: the origin check is a function (isAllowedOrigin, ./common/cors.ts) so the exact
   // predicate the framework enforces is unit-tested (cors.spec.ts): an untrusted Origin gets
@@ -72,8 +78,7 @@ async function bootstrap() {
   // unchanged for listed origins and for requests with no Origin header (no CORS headers,
   // as before). The allow-list itself is unchanged.
   app.enableCors({
-    origin: (origin, callback) =>
-      callback(null, isAllowedOrigin(origin, corsAllowlist)),
+    origin: corsOrigin,
     credentials: true,
     exposedHeaders: ['Content-Disposition', 'X-Row-Count', 'X-Request-Id'],
   });

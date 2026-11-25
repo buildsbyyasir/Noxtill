@@ -39,9 +39,9 @@ describe('parseCorsAllowlist', () => {
   it('the production list contains no wildcard entry', () => {
     expect(PRODUCTION_ALLOWLIST).toHaveLength(3);
     expect(PRODUCTION_ALLOWLIST).not.toContain('*');
-    expect(
-      PRODUCTION_ALLOWLIST.some((entry) => entry.includes('*')),
-    ).toBe(false);
+    expect(PRODUCTION_ALLOWLIST.some((entry) => entry.includes('*'))).toBe(
+      false,
+    );
   });
 });
 
@@ -50,9 +50,9 @@ describe('isAllowedOrigin', () => {
     for (const origin of PRODUCTION_ALLOWLIST) {
       expect(isAllowedOrigin(origin, PRODUCTION_ALLOWLIST)).toBe(true);
     }
-    expect(
-      isAllowedOrigin('http://localhost:3000', PRODUCTION_ALLOWLIST),
-    ).toBe(false);
+    expect(isAllowedOrigin('http://localhost:3000', PRODUCTION_ALLOWLIST)).toBe(
+      false,
+    );
   });
 
   it('grants the localhost default when that is the configured list', () => {
