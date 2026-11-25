@@ -28,33 +28,33 @@ export const PRODUCT_GROUPS: NavLinkGroup[] = [
     title: "Run your day",
     items: [
       { label: "Nightly Close", href: "/nightly-close", description: "Your whole day in one message at 10pm", starred: true },
-      { label: "Fast Sale", href: "/product/fast-sale", description: "Take payment in under ten seconds" },
-      { label: "Orders", href: "/product/orders", description: "Counter, delivery, dine-in and tables in one board" },
+      { label: "Fast Sale", href: "/platform/fast-sale", description: "Take payment in under ten seconds" },
+      { label: "Orders", href: "/platform/orders", description: "Counter, delivery, dine-in and tables in one board" },
       { label: "Bookings", href: "/platform/bookings", description: "Fewer no-shows, no more phone diary" },
-      { label: "Customer Credit", href: "/product/credit", description: "The Record Bookd Book book, digitised" },
-      { label: "Products & Services", href: "/product/catalogue", description: "Your catalogue, with real margins" },
+      { label: "Customer Credit", href: "/platform/credit", description: "The Record Bookd Book book, digitised" },
+      { label: "Products & Services", href: "/platform/products-services", description: "Your catalogue, with real margins" },
     ],
   },
   {
     title: "Know your numbers",
     items: [
-      { label: "Profit & Loss", href: "/product/pnl", description: "Which items actually make you money" },
-      { label: "Inventory", href: "/product/inventory", description: "Stock, purchases, wastage, low-stock alerts" },
+      { label: "Profit & Loss", href: "/platform/profit-analytics", description: "Which items actually make you money" },
+      { label: "Inventory", href: "/platform/inventory", description: "Stock, purchases, wastage, low-stock alerts" },
       { label: "Analytics", href: "/product/analytics", description: "Cohorts, retention, and where revenue comes from" },
-      { label: "Reports", href: "/product/reports", description: "PDF and Excel, sent straight to WhatsApp" },
+      { label: "Reports", href: "/platform/reports", description: "PDF and Excel, sent straight to WhatsApp" },
       { label: "Business Health Score", href: "/tools/business-health-score", description: "One number for how the business is doing" },
-      { label: "Staff & Commissions", href: "/product/staff", description: "Attendance, attribution, and what each person earned" },
+      { label: "Staff & Commissions", href: "/platform/staff", description: "Attendance, attribution, and what each person earned" },
     ],
   },
   {
     title: "Grow",
     items: [
       { label: "Reviews & Reputation", href: "/platform/reviews-reputation", description: "More five-star reviews, complaints caught privately" },
-      { label: "Unified Inbox", href: "/product/inbox", description: "WhatsApp, Instagram, Messenger, SMS and email in one place" },
-      { label: "Marketing & Campaigns", href: "/product/marketing", description: "Reach the right customers at the right moment" },
-      { label: "Business Listings", href: "/product/listings", description: "Your details correct everywhere online" },
-      { label: "Social & Advertising", href: "/product/social", description: "Post and advertise without leaving Noxtill" },
-      { label: "Multi-location", href: "/product/multi-location", description: "One account, every branch" },
+      { label: "Unified Inbox", href: "/platform/unified-inbox", description: "WhatsApp, Instagram, Messenger, SMS and email in one place" },
+      { label: "Marketing & Campaigns", href: "/platform/marketing-campaigns", description: "Reach the right customers at the right moment" },
+      { label: "Business Listings", href: "/platform/business-listings", description: "Your details correct everywhere online" },
+      { label: "Social & Advertising", href: "/platform/social-media", description: "Post and advertise without leaving Noxtill" },
+      { label: "Multi-location", href: "/solutions/run-several-locations", description: "One account, every branch" },
     ],
   },
 ];
@@ -62,9 +62,9 @@ export const PRODUCT_GROUPS: NavLinkGroup[] = [
 /** Dropdown content for the header's "AI" nav item. */
 export const AI_MENU_ITEMS: NavLinkItem[] = [
   { label: "Voice-Entry Sales", href: "/product/voice-sales", description: "Speak the sale, confirm it, done", starred: true, icon: Mic },
-  { label: "Photo Digitizer", href: "/product/photo-digitizer", description: "Photograph your paper register — we read it", icon: Camera },
-  { label: "Business Assistant", href: "/product/assistant", description: "Ask anything about your own numbers", icon: Bot },
-  { label: "AI Insights", href: "/product/ai-insights", description: "What changed, and what to do about it", icon: Sparkles },
+  { label: "Photo Digitizer", href: "/ai/photo-digitizer", description: "Photograph your paper register — we read it", icon: Camera },
+  { label: "Business Assistant", href: "/ai/assistant", description: "Ask anything about your own numbers", icon: Bot },
+  { label: "AI Insights", href: "/features/business-brain", description: "What changed, and what to do about it", icon: Sparkles },
   { label: "AI Phone Receptionist", href: "/ai/phone-receptionist", description: "Answers when you cannot", icon: PhoneCall },
   { label: "What our AI never does", href: "/product/ai-promise", description: "Our three commitments, in plain English", icon: ShieldCheck },
 ];
@@ -136,14 +136,14 @@ export const RESOURCES_SUPPORT: NavLinkItem[] = [
 /** Flat list for the mobile drawer's Product accordion. */
 export const PRODUCT_DRAWER_LINKS: NavLinkItem[] = [
   { label: "Nightly Close", href: "/nightly-close" },
-  { label: "Fast Sale", href: "/product/fast-sale" },
-  { label: "Orders", href: "/product/orders" },
+  { label: "Fast Sale", href: "/platform/fast-sale" },
+  { label: "Orders", href: "/platform/orders" },
   { label: "Bookings", href: "/platform/bookings" },
-  { label: "Customer Credit", href: "/product/credit" },
-  { label: "Profit & Loss", href: "/product/pnl" },
-  { label: "Inventory", href: "/product/inventory" },
+  { label: "Customer Credit", href: "/platform/credit" },
+  { label: "Profit & Loss", href: "/platform/profit-analytics" },
+  { label: "Inventory", href: "/platform/inventory" },
   { label: "Reviews & Reputation", href: "/platform/reviews-reputation" },
-  { label: "Unified Inbox", href: "/product/inbox" },
+  { label: "Unified Inbox", href: "/platform/unified-inbox" },
 ];
 
 /** Flat list for the mobile drawer's Solutions accordion. */
