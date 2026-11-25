@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app/frontend
 COPY frontend/ ./
 COPY scripts/ /app/scripts/
@@ -14,7 +14,7 @@ ARG NEXT_PUBLIC_CLARITY_ID
 ENV NEXT_PUBLIC_CLARITY_ID=$NEXT_PUBLIC_CLARITY_ID
 RUN npm run build
 
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app/frontend
 COPY --from=build --chown=node:node /app/frontend/.next/standalone ./
