@@ -6,7 +6,7 @@
     "preinstall": "node ../scripts/malware-guard.mjs",
     "predev": "node ../scripts/malware-guard.mjs",
     "dev": "next dev",
-    "prebuild": "node ../scripts/malware-guard.mjs",
+    "prebuild": "node ../scripts/malware-guard.mjs && node scripts/validate-dc-pages.mjs",
     "build": "next build --webpack",
     "build:frontend": "next build",
     "build:backend": "next build",
