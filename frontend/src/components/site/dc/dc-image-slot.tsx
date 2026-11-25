@@ -160,10 +160,17 @@ export function DcImageSlot({
       <span style={{ display: "block", position: "absolute", inset: 0, overflow: "hidden", background: "rgba(127,127,127,.08)", borderRadius: radius }}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
+          // Alt = the slot's accessible name (ariaLabel): the wrapping
+          // <span role="img"> already exposes that name, and children
+          // of role="img" are presentational, so it is announced once.
+          // A hardcoded alt="" was here before; Bing Webmaster counts
+          // <img alt=""> as a missing alt (homepage notice, 24 Nov
+          // 2026), so the 13 AI-card slots on the homepage were
+          // flagged. Slots without an accessible name keep alt="".
           <img
             ref={img}
             src={src}
-            alt=""
+            alt={ariaLabel ?? ""}
             draggable={false}
             loading={loading}
             fetchPriority={fetchPriority}

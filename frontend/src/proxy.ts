@@ -76,6 +76,18 @@ import { NextResponse, type NextRequest } from "next/server";
  * and the three hotlinked image hosts (Unsplash, Pexels, SimpleIcons —
  * the enforcement CSP tightens only AFTER the self-hosting work in
  * SEC-02).
+ *
+ * CLARITY (snap-audit-g, 24 Nov 2026): Microsoft Clarity (project
+ * zef5yx1wn4) added to script-src / connect-src / img-src — the tag
+ * loads from www.clarity.ms, its library from scripts.clarity.ms, and
+ * beacons go to *.clarity.ms and c.bing.com (Microsoft's documented
+ * Clarity hosts; the wildcard is required, not just www). The inline
+ * Clarity bootstrap rendered by components/seo/Analytics.tsx carries
+ * no nonce (same as the existing NO_FLASH_SCRIPT and the GTM inline
+ * snippet); in Report-Only mode that is reported, not blocked — the
+ * nonce-propagation question in the NONCE note above still applies
+ * before any enforcement. Table A in the policy doc was updated in
+ * step with this change.
  */
 
 // Every route group directory under frontend/src/app/(app)/ — route groups
@@ -148,13 +160,13 @@ function buildCspReportOnly(nonce: string): string {
     "font-src 'self' https: data:",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    "img-src 'self' data: https://images.unsplash.com https://images.pexels.com https://cdn.simpleicons.org",
+    "img-src 'self' data: https://images.unsplash.com https://images.pexels.com https://cdn.simpleicons.org https://*.clarity.ms",
     "object-src 'none'",
-    `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com https://translate.google.com https://translate.googleapis.com`,
+    `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com https://translate.google.com https://translate.googleapis.com https://*.clarity.ms`,
     "script-src-attr 'none'",
     "style-src 'self' https: 'unsafe-inline'",
     "style-src-attr 'unsafe-inline'",
-    "connect-src 'self' https://challenges.cloudflare.com https://translate.googleapis.com",
+    "connect-src 'self' https://challenges.cloudflare.com https://translate.googleapis.com https://*.clarity.ms https://c.bing.com",
     "frame-src 'self' https://challenges.cloudflare.com https://translate.google.com",
     "worker-src 'self'",
     "manifest-src 'self'",
