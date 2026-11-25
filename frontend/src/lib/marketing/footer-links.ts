@@ -45,7 +45,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Multi-Location", href: "/solutions/run-several-locations" },
       { label: "Sales & Commerce", href: "/platform/fast-sale" },
       { label: "Customers & Communication", href: "/platform/crm" },
-      { label: "Finance & Operations", href: "/product/pnl" },
+      { label: "Finance & Operations", href: "/platform/profit-analytics" },
       { label: "Workforce Management", href: "/platform/staff" },
     ],
   },
@@ -157,7 +157,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     href: "/platform/automations-workflows",
     links: [
       { label: "Workflow Builder", href: "/features/workflow-builder" },
-      { label: "AI Agents & Workflows", href: "/features/ai-agents-workflows" },
+      { label: "AI Agents & Workflows", href: "/ai/agents-workflows" },
       { label: "Triggers & Actions", href: "/features/triggers-actions" },
       { label: "Scheduled Workflows", href: "/features/scheduled-workflows" },
       { label: "Webhook Automation", href: "/features/webhook-automation" },
@@ -192,7 +192,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     title: "Fast Sale (POS)",
     href: "/platform/fast-sale",
     links: [
-      { label: "Quick Checkout", href: "/features/quick-checkout" },
+      { label: "Quick Checkout", href: "/platform/fast-sale" },
       { label: "Barcode Scanning", href: "/features/barcode-scanning" },
       { label: "Payment Methods", href: "/features/payment-methods" },
       { label: "Receipts & Invoices", href: "/features/receipts-invoices" },
@@ -204,7 +204,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
     title: "Field Service",
     href: "/industries/home-field-services",
     links: [
-      { label: "Work Orders", href: "/features/work-orders" },
+      { label: "Work Orders", href: "/platform/field-service" },
       { label: "Dispatch Board", href: "/features/dispatch-board" },
       { label: "Technician Scheduling", href: "/platform/bookings" },
       { label: "Service Calendar", href: "/platform/bookings" },
@@ -220,7 +220,7 @@ export const BUSINESS_NEEDS_CLUSTERS: BusinessNeedCluster[] = [
       { label: "Opportunity Radar", href: "/features/opportunity-radar" },
       { label: "Business Simulator", href: "/features/business-simulator" },
       { label: "Digital Twin", href: "/features/digital-twin" },
-      { label: "AI-Powered Insights", href: "/features/ai-powered-insights" },
+      { label: "AI-Powered Insights", href: "/features/business-brain" },
       { label: "Intelligence Alerts", href: "/features/intelligence-alerts" },
     ],
   },
@@ -259,32 +259,32 @@ export const AI_AGENTS_LIST: AIAgentItem[] = [
   {
     title: "AI Sales Agent",
     subtitle: "Lead Follow-ups · CRM",
-    href: "/agents/sales-agent",
+    href: "/features/ai-sales-agent",
   },
   {
     title: "AI Booking Agent",
     subtitle: "Appointments · Reminders",
-    href: "/agents/booking-agent",
+    href: "/features/ai-booking-agent",
   },
   {
     title: "AI Support Agent",
     subtitle: "Customer Support · FAQs",
-    href: "/agents/support-agent",
+    href: "/features/ai-support-agent",
   },
   {
     title: "AI Marketing Agent",
     subtitle: "Campaigns · Content",
-    href: "/agents/marketing-agent",
+    href: "/features/ai-marketing-agent",
   },
   {
     title: "AI SEO Agent",
     subtitle: "SEO Audits · Optimization",
-    href: "/agents/seo-agent",
+    href: "/features/ai-seo-agent",
   },
   {
     title: "AI Business Assistant",
     subtitle: "Insights · Recommendations",
-    href: "/agents/business-assistant",
+    href: "/ai/assistant",
   },
 ];
 
@@ -301,9 +301,13 @@ export const FOOTER_BOTTOM: FooterLink[] = [
 ];
 
 export const FOOTER_SOCIALS: { name: string; url: string }[] = [
-  { name: "LinkedIn", url: "https://www.linkedin.com/company/noxtill" },
-  { name: "X", url: "https://x.com/noxtill" },
-  { name: "YouTube", url: "https://www.youtube.com/@noxtill" },
-  { name: "Instagram", url: "https://www.instagram.com/noxtill" },
-  { name: "Facebook", url: "https://www.facebook.com/noxtill" },
+  { name: "LinkedIn", url: "https://www.linkedin.com/company/getnoxtill" },
+  { name: "X", url: "https://x.com/Getnoxtill" },
+  { name: "Instagram", url: "https://www.instagram.com/getnoxtill" },
+  { name: "Facebook", url: "https://www.facebook.com/getnoxtill" },
 ];
+// NOTE (round2 footer-socials, 25 Nov 2026): YouTube entry REMOVED — no
+// Noxtill channel was found by the owner (unverified, do not re-add).
+// Software Advice (http://softwareadvice.com.au/software/697837/Noxtill)
+// is a directory profile in JSON-LD sameAs only; it is NOT a social
+// profile and is deliberately NOT added to this social-links row.
