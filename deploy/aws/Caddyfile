@@ -1,6 +1,96 @@
+# Noxtill — Caddyfile (snap-p, branch noxtill-transformation-2026-11-24)
+#
+# SEC-01 (phase2/security-header-policy.md, reconciled policy): Caddy owns
+# ALL static security headers. Next.js proxy owns CSP only
+# (frontend/src/proxy.ts, Report-Only). The backend API middleware
+# (helmet() defaults in backend/src/main.ts) is left in place for now:
+# whether Caddy proxies /api/v1 is O-1 in the policy and is NOT settled
+# by this change, so the API header set is aligned, not removed.
+#
+# PERF-09: http://www.noxtill.com/ redirects straight to
+# https://noxtill.com/ in one hop (explicit http:// block below).
+# PERF-07: NO immutable caching for /marketing/hb/assets/* — the
+# filenames are NOT content-hashed or versioned (13 refs in the design
+# JSONs, all plain descriptive names, e.g. .../home/noxtill-inventory-screen.webp),
+# so immutable would serve stale content. NOT applied; recorded in snap-p README.
+# PERF-05 Brotli: NOT added — the Caddy binary must include the brotli
+# encoder and that is unverified. Blocked on hosting verification.
+#
+# VALIDATION STILL NEEDED (no Caddy binary in this environment):
+#   caddy validate --config deploy/aws/Caddyfile
+# plus staging `curl -I` on /, /login, /signup, /dashboard, /api/robots.txt
+# and a 404 URL. Header-directive ORDER matters here: the auth/app
+# Cache-Control override must run before the HTML max-age find/replace
+# (the replace only matches responses still carrying s-maxage=31536000).
+# Verify the order behaves as written in staging; do not assume it.
+
 noxtill.com {
   encode zstd gzip
   reverse_proxy frontend:3000
+
+  # --- SEC-01 static headers: every response (pages, app, API, assets,
+  # redirects, error pages) unless a scoped matcher below overrides one. ---
+  header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  header X-Content-Type-Options "nosniff"
+  header X-Frame-Options "DENY"
+  header Cross-Origin-Resource-Policy "same-origin"
+  header X-DNS-Prefetch-Control "off"
+  header X-XSS-Protection "0"
+  # Referrer-Policy default (pages + app). /api/* is overridden to
+  # no-referrer below (policy C-03 split — deliberate, not drift).
+  header Referrer-Policy "strict-origin-when-cross-origin"
+  # COOP default (pages + API). Auth routes are overridden to the
+  # pre-approved fallback below (policy C-09 / O-4).
+  header Cross-Origin-Opener-Policy "same-origin"
+
+  # /api/*: Referrer-Policy no-referrer (policy C-03). API responses are
+  # not navigations; nothing legitimate is lost.
+  @api path /api/*
+  header @api Referrer-Policy "no-referrer"
+
+  # Permissions-Policy: pages ONLY in phase 1 (policy C-07 / O-3).
+  # App routes are excluded until the video/audio check is done: the app
+  # surface includes video-meetings, audio-conference-calls and
+  # screen-sharing features that may need camera/microphone. API gets no
+  # Permissions-Policy (no observed need).
+  @pages {
+    not path /api/* /login* /signup* /forgot-password* /reset-password* /verify* /setup* /dashboard* /app/* /portal/* /pay/* /sign/*
+  }
+  header @pages Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+
+  # COOP on auth routes: pre-approved fallback same-origin-allow-popups
+  # (policy C-09). Google/Microsoft/Facebook OAuth may rely on a
+  # cross-origin popup retaining window.opener; same-origin would sever
+  # that. O-4 (popup vs full-page redirect) is still open — confirm the
+  # OAuth flow in staging before ever tightening this to same-origin.
+  @authCOOP path /login* /signup* /forgot-password* /reset-password* /verify* /setup*
+  header @authCOOP Cross-Origin-Opener-Policy "same-origin-allow-popups"
+
+  # --- Cache-Control: auth/app fix (policy §5.1; P1-04 / SEC-06). ---
+  # /login already returns this; /signup and /dashboard return
+  # s-maxage=31536000 today. No authenticated/user-specific content may
+  # ever be rendered into a shared-cached page.
+  @authCache path /login* /signup* /forgot-password* /reset-password* /verify* /setup* /dashboard* /app/*
+  header @authCache Cache-Control "private, no-cache, no-store, max-age=0, must-revalidate"
+
+  # --- PERF-07: explicit browser max-age with revalidation on HTML. ---
+  # Marketing pages are prerendered with `Cache-Control: s-maxage=31536000`
+  # and no browser max-age. This find/replace appends a 300 s browser
+  # max-age (matching the X-Nextjs-Stale-Time: 300 already observed) with
+  # must-revalidate, preserving the shared-cache value. It only matches
+  # responses still carrying exactly s-maxage=31536000, so the auth/app
+  # override above (which runs first) is untouched. If a page carries a
+  # different Cache-Control value, this rule silently does nothing for it —
+  # staging curl must confirm coverage page by page.
+  header Cache-Control "s-maxage=31536000" "s-maxage=31536000, max-age=300, must-revalidate"
+}
+
+# PERF-09: one-hop www redirect. Caddy's automatic-HTTPS redirect would
+# otherwise send http://www.noxtill.com/ to https://www.noxtill.com/
+# first (308) and only then to the apex (301) — two hops. This explicit
+# http:// block sends it straight to https://noxtill.com/ in one hop.
+http://www.noxtill.com {
+  redir https://noxtill.com{uri} permanent
 }
 
 www.noxtill.com, noxill.zentraai.tech {

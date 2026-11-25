@@ -192,6 +192,16 @@ function ImageSlot({ attrs }: { attrs: Record<string, unknown> }) {
   const n = parseFloat(String(attrs.radius));
   const radius = shape === "circle" ? "50%" : shape === "pill" ? "9999px" : shape === "rounded" ? (Number.isFinite(n) ? n : 12) + "px" : undefined;
   const own = typeof attrs.style === "string" ? cssToObj(attrs.style) : (attrs.style as CSSProperties | undefined);
+  // Loading: a design node may opt a slot into eager/high-priority loading (`loading="eager"`,
+  // `fetchPriority="high"`); anything else defaults to lazy in DcImageSlot (PERF-03) — an eager
+  // slot is auto-preloaded by React/Next.js even far below the fold. A `fetchPriority="high"` node
+  // without an explicit `loading` is treated as eager: a high-priority lazy image is a contradiction.
+  const rawLoading = typeof attrs.loading === "string" ? attrs.loading.toLowerCase() : undefined;
+  const rawPriority = (attrs.fetchPriority as string | undefined) ?? (attrs.fetchpriority as string | undefined);
+  const fetchPriority = rawPriority === "high" || rawPriority === "low" || rawPriority === "auto" ? rawPriority : undefined;
+  const loading = rawLoading === "eager" || rawLoading === "lazy" ? rawLoading : fetchPriority === "high" ? "eager" : undefined;
+  const rawDecoding = typeof attrs.decoding === "string" ? attrs.decoding.toLowerCase() : undefined;
+  const decoding = rawDecoding === "async" || rawDecoding === "sync" || rawDecoding === "auto" ? rawDecoding : undefined;
   // The slot's own box takes the shape too (as image-slot.js does), so a ring drawn with box-shadow
   // around an avatar follows the circle instead of a square.
   const style: CSSProperties = { display: "block", position: "relative", width: "100%", height: "100%", aspectRatio: "3/2", borderRadius: radius, ...own };
@@ -207,6 +217,9 @@ function ImageSlot({ attrs }: { attrs: Record<string, unknown> }) {
       role={(attrs.role as string) || undefined}
       ariaLabel={(attrs["aria-label"] as string) || undefined}
       className={(attrs.className as string) || undefined}
+      loading={loading}
+      fetchPriority={fetchPriority}
+      decoding={decoding}
     />
   );
 }

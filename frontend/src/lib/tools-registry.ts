@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { ToolFaqItem, ToolFormulaInfo } from "@/components/site/tools/tool-page-layout";
+import type { ToolFaqItem, ToolFormulaInfo, ToolPlatformLink } from "@/components/site/tools/tool-page-layout";
 import { DiscountCalculatorWorkbench } from "@/components/site/tools/discount-calculator-workbench";
 import { ProfitMarginCalculatorWorkbench } from "@/components/site/tools/profit-margin-calculator-workbench";
 import { BreakEvenCalculatorWorkbench } from "@/components/site/tools/break-even-calculator-workbench";
@@ -22,6 +22,7 @@ export interface ToolDefinition {
   Component: ComponentType;
   formulaInfo: ToolFormulaInfo;
   faqs: ToolFaqItem[];
+  platformLink?: ToolPlatformLink;
 }
 
 export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
@@ -32,7 +33,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Pricing & Finance",
     badge: "FT-01 · Pricing & Sales",
     metaTitle: "Free Discount Calculator — Single, Stacked & Tax | Noxtill",
-    metaDescription: "Calculate exact discount savings, sale prices, stacked coupon combinations, and final tax-inclusive totals with zero rounding errors.",
+    metaDescription: "Calculate exact discount savings, sale prices, stacked coupon combinations, and final tax-inclusive totals with zero rounding errors. Free, no sign-up.",
     Component: DiscountCalculatorWorkbench,
     formulaInfo: {
       title: "How Discount & Tax Calculations Work",
@@ -59,6 +60,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Yes, you can toggle between single percentage, compound multi-tier percentage, and fixed monetary coupon deductions.",
       },
     ],
+    platformLink: { href: "/platform/products-services", label: "See Products & Services", text: "Set the price in Products & Services." },
   },
 
   "profit-margin-calculator": {
@@ -67,8 +69,8 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     subtitle: "Master your unit economics: calculate gross margin, markup percentage, and profit per item.",
     category: "Pricing & Finance",
     badge: "FT-02 · Unit Economics",
-    metaTitle: "Profit Margin & Markup Calculator | Noxtill",
-    metaDescription: "Calculate gross profit, net margin percentage, and required markup to hit target profitability without sacrificing competitiveness.",
+    metaTitle: "Profit Margin & Markup Calculator — Free | Noxtill",
+    metaDescription: "Calculate gross profit, net margin percentage, and required markup to hit target profitability without sacrificing competitiveness. Free, no sign-up. See how.",
     Component: ProfitMarginCalculatorWorkbench,
     formulaInfo: {
       title: "Margin vs. Markup Equations",
@@ -91,6 +93,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "While margins vary by industry, retail and ecommerce typically aim for 40%–60% gross margins, service providers 50%–75%, and restaurants 65%–70% on food costs.",
       },
     ],
+    platformLink: { href: "/platform/profit-analytics", label: "See Profit & Analytics", text: "Track every margin in Profit & Analytics." },
   },
 
   "break-even-calculator": {
@@ -100,7 +103,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Pricing & Finance",
     badge: "FT-03 · Financial Planning",
     metaTitle: "Break-Even Calculator — Units, Revenue & Profit | Noxtill",
-    metaDescription: "Determine exactly how many units you must sell to cover fixed overhead costs and achieve your monthly or annual profit targets.",
+    metaDescription: "Determine exactly how many units you must sell to cover fixed overhead costs and achieve your monthly or annual profit targets. Free to use, no sign-up needed.",
     Component: BreakEvenCalculatorWorkbench,
     formulaInfo: {
       title: "Contribution Margin & Break-Even Formula",
@@ -123,6 +126,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "If variable cost per unit is greater than or equal to selling price, every unit sold creates an incremental loss, making it mathematically impossible to cover fixed overhead.",
       },
     ],
+    platformLink: { href: "/platform/profit-analytics", label: "See Profit & Analytics", text: "See break-even in Profit & Analytics." },
   },
 
   "invoice-generator": {
@@ -132,7 +136,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Sales & Commerce",
     badge: "FT-04 · Billing & Invoicing",
     metaTitle: "Free Professional Invoice Generator (PDF) | Noxtill",
-    metaDescription: "Generate, preview, and download clean, professional PDF invoices instantly. Add line items, taxes, discounts, and banking details with zero fees.",
+    metaDescription: "Generate, preview, and download clean, professional PDF invoices instantly. Add line items, taxes, discounts, and banking details with zero fees. Free to use.",
     Component: InvoiceGeneratorWorkbench,
     formulaInfo: {
       title: "Invoice Math & Tax Balancing",
@@ -155,6 +159,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "No. Invoices are generated dynamically in your browser or ephemeral session. We do not store or sell your client data.",
       },
     ],
+    platformLink: { href: "/platform/payments-billing", label: "See Payments & Billing", text: "Send invoices from Payments & Billing." },
   },
 
   "qr-code-generator": {
@@ -164,7 +169,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Marketing & Growth",
     badge: "FT-05 · Contactless & Mobile",
     metaTitle: "Free High-Resolution QR Code Generator (SVG & PNG) | Noxtill",
-    metaDescription: "Create clean, permanent static QR codes for links, Wi-Fi access, business cards, emails, and phone numbers. Vector SVG and PNG export.",
+    metaDescription: "Create clean, permanent static QR codes for links, Wi-Fi access, business cards, emails, and phone numbers. Vector SVG and PNG export. Free to use. Try it free.",
     Component: QrCodeGeneratorWorkbench,
     formulaInfo: {
       title: "QR Code Encoding Standards",
@@ -186,6 +191,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Yes. Scalable Vector Graphics (SVG) can be scaled infinitely to any billboard or menu size without losing crispness.",
       },
     ],
+    platformLink: { href: "/platform/business-listings", label: "See Business Listings", text: "Add it to your Business Listings." },
   },
 
   "google-review-link-generator": {
@@ -194,8 +200,8 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     subtitle: "Generate direct 1-click Google review shortlinks and printable counter display stand cards.",
     category: "Marketing & Growth",
     badge: "FT-06 · Reputation & SEO",
-    metaTitle: "Google Review Link & QR Generator | Noxtill",
-    metaDescription: "Create direct Google review links and printable counter display cards that prompt customers directly to the review submission modal without gating.",
+    metaTitle: "Free Google Review Link & QR Code Generator | Noxtill",
+    metaDescription: "Create direct Google review links and printable counter display cards that prompt customers directly to the review submission modal without gating. Try it free.",
     Component: GoogleReviewGeneratorWorkbench,
     formulaInfo: {
       title: "Google Review Direct Intent URL",
@@ -217,6 +223,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Yes. All customers are routed directly to leave genuine feedback without filtering or conditional sentiment gating.",
       },
     ],
+    platformLink: { href: "/platform/reviews-reputation", label: "See Reviews & Reputation", text: "Collect reviews in Reviews & Reputation." },
   },
 
   "whatsapp-link-generator": {
@@ -226,7 +233,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Communication",
     badge: "FT-07 · Direct Messaging",
     metaTitle: "WhatsApp Link & QR Generator with Message | Noxtill",
-    metaDescription: "Generate wa.me click-to-chat links and QR codes with international E.164 phone formatting and URL-encoded greeting messages.",
+    metaDescription: "Generate wa.me click-to-chat links and QR codes with international E.164 phone formatting and URL-encoded greeting messages. Free, no sign-up. — in Noxtill.",
     Component: WhatsappLinkGeneratorWorkbench,
     formulaInfo: {
       title: "WhatsApp Click-to-Chat Protocol",
@@ -248,6 +255,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Yes. On mobile devices it launches the WhatsApp application directly. On desktop computers it opens WhatsApp Web.",
       },
     ],
+    platformLink: { href: "/platform/unified-inbox", label: "See the Unified Inbox", text: "Answer WhatsApp in the Unified Inbox." },
   },
 
   "utm-campaign-link-builder": {
@@ -257,7 +265,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Marketing & Growth",
     badge: "FT-08 · Analytics & Attribution",
     metaTitle: "UTM Campaign Link Builder (GA4 Compliant) | Noxtill",
-    metaDescription: "Create URL tracking parameters for source, medium, campaign, content, and term. GA4 standard compliance with instant link testing and QR export.",
+    metaDescription: "Create URL tracking parameters for source, medium, campaign, content, and term. GA4 standard compliance with instant link testing and QR export. Free to use.",
     Component: UtmBuilderWorkbench,
     formulaInfo: {
       title: "RFC 3986 Standard Query Parameter Assembly",
@@ -281,6 +289,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Yes! Use utm_medium=qr or utm_medium=print and download the generated QR code to print on physical menus, flyers, and banners.",
       },
     ],
+    platformLink: { href: "/platform/marketing-campaigns", label: "See Marketing & Campaigns", text: "Track campaigns in Marketing & Campaigns." },
   },
 
   "email-signature-generator": {
@@ -289,8 +298,8 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     subtitle: "Create responsive HTML email signatures with contact details, social links, and clean company branding.",
     category: "Communication",
     badge: "FT-09 · Executive Branding",
-    metaTitle: "Free HTML Email Signature Generator | Noxtill",
-    metaDescription: "Design clean, mobile-responsive HTML email signatures compatible with Gmail, Apple Mail, Outlook, and Thunderbird.",
+    metaTitle: "Professional Email Signature Generator — Free | Noxtill",
+    metaDescription: "Design clean, mobile-responsive HTML email signatures compatible with Gmail, Apple Mail, Outlook, and Thunderbird. Free to use, no sign-up needed. — in Noxtill.",
     Component: EmailSignatureWorkbench,
     formulaInfo: {
       title: "Email Client Compatible HTML Matrix",
@@ -313,6 +322,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "No. The code uses inline tables and explicit styles tested to avoid Outlook's Word-rendering layout bugs.",
       },
     ],
+    platformLink: { href: "/platform/marketing-campaigns", label: "See Marketing & Campaigns", text: "Use it in your Marketing & Campaigns emails." },
   },
 
   "missed-call-revenue-calculator": {
@@ -322,7 +332,7 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
     category: "Pricing & Finance",
     badge: "FT-10 · Opportunity Cost",
     metaTitle: "Missed Call Revenue Calculator — Lost Sales | Noxtill",
-    metaDescription: "Calculate the revenue and profit you lose each month to unanswered calls, with a funnel breakdown across conservative, base and optimistic models.",
+    metaDescription: "Calculate the revenue and profit you lose each month to unanswered calls, with a funnel breakdown across conservative, base and optimistic models. Free to use.",
     Component: MissedCallCalculatorWorkbench,
     formulaInfo: {
       title: "Inbound Call Conversion Funnel Attrition",
@@ -345,5 +355,6 @@ export const TOOLS_REGISTRY: Record<string, ToolDefinition> = {
         answer: "Noxtill's AI Phone Receptionist answers 24/7, answers questions, checks calendar availability, and books appointments directly into your CRM even after hours.",
       },
     ],
+    platformLink: { href: "/ai/phone-receptionist", label: "See the AI Phone Receptionist", text: "Never miss a call with the AI Phone Receptionist." },
   },
 };

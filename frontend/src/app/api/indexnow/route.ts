@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { submitToIndexNow } from "@/lib/seo/indexnow";
 import { SITE_URL } from "@/lib/seo/site";
+import {
+  errorResponse,
+  methodNotAllowedResponse,
+} from "@/lib/api-error-response";
 
 /**
  * POST /api/indexnow — submit changed URLs to Bing IndexNow.
@@ -26,40 +30,52 @@ import { SITE_URL } from "@/lib/seo/site";
  * Response 200 does NOT mean Bing indexed the page. It means Bing
  * accepted the notification. Indexing is confirmed only in Bing
  * Webmaster Tools.
+ *
+ * P1-05: every error here now uses the standard envelope
+ * {error:{code, message, requestId}} (see @/lib/api-error-response),
+ * matching the backend (/api/v1) shape — previously the errors were bare
+ * {error: "<string>"} and GET returned a 405 with an empty body.
  */
 export async function POST(req: NextRequest) {
   const submitToken = process.env.INDEXNOW_SUBMIT_TOKEN;
   if (!submitToken) {
-    return NextResponse.json(
-      { error: "IndexNow submission is not configured (INDEXNOW_SUBMIT_TOKEN missing)." },
-      { status: 503 },
+    return errorResponse(
+      "INDEXNOW_NOT_CONFIGURED",
+      "IndexNow submission is not configured (INDEXNOW_SUBMIT_TOKEN missing).",
+      503,
+      req,
     );
   }
   const auth = req.headers.get("authorization") ?? "";
   if (auth !== `Bearer ${submitToken}`) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return errorResponse("UNAUTHORIZED", "Unauthorized.", 401, req);
   }
 
   let body: unknown;
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return errorResponse("INVALID_JSON", "Invalid JSON body.", 400, req);
   }
   const urls = (body as { urls?: unknown })?.urls;
   if (!Array.isArray(urls) || urls.length === 0 || urls.length > 100) {
-    return NextResponse.json(
-      { error: "Provide urls as an array of 1–100 URLs." },
-      { status: 400 },
+    return errorResponse(
+      "INVALID_URLS",
+      "Provide urls as an array of 1–100 URLs.",
+      400,
+      req,
     );
   }
   const invalid = urls.filter(
     (u) => typeof u !== "string" || !u.startsWith(`${SITE_URL}/`) && u !== SITE_URL,
   );
   if (invalid.length > 0) {
-    return NextResponse.json(
-      { error: "Only https://noxtill.com URLs are accepted.", invalid },
-      { status: 400 },
+    return errorResponse(
+      "INVALID_URLS",
+      "Only https://noxtill.com URLs are accepted.",
+      400,
+      req,
+      { invalid },
     );
   }
 
@@ -68,6 +84,18 @@ export async function POST(req: NextRequest) {
 }
 
 // No GET: do not let the key or submission be triggered by a browser visit.
-export async function GET() {
-  return NextResponse.json({ error: "Method not allowed." }, { status: 405 });
+export async function GET(req: NextRequest) {
+  return methodNotAllowedResponse(req, ["POST"]);
+}
+
+export async function PUT(req: NextRequest) {
+  return methodNotAllowedResponse(req, ["POST"]);
+}
+
+export async function PATCH(req: NextRequest) {
+  return methodNotAllowedResponse(req, ["POST"]);
+}
+
+export async function DELETE(req: NextRequest) {
+  return methodNotAllowedResponse(req, ["POST"]);
 }

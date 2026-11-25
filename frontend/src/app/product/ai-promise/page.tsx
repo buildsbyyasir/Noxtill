@@ -22,13 +22,14 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 
 export const metadata: Metadata = {
   title: "What Our AI Never Does — Trust & Transparency | Noxtill",
-  description: "No invented numbers, honest uncertainty, and human approval before anything sensitive happens.",
-  alternates: { canonical: "https://noxtill.com/product/ai-promise/" },
+  description: "What Noxtill AI never does: no invented numbers, honest uncertainty, and human approval before anything sensitive happens. Read the promise in full. Learn more.",
+  alternates: { canonical: "https://noxtill.com/product/ai-promise" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/ai-promise/",
+    url: "https://noxtill.com/product/ai-promise",
     title: "What Our AI Never Does — Trust & Transparency | Noxtill",
-    description: "No invented numbers, honest uncertainty, and human approval before anything sensitive happens.",
+    description: "What Noxtill AI never does: no invented numbers, honest uncertainty, and human approval before anything sensitive happens. Read the promise in full. Learn more.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: { card: "summary_large_image", title: "What Our AI Never Does — Trust & Transparency | Noxtill", images: [DEFAULT_OG_IMAGE.url] },
@@ -41,9 +42,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "What Our AI Never Does", item: "https://noxtill.com/product/ai-promise/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "What Our AI Never Does", item: "https://noxtill.com/product/ai-promise" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/ai-promise/#webpage",
+      url: "https://noxtill.com/product/ai-promise",
+      name: "What Our AI Never Does — Trust & Transparency | Noxtill",
+      description: "What Noxtill AI never does: no invented numbers, honest uncertainty, and human approval before anything sensitive happens. Read the promise in full. Learn more.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/ai-promise",
+      description: "What Noxtill AI never does: no invented numbers, honest uncertainty, and human approval before anything sensitive happens. Read the promise in full. Learn more.",
     },
   ],
 };

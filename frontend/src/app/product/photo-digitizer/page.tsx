@@ -23,10 +23,11 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 export const metadata: Metadata = {
   title: "Photo Digitizer — Turn Paper Records into Data | Noxtill",
   description: "Photograph a paper register and turn it into structured, searchable business data.",
-  alternates: { canonical: "https://noxtill.com/product/photo-digitizer/" },
+  alternates: { canonical: "https://noxtill.com/product/photo-digitizer" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/photo-digitizer/",
+    url: "https://noxtill.com/product/photo-digitizer",
     title: "Photo Digitizer — Turn Paper Records into Data | Noxtill",
     description: "Photograph a paper register and turn it into structured, searchable business data.",
     images: [DEFAULT_OG_IMAGE],
@@ -41,9 +42,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "Photo Digitizer", item: "https://noxtill.com/product/photo-digitizer/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "Photo Digitizer", item: "https://noxtill.com/product/photo-digitizer" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/photo-digitizer/#webpage",
+      url: "https://noxtill.com/product/photo-digitizer",
+      name: "Photo Digitizer — Turn Paper Records into Data | Noxtill",
+      description: "Photograph a paper register and turn it into structured, searchable business data.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/photo-digitizer",
+      description: "Photograph a paper register and turn it into structured, searchable business data.",
     },
   ],
 };

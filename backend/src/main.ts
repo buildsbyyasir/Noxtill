@@ -5,6 +5,7 @@ import { raw } from 'express';
 import { AppModule } from './app.module';
 import { resolveDatabaseUrl } from './prisma/resolve-database-url';
 import { requestIdMiddleware } from './common/request-id.middleware';
+import { isAllowedOrigin, parseCorsAllowlist } from './common/cors';
 import cookieParser from 'cookie-parser';
 import { ScrubbingLogger } from './auth/security/secret-scrubber';
 import { httpMetrics, startMetricsServer } from './monitoring/metrics';
@@ -63,12 +64,16 @@ async function bootstrap() {
   // HttpOnly session cookies (spec §8.2).
   app.use(cookieParser());
 
-  const corsAllowlist = (process.env.CORS_ALLOWLIST ?? 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim());
+  const corsAllowlist = parseCorsAllowlist(process.env.CORS_ALLOWLIST);
   // Downloads (Finance, Helpdesk) read their file name and row count from these response headers.
+  // SEC-03: the origin check is a function (isAllowedOrigin, ./common/cors.ts) so the exact
+  // predicate the framework enforces is unit-tested (cors.spec.ts): an untrusted Origin gets
+  // no credentialed CORS grant — exact match only, no wildcard, no reflection. Behaviour is
+  // unchanged for listed origins and for requests with no Origin header (no CORS headers,
+  // as before). The allow-list itself is unchanged.
   app.enableCors({
-    origin: corsAllowlist,
+    origin: (origin, callback) =>
+      callback(null, isAllowedOrigin(origin, corsAllowlist)),
     credentials: true,
     exposedHeaders: ['Content-Disposition', 'X-Row-Count', 'X-Request-Id'],
   });

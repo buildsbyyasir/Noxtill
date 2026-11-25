@@ -73,7 +73,12 @@ export default function SignupPage() {
             style={{ marginBottom: 14 }}
           />
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <PasswordField id="password" value={password} onChange={setPassword} placeholder="Create a password" marginBottom={10} autoComplete="new-password" />
+          <PasswordField id="password" value={password} onChange={setPassword} placeholder="Create a password" marginBottom={10} autoComplete="new-password" describedBy="password-hint" />
+          {/* UX-16: states only the confirmed rule — PasswordService enforces 12–128 chars,
+              no composition rules (backend/src/auth/security/password.service.ts). */}
+          <p id="password-hint" style={{ fontSize: 12, color: C.secondary, margin: "0 0 10px", lineHeight: 1.5 }}>
+            At least 12 characters — a few words make a strong, memorable passphrase.
+          </p>
           <StrengthMeter password={password} marginBottom={14} />
           <Turnstile onToken={setTurnstileToken} />
           <FormError message={error} />

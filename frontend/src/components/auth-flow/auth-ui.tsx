@@ -125,6 +125,7 @@ export function PasswordField({
   id,
   invalid,
   icon = true,
+  describedBy,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -134,6 +135,7 @@ export function PasswordField({
   id?: string;
   invalid?: boolean;
   icon?: boolean;
+  describedBy?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
@@ -145,6 +147,7 @@ export function PasswordField({
       )}
       <input
         id={id}
+        aria-describedby={describedBy}
         type={show ? "text" : "password"}
         placeholder={placeholder}
         value={value}
@@ -168,9 +171,10 @@ export function PasswordField({
   );
 }
 
-/** Weak / Fair / Strong — same thresholds as the design prototype. */
+/** Weak / Fair / Strong — 'Strong' starts at 12 characters, the minimum PasswordService
+    enforces (UX-16: the old 10-char 'Strong' labelled passwords the server rejects). */
 export function strengthOf(pw: string): 0 | 1 | 2 | 3 {
-  return pw.length >= 10 ? 3 : pw.length >= 7 ? 2 : pw.length > 0 ? 1 : 0;
+  return pw.length >= 12 ? 3 : pw.length >= 7 ? 2 : pw.length > 0 ? 1 : 0;
 }
 
 export function StrengthMeter({ password, marginBottom = 20 }: { password: string; marginBottom?: number }) {

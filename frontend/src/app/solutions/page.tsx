@@ -18,20 +18,21 @@ import {
 import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 
 export const metadata: Metadata = {
-  title: "Business Solutions for Small Businesses | Noxtill",
+  title: "Business Software Solutions for Growing Businesses | Noxtill",
   description:
-    "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system.",
+    "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
   alternates: { canonical: "https://noxtill.com/solutions" },
   openGraph: {
     type: "website",
     url: "https://noxtill.com/solutions",
-    title: "Business Solutions for Small Businesses | Noxtill",
-    description: "Enter by your business type or the problem you need to solve, and see exactly how Noxtill fits your daily workflow.",
+    title: "Business Software Solutions for Growing Businesses | Noxtill",
+    description: "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
     images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Business Solutions for Small Businesses | Noxtill",
+    title: "Business Software Solutions for Growing Businesses | Noxtill",
+    description: "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
     images: [DEFAULT_OG_IMAGE.url],
   },
 };
@@ -42,18 +43,18 @@ const JSON_LD = {
     { "@type": "Organization", "@id": "https://noxtill.com/#organization", name: "Noxtill", url: "https://noxtill.com/" },
     {
       "@type": "WebPage",
-      "@id": "https://noxtill.com/solutions/",
-      url: "https://noxtill.com/solutions/",
-      name: "Business Solutions for Small Businesses",
+      "@id": "https://noxtill.com/solutions",
+      url: "https://noxtill.com/solutions",
+      name: "Business Software Solutions for Growing Businesses | Noxtill",
       description:
-        "How Noxtill fits salons, restaurants, clinics, retail, service businesses and multi-location operations, and how it solves no-shows, reviews, customer credit, profit visibility, paper records and multi-branch reporting.",
-      isPartOf: { "@id": "https://noxtill.com/#organization" },
+        "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
     },
     {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Solutions", item: "https://noxtill.com/solutions/" },
+        { "@type": "ListItem", position: 2, name: "Solutions", item: "https://noxtill.com/solutions" },
       ],
     },
   ],

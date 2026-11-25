@@ -28,10 +28,11 @@ import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 export const metadata: Metadata = {
   title: "AI Phone Receptionist — Never Miss a Call | Noxtill",
   description: "Answers calls, understands intent, gives approved information, captures leads and books appointments.",
-  alternates: { canonical: "https://noxtill.com/product/ai-receptionist/" },
+  alternates: { canonical: "https://noxtill.com/product/ai-receptionist" },
+  robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   openGraph: {
     type: "website",
-    url: "https://noxtill.com/product/ai-receptionist/",
+    url: "https://noxtill.com/product/ai-receptionist",
     title: "AI Phone Receptionist — Never Miss a Call | Noxtill",
     description: "Answers calls, understands intent, gives approved information, captures leads and books appointments.",
     images: [DEFAULT_OG_IMAGE],
@@ -46,9 +47,27 @@ const jsonLd = {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Home", item: "https://noxtill.com/" },
-        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product/" },
-        { "@type": "ListItem", position: 3, name: "AI Phone Receptionist", item: "https://noxtill.com/product/ai-receptionist/" },
+        { "@type": "ListItem", position: 2, name: "Product", item: "https://noxtill.com/product" },
+        { "@type": "ListItem", position: 3, name: "AI Phone Receptionist", item: "https://noxtill.com/product/ai-receptionist" },
       ],
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://noxtill.com/product/ai-receptionist/#webpage",
+      url: "https://noxtill.com/product/ai-receptionist",
+      name: "AI Phone Receptionist — Never Miss a Call | Noxtill",
+      description: "Answers calls, understands intent, gives approved information, captures leads and books appointments.",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://noxtill.com/#website" },
+      about: { "@id": "https://noxtill.com/#organization" },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Noxtill",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: "https://noxtill.com/product/ai-receptionist",
+      description: "Answers calls, understands intent, gives approved information, captures leads and books appointments.",
     },
   ],
 };

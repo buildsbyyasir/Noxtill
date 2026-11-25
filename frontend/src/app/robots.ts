@@ -16,12 +16,40 @@ import { SITE_URL } from "@/lib/seo/site";
  * must ALSO send noindex (see lib/seo/metadata.ts + root layout).
  * Do not publish a public page under /reviews*, /bookings*, /finance*
  * etc. without updating this file — those prefixes are app surfaces.
+ *
+ * SEO-01 (24 Nov 2026, snap-audit-a): the bare prefix "Disallow:
+ * /integrations" also blocked the public page /integrations-directory
+ * (robots prefix matching; verified: it is the ONLY sitemap path hit by
+ * any rule below — checked all 260 PUBLIC_PAGES paths). Fixed with an
+ * explicit "Allow: /integrations-directory": Google/Bing apply the
+ * longest matching rule, so the 24-char Allow beats the 13-char
+ * Disallow for that URL and anything beneath it.
+ *
+ * Narrowing (same change): every other bare app prefix below maps to a
+ * real (app) route directory WITH sub-routes at branch head d707ae3c
+ * (bookings, dashboard, integrations, marketing, reviews, sales,
+ * settings, staff, orders, products, inventory, customers, credit,
+ * payments, reports, finance, helpdesk, field-service, projects,
+ * people, contracts, assets-maintenance, branches, profit, listings,
+ * receptionist, digitizer, deliveries, business-brain, unified-inbox
+ * — each verified with child routes), so a "$" form would unblock
+ * real app sub-routes and a trailing-"/" form would unblock the app
+ * route's own home URL. They stay bare prefixes deliberately.
+ * The one verified leaf, /expenses (page.tsx + layout.tsx, zero child
+ * routes at head), is narrowed to "/expenses$". Auth leaves (/login,
+ * /signin, /signup, /forgot-password, /reset-password, /verify,
+ * /setup, /unsubscribe) were NOT narrowed: the (auth) listing could
+ * not be re-read at head (GitHub API 429, see MANIFEST) — the bare
+ * prefix is the safe default and blocks no public page.
+ * "/super-admin" is NEW: the top-level route dir exists at head and
+ * was not disallowed. It is an admin surface, not a public page.
  */
 export default function robots(): MetadataRoute.Robots {
   const disallow = [
     "/app/",
     "/api/",
     "/admin/",
+    "/super-admin",
     "/login",
     "/signin",
     "/signup",
@@ -42,7 +70,7 @@ export default function robots(): MetadataRoute.Robots {
     "/advertising",
     "/competitive",
     "/deliveries",
-    "/expenses",
+    "/expenses$",
     "/business-brain",
     "/unified-inbox",
     "/bookings",
@@ -72,13 +100,18 @@ export default function robots(): MetadataRoute.Robots {
     "/rq/",
     "/track/",
     "/unsubscribe",
+    // Parameter hygiene (SEO-01): print/module/tab variants of public
+    // pages are duplicates of the clean URL — keep them out of the crawl.
+    "/*?print=",
+    "/*?module=",
+    "/*?tab=",
   ];
 
   return {
     rules: [
       {
         userAgent: "*",
-        allow: "/",
+        allow: ["/", "/integrations-directory"],
         disallow,
       },
       // AI crawlers: allow the public marketing site, same as above.
@@ -87,6 +120,6 @@ export default function robots(): MetadataRoute.Robots {
       // guess; that is a business decision, not a default.
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
+    // No Host: line — it is non-standard in robots.txt (SEO-01).
   };
 }
