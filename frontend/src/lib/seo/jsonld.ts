@@ -14,14 +14,32 @@ import { SITE_URL } from "./site";
  *    on /platform/reviews-reputation) would be fake structured data.
  *  - Prices: only the verified live plan prices. Re-verify on
  *    https://noxtill.com/pricing before every deploy that touches this
- *    file — Starter $29/mo yearly, Growth $59, Professional $119,
- *    Business $239 (verified 6–10 Nov 2026). If pricing changes,
- *    update here AND on the pricing page together.
+ *    file. Verified 24 Nov 2026 from the repo's own pricing source of
+ *    truth (frontend/src/lib/marketing/dc/logic/pp/pricing.js) and the
+ *    pricing page's PRICING_JSON_LD, which agree exactly: Starter
+ *    $29/mo yearly ($39 month-to-month), Growth $59 ($79), Professional
+ *    $119 ($159), Business $239 ($319), Enterprise custom pricing
+ *    typically from $799/month, billed yearly. 14-day free trial, no
+ *    card required (pricing.js trial.days = 14). If pricing changes,
+ *    update here AND pricing.js AND the pricing page together.
+ *  - Free trial: there is NO $0 trial Offer. The 14-day free trial (no
+ *    card required) is already encoded in FAQPage (homepageGraph below
+ *    and the pricing page), not as a price-0 Offer — a $0 Offer
+ *    would drag AggregateOffer lowPrice to 0 and imply a free tier
+ *    that does not exist. Do not add one.
  *  - Use stable @id values (…/#organization, …/#website) so every
  *    page's graph links to the same entities.
  *  - One graph per page: homepageGraph() is the homepage's ONLY graph.
  *    home.json's own head.jsonLd block was removed (Push 3), so the
  *    homepage now emits exactly one Organization, via this graph.
+ *    Re-verified 24 Nov 2026 at branch head d707ae3c (snap-audit-d):
+ *    home.json head keys are title/meta/canonical only (no jsonLd),
+ *    app/layout.tsx emits no JSON-LD, and every other route emits
+ *    exactly one block (DcPage renders one <script> per head.jsonLd
+ *    entry and all 208 censused design JSONs have 0 or 1 entries;
+ *    bespoke pages render one inline script and no DcPage). The
+ *    audit's "graph emitted twice" finding is already fixed on this
+ *    branch; no emission point was removed by this snapshot.
  */
 
 // Canonical logo URL: the logo rendered by the site-wide header
@@ -54,12 +72,48 @@ export function organizationJsonLd() {
       "Local SEO",
       "Multi-location management",
     ],
-    // sameAs: profiles the homepage itself already asserts. Add a
-    // social profile here only when it exists and is owned by Noxtill.
+    // sameAs: ONLY the five profiles the owner verified 24 Nov 2026
+    // (correction to snap-audit-d, 24 Nov 2026). Do NOT add anything
+    // else without owner verification — sameAs must contain exactly
+    // these five URLs.
+    // - Facebook: https://www.facebook.com/getnoxtill (Page ID
+    //   1271925082681305, Noxtill business portfolio, created 20 Sep 2026).
+    // - Instagram: https://www.instagram.com/getnoxtill (Noxtill
+    //   business portfolio / Instagram profile "getnoxtill").
+    // - X: https://x.com/Getnoxtill (handle @Getnoxtill; Buffer
+    //   channel + Day 8 post published to X @Getnoxtill).
+    // - Software Advice (AU profile):
+    //   http://softwareadvice.com.au/software/697837/Noxtill
+    //   NOTE: that AU listing WRONGLY says Noxtill "does not have a
+    //   free version and does not offer a free trial" and "Starting
+    //   Price: Not provided". Do NOT copy those claims anywhere on
+    //   the site — real pricing is Starter $29 / Growth $59 /
+    //   Professional $119 / Business $239 / Enterprise from $799,
+    //   14-day trial, no card required. Directory-correction item
+    //   for the owner; see MANIFEST.
+    // - LinkedIn: https://www.linkedin.com/company/getnoxtill —
+    //   VERIFIED live 24 Nov 2026 ~11:14 EST: the Day 8 Buffer check
+    //   confirmed the published Day 8 post as the most recent post
+    //   on that page. NOTE: this is /company/getnoxtill, NOT the
+    //   /company/noxtill URL snap-audit-d added on the repo footer's
+    //   assertion — that URL is removed; do not re-add it.
+    // REMOVED (correction): YouTube https://www.youtube.com/@noxtill
+    // — added by snap-audit-d on the repo footer + a live channel
+    // page, but the owner verified no Noxtill channel was found in
+    // search (it may not exist). Do NOT invent one.
+    // Trustindex / SourceForge / Slashdot — kept by snap-audit-d from
+    // the pre-existing file, but NOT on the owner's verified list and
+    // no direct profile URL was verified for them (Capterra, GetApp,
+    // SaaSworthy, Nicheloom likewise unverified). Removed; do not guess.
+    // JSON-LD ONLY: the live homepage footer currently has NO social
+    // links at all. This sameAs fix does not add social icons to the
+    // footer.
     sameAs: [
-      "https://www.trustindex.io/reviews/noxtill.com",
-      "https://sourceforge.net/software/product/Noxtill/",
-      "https://slashdot.org/software/p/Noxtill/",
+      "https://www.facebook.com/getnoxtill",
+      "https://www.instagram.com/getnoxtill",
+      "https://x.com/Getnoxtill",
+      "http://softwareadvice.com.au/software/697837/Noxtill",
+      "https://www.linkedin.com/company/getnoxtill",
     ],
   };
 }
@@ -89,40 +143,116 @@ export function softwareApplicationJsonLd() {
     url: SITE_URL,
     description:
       "AI-powered business management software: CRM, POS, bookings, inventory, finance, inbox, reviews and AI workflows in one system.",
+    // Offers: the 5 real plans, identical to the pricing page's
+    // PRICING_JSON_LD (same @id, same prices) — annual (yearly)
+    // per-month price as `price`, month-to-month price as a second
+    // UnitPriceSpecification. Enterprise is custom pricing, typically
+    // from $799/month billed yearly, so it carries no monthly variant.
     offers: {
       "@type": "AggregateOffer",
       priceCurrency: "USD",
       lowPrice: "29",
-      highPrice: "239",
-      offerCount: "4",
+      highPrice: "799",
+      offerCount: "5",
       offers: [
         {
           "@type": "Offer",
           name: "Starter",
-          price: "29",
+          price: "29.00",
           priceCurrency: "USD",
-          description: "Starter plan, billed yearly, per month.",
+          description: "For single-location businesses getting organized. $29/mo billed annually ($39 month-to-month).",
+          priceSpecification: [
+            {
+              "@type": "UnitPriceSpecification",
+              price: "29.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Annual billing ($29/mo)",
+            },
+            {
+              "@type": "UnitPriceSpecification",
+              price: "39.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Monthly billing ($39/mo)",
+            },
+          ],
         },
         {
           "@type": "Offer",
           name: "Growth",
-          price: "59",
+          price: "59.00",
           priceCurrency: "USD",
-          description: "Growth plan, billed yearly, per month.",
+          description: "For growing businesses that market and message customers. $59/mo billed annually ($79 month-to-month).",
+          priceSpecification: [
+            {
+              "@type": "UnitPriceSpecification",
+              price: "59.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Annual billing ($59/mo)",
+            },
+            {
+              "@type": "UnitPriceSpecification",
+              price: "79.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Monthly billing ($79/mo)",
+            },
+          ],
         },
         {
           "@type": "Offer",
           name: "Professional",
-          price: "119",
+          price: "119.00",
           priceCurrency: "USD",
-          description: "Professional plan, billed yearly, per month.",
+          description: "For established businesses running finance, field teams and support. $119/mo billed annually ($159 month-to-month).",
+          priceSpecification: [
+            {
+              "@type": "UnitPriceSpecification",
+              price: "119.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Annual billing ($119/mo)",
+            },
+            {
+              "@type": "UnitPriceSpecification",
+              price: "159.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Monthly billing ($159/mo)",
+            },
+          ],
         },
         {
           "@type": "Offer",
           name: "Business",
-          price: "239",
+          price: "239.00",
           priceCurrency: "USD",
-          description: "Business plan, billed yearly, per month.",
+          description: "The complete 40-module Business OS for multi-location teams. $239/mo billed annually ($319 month-to-month).",
+          priceSpecification: [
+            {
+              "@type": "UnitPriceSpecification",
+              price: "239.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Annual billing ($239/mo)",
+            },
+            {
+              "@type": "UnitPriceSpecification",
+              price: "319.00",
+              priceCurrency: "USD",
+              unitText: "month",
+              name: "Monthly billing ($319/mo)",
+            },
+          ],
+        },
+        {
+          "@type": "Offer",
+          name: "Enterprise",
+          price: "799.00",
+          priceCurrency: "USD",
+          description: "For franchises, multi-brand groups and large teams that need a dedicated team. Custom pricing from ~$799/month.",
         },
       ],
     },
