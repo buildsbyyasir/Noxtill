@@ -71,6 +71,7 @@ import { Body_features_order_optimization } from "@/components/site/dc/bodies/np
 import { Body_features_payment_methods } from "@/components/site/dc/bodies/np/features--payment-methods";
 import { Body_features_product_digitization } from "@/components/site/dc/bodies/np/features--product-digitization";
 import { Body_features_quick_checkout } from "@/components/site/dc/bodies/np/features--quick-checkout";
+import { Body_features_quotations } from "@/components/site/dc/bodies/np/features--quotations";
 import { Body_features_receipt_and_invoice_scan } from "@/components/site/dc/bodies/np/features--receipt-and-invoice-scan";
 import { Body_features_receipts_invoices } from "@/components/site/dc/bodies/np/features--receipts-invoices";
 import { Body_features_reputation_monitoring } from "@/components/site/dc/bodies/np/features--reputation-monitoring";
@@ -246,6 +247,7 @@ export const NP_PAGES: Record<string, DcSetPage> = {
   "features--payment-methods": { load: () => import("./pages/np--features--payment-methods.json"), Body: Body_features_payment_methods },
   "features--product-digitization": { load: () => import("./pages/np--features--product-digitization.json"), Body: Body_features_product_digitization },
   "features--quick-checkout": { load: () => import("./pages/np--features--quick-checkout.json"), Body: Body_features_quick_checkout },
+  "features--quotations": { load: () => import("./pages/np--features--quotations.json"), Body: Body_features_quotations },
   "features--receipt-and-invoice-scan": { load: () => import("./pages/np--features--receipt-and-invoice-scan.json"), Body: Body_features_receipt_and_invoice_scan },
   "features--receipts-invoices": { load: () => import("./pages/np--features--receipts-invoices.json"), Body: Body_features_receipts_invoices },
   "features--reputation-monitoring": { load: () => import("./pages/np--features--reputation-monitoring.json"), Body: Body_features_reputation_monitoring },
