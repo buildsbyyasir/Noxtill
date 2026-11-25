@@ -103,7 +103,7 @@ const nextConfig: NextConfig = {
           ["/platform/modules", "/platform"],
           ["/platform/branches", "/solutions/run-several-locations"],
           ["/nightly-close/sample-report", "/nightly-close"],
-          ["/business-health-check", "/tools/business-health-check"],
+          ["/business-health-check", "/tools/business-health-score"],
           ["/solutions/fast-sale", "/platform/fast-sale"],
           ["/ai/phone-receptionist/how-it-works", "/ai/phone-receptionist"],
           ["/industries", "/solutions"],
@@ -119,10 +119,35 @@ const nextConfig: NextConfig = {
       { source: "/features/screen-sharing/how-it-works", destination: "/features/screen-sharing", statusCode: 308 },
       { source: "/features/screen-sharing/video", destination: "/features/screen-sharing", statusCode: 308 },
       { source: "/features/instagram-messenger-inbox", destination: "/features/instagram-messenger", statusCode: 308 },
-      { source: "/features/appointment-rescheduling", destination: "/features/rescheduling", statusCode: 308 },
+      // (Gate B, snap-audit-e: /features/rescheduling itself now 308s to /platform/bookings, so point here directly — no chains.)
+      { source: "/features/appointment-rescheduling", destination: "/platform/bookings", statusCode: 308 },
       // Gate B (decided 24 Nov 2026): /features/follow-ups-reminders is canonical;
       // the twin slug redirects to it permanently (308).
       { source: "/features/follow-ups-and-reminders", destination: "/features/follow-ups-reminders", statusCode: 308 },
+      // Gate B (decided 24 Nov 2026, SEO audit keep-table; snap-audit-e): duplicate
+      // page families consolidated — each twin 308s to its kept page. Destinations
+      // are live routes, never another redirect source (no chains).
+      // AI receptionist — keep /ai/phone-receptionist
+      { source: "/product/ai-receptionist", destination: "/ai/phone-receptionist", statusCode: 308 },
+      { source: "/features/ai-receptionist", destination: "/ai/phone-receptionist", statusCode: 308 },
+      { source: "/agents/phone-receptionist", destination: "/ai/phone-receptionist", statusCode: 308 },
+      // Appointment booking — keep /platform/bookings
+      { source: "/product/bookings", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/appointment-calendar", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/booking-management", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/online-booking", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/rescheduling", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/service-calendar", destination: "/platform/bookings", statusCode: 308 },
+      { source: "/features/technician-scheduling", destination: "/platform/bookings", statusCode: 308 },
+      // Business health check — keep /tools/business-health-score
+      { source: "/product/health-score", destination: "/tools/business-health-score", statusCode: 308 },
+      { source: "/tools/business-health-check", destination: "/tools/business-health-score", statusCode: 308 },
+      // Reviews — keep /platform/reviews-reputation
+      { source: "/product/reviews", destination: "/platform/reviews-reputation", statusCode: 308 },
+      { source: "/features/review-management", destination: "/platform/reviews-reputation", statusCode: 308 },
+      { source: "/solutions/collect-more-reviews", destination: "/platform/reviews-reputation", statusCode: 308 },
+      // Nightly close — keep /nightly-close
+      { source: "/product/nightly-close", destination: "/nightly-close", statusCode: 308 },
       // Remaining 02 broken-link destinations (SEO-04), each verified as a
       // functioning live route before redirecting — 308, plan default.
       { source: "/features/ai-insights", destination: "/features/ai-powered-insights", statusCode: 308 },
@@ -131,6 +156,15 @@ const nextConfig: NextConfig = {
       { source: "/features/payments-billing", destination: "/platform/payments-billing", statusCode: 308 },
       { source: "/features/team-assignment-inbox", destination: "/features/team-assignment", statusCode: 308 },
       { source: "/trial", destination: "/signup", statusCode: 308 },
+      // snap-audit-f (Workstream F): /tools/ → /free-tools/ merge. These three slugs already
+      // exist as interactive workbenches in the registry (/free-tools/*) and /tools/[slug]
+      // already redirects them server-side (307 via redirect()); these 308s make the move
+      // permanent, per the owner-confirmed 308 convention. The four legacy-only /tools/ pages
+      // (business-health-check, business-health-score, no-show-cost-calculator,
+      // review-response-generator) have no /free-tools/ equivalent yet and keep serving.
+      { source: "/tools/discount-calculator", destination: "/free-tools/discount-calculator", statusCode: 308 },
+      { source: "/tools/profit-margin-calculator", destination: "/free-tools/profit-margin-calculator", statusCode: 308 },
+      { source: "/tools/qr-code-generator", destination: "/free-tools/qr-code-generator", statusCode: 308 },
     ];
   },
   async rewrites() {
