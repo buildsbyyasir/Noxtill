@@ -41,7 +41,9 @@ describe('parseCorsAllowlist', () => {
     expect(PRODUCTION_ALLOWLIST).not.toContain('*');
     expect(
       PRODUCTION_ALLOWLIST.some((entry) => entry.includes('*')),
-    ).toBe(false);
+    ).toBe(
+      false,
+    );
   });
 });
 
@@ -52,7 +54,9 @@ describe('isAllowedOrigin', () => {
     }
     expect(
       isAllowedOrigin('http://localhost:3000', PRODUCTION_ALLOWLIST),
-    ).toBe(false);
+    ).toBe(
+      false,
+    );
   });
 
   it('grants the localhost default when that is the configured list', () => {
