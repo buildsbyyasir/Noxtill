@@ -74,3 +74,15 @@ The same orphaned generated runtime was present at the tips of `fix/patch-vulner
 The updated all-ref CI workflow completed its malware gate successfully on branch commit `d988248f85c36e4dabdf1928da2e2bd8a13c9456`. It fetched and scanned 18 remote branch/tag refs (18 branch refs, no tags) with both the independently pinned baseline scanner and the reviewed enhanced scanner. Every scanned ref passed after the orphaned `docs/support.js` runtime was removed from the seven affected legacy branch tips and the CRLF-only byte-identical converter blob was pinned to the reviewed allowlist. Candidate-commit scanning and scanner-integrity verification also passed.
 
 The verification-only push trigger has been restored to `main` before this PR is merged. The `pull_request` trigger remains scoped to PRs targeting `main`.
+
+## Current remediation update — 25 November 2026
+
+The latest checked main snapshot is `77377f4975ad7c1c5c4aa269887aeee8ea419219`.
+
+- The latest checked CI run (`45608967599`) passed the malware-guard job and scanned 21 branch/tag refs.
+- That CI run did not pass overall: backend lint reported four errors (two Prettier errors in `backend/src/common/cors.spec.ts`; two unsafe callback-type errors in `backend/src/main.ts`); frontend lint passed with 166 warnings; frontend TypeScript passed; frontend production build failed while prerendering `/compare/noxtill-vs-zoho-one`.
+- Frontend `npm ci` reported 16 dependency advisories: 8 moderate, 7 high, 1 critical. The package-specific advisory list was not present in the install summary and must be captured by `npm audit --json` before any dependency is upgraded or removed.
+- The repository malware guard is a targeted static detector for known loader signatures and correlated suspicious patterns. It is not a full semantic malware analysis and cannot certify the absence of every malicious behavior.
+- The production server, its runtime state, credentials and AWS/GitHub access history are outside this repository scan and remain unverified.
+
+This update is factual status, not a declaration that production or the entire application is safe.
