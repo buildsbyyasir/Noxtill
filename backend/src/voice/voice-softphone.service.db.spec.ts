@@ -75,7 +75,7 @@ describe('VoiceSoftphoneService (real MySQL)', () => {
       tenant,
       config({
         TWILIO_ACCOUNT_SID: 'AC12345678901234567890123456789012',
-        TWILIO_API_KEY_SID: 'SK12345678901234567890123456789012',
+        TWILIO_API_KEY_SID: 'SK12345678901234567890123456789012', // gitleaks:allow -- sequential synthetic Twilio test identifier
         TWILIO_API_KEY_SECRET: 'test-api-secret',
         TWILIO_TWIML_APP_SID: 'AP12345678901234567890123456789012',
       }),
