@@ -74,3 +74,35 @@ The same orphaned generated runtime was present at the tips of `fix/patch-vulner
 The updated all-ref CI workflow completed its malware gate successfully on branch commit `d988248f85c36e4dabdf1928da2e2bd8a13c9456`. It fetched and scanned 18 remote branch/tag refs (18 branch refs, no tags) with both the independently pinned baseline scanner and the reviewed enhanced scanner. Every scanned ref passed after the orphaned `docs/support.js` runtime was removed from the seven affected legacy branch tips and the CRLF-only byte-identical converter blob was pinned to the reviewed allowlist. Candidate-commit scanning and scanner-integrity verification also passed.
 
 The verification-only push trigger has been restored to `main` before this PR is merged. The `pull_request` trigger remains scoped to PRs targeting `main`.
+## Extended verification findings — 25 November 2026 (draft PR #46)
+
+These are repository and dependency-scan findings from the working security-remediation branch. They are not a production-host forensic conclusion.
+
+### Secret scanning
+
+- Gitleaks scanned the pull-request changes (9 commits, approximately 20.7 KB) and reported no leaks.
+- A separate scan across reachable Git history (460 commits, approximately 280.58 MB) reported 9 detections. Those detections have not yet been individually classified as live credentials, revoked credentials, test fixtures, or false positives.
+- The history-scan workflow is being updated to emit a metadata-only artifact containing rule, file, line, commit and fingerprint. Secret and matched-text values are omitted. Do not treat the historical findings as cleared until each detection is classified and any real exposed credential is revoked.
+
+### Dependency audit
+
+The original lockfile audit reported:
+
+| Project | Total | Moderate | High | Critical |
+|---|---:|---:|---:|---:|
+| Backend | 44 | 24 | 18 | 2 |
+| Frontend | 16 | 8 | 7 | 1 |
+
+The two backend critical advisories included Handlebars JavaScript-injection exposure and proxy-addr IP-spoofing exposure. The frontend critical advisory applied to the locked Next.js 16.3.6 line and included cache disclosure/poisoning findings. These are dependency advisories, not evidence that an attacker exploited Noxtill.
+
+A non-executing lockfile-only candidate job (using --ignore-scripts) completed and produced a preliminary audit report: backend 28 remaining advisories (23 moderate, 5 high, 0 critical) and frontend 0. The first artifact layout accidentally overwrote same-named backend/frontend manifest and lock files, so that artifact is not accepted as a complete dependency candidate. The workflow has been corrected to preserve each project's files in a separate directory and must be rerun. No generated dependency candidate has been copied into application source or deployed. Breaking upgrades (for example Prisma 7 or Nest CLI 12) must not be forced without compatibility work and tests.
+
+### Application/build checks
+
+- The CORS test formatting and unsafe callback typing errors are being corrected.
+- The marketing page validator initially found 22 malformed text nodes across four page JSON files; the Noxtill-versus-Zoho page had 10 additional malformed text nodes. These 32 nodes have been repaired in the draft branch. The build validator checks all 218 marketing page JSON files before the production build.
+- The frontend lockfile includes @zxing/library 0.23.0, whose declared runtime engine is Node.js >=24.0.0; frontend CI and both frontend Docker stages are being aligned to Node 24. Backend remains on Node 22.
+
+### Status and limits
+
+The draft branch has not been merged. Its fresh CI, CodeQL, Gitleaks history report and corrected dependency-candidate run must complete and be reviewed. The AWS deployment hold remains in place. EC2 runtime forensics, production release-SHA confirmation, credential rotation/revocation, GitHub account/access review and staging verification remain outstanding. Static scanners and clean CI cannot certify that every line is malware-free or that the production host is uncompromised.

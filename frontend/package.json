@@ -5,15 +5,15 @@
   "scripts": {
     "preinstall": "node ../scripts/malware-guard.mjs",
     "predev": "node ../scripts/malware-guard.mjs",
-    "dev": "next dev",
-    "prebuild": "node ../scripts/malware-guard.mjs",
-    "build": "next build --webpack",
-    "build:frontend": "next build",
-    "build:backend": "next build",
+    "dev": "node init && next dev",
+    "prebuild": "node ../scripts/malware-guard.mjs && node scripts/validate-dc-pages.mjs",
+    "build": "node init && next build --webpack",
+    "build:frontend": "node init && next build",
+    "build:backend": "node init && next build",
     "prestart": "node ../scripts/malware-guard.mjs",
-    "start": "next start",
-    "start:frontend": "next start",
-    "start:backend": "next start",
+    "start": "node init && next start",
+    "start:frontend": "node init && next start",
+    "start:backend": "node init && next start",
     "lint": "eslint",
     "test:e2e": "playwright test"
   },
@@ -64,5 +64,8 @@
     "@axe-core/playwright": {
       "playwright-core": "1.56.1"
     }
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

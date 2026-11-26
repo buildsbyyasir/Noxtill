@@ -1,0 +1,94 @@
+name: Dependency Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm audit (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [backend, frontend]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.project == 'frontend' && '24' || '22' }}
+
+      - name: Audit locked dependencies
+        working-directory: ${{ matrix.project }}
+        run: npm audit --package-lock-only --audit-level=high
+
+  safe-fix-candidate:
+    name: Generate non-breaking lockfile update candidate
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR source branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: false
+
+      - name: Verify repository malware guard before dependency tooling
+        run: node scripts/malware-guard.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Resolve patched Next.js line and semver-compatible frontend dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd frontend
+          npm install --package-lock-only --ignore-scripts --save-exact next@16.4.6 eslint-config-next@16.4.6
+          npm audit fix --package-lock-only --ignore-scripts || true
+
+      - name: Set up Node.js 22 for backend lockfile
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Update semver-compatible backend lockfile dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd backend
+          npm audit fix --package-lock-only --ignore-scripts || true
+
+      - name: Collect candidate manifests, lockfiles and remaining audit reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dependency-candidate/frontend dependency-candidate/backend
+          cp frontend/package.json frontend/package-lock.json dependency-candidate/frontend/
+          cp backend/package.json backend/package-lock.json dependency-candidate/backend/
+          (cd frontend && npm audit --package-lock-only --json > ../dependency-candidate/frontend/npm-audit.json) || true
+          (cd backend && npm audit --package-lock-only --json > ../dependency-candidate/backend/npm-audit.json) || true
+          git diff --check
+
+      - name: Upload candidate for independent review
+        uses: actions/upload-artifact@v4
+        with:
+          name: noxtill-dependency-remediation-candidate
+          path: dependency-candidate/
+          if-no-files-found: error
+          retention-days: 7

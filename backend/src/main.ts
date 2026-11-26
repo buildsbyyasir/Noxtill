@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import helmet from 'helmet';
 import { raw } from 'express';
 import { AppModule } from './app.module';
@@ -65,15 +66,18 @@ async function bootstrap() {
   app.use(cookieParser());
 
   const corsAllowlist = parseCorsAllowlist(process.env.CORS_ALLOWLIST);
+  // The explicit CorsOptions type prevents the origin callback from widening to any.
+  const corsOrigin: NonNullable<CorsOptions['origin']> = (origin, callback) => {
+    callback(null, isAllowedOrigin(origin, corsAllowlist));
+  };
   // Downloads (Finance, Helpdesk) read their file name and row count from these response headers.
   // SEC-03: the origin check is a function (isAllowedOrigin, ./common/cors.ts) so the exact
-  // predicate the framework enforces is unit-tested (cors.spec.ts): an untrusted Origin gets
+  // predicate the framework enforces is unit-tested (cors.spec.ts): an untrusted origin gets
   // no credentialed CORS grant — exact match only, no wildcard, no reflection. Behaviour is
   // unchanged for listed origins and for requests with no Origin header (no CORS headers,
   // as before). The allow-list itself is unchanged.
   app.enableCors({
-    origin: (origin, callback) =>
-      callback(null, isAllowedOrigin(origin, corsAllowlist)),
+    origin: corsOrigin,
     credentials: true,
     exposedHeaders: ['Content-Disposition', 'X-Row-Count', 'X-Request-Id'],
   });
