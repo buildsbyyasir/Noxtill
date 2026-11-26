@@ -23,7 +23,7 @@ describe('Auth security — units', () => {
 
   describe('§11 / test 22 — secrets never reach the logs', () => {
     it.each([
-      ['password=hunter2-long-pass', 'hunter2'],
+      ['password=hunter2-long-pass', 'hunter2'], // gitleaks:allow -- synthetic password fixture for secret-redaction test
       ['{"password":"Correct horse battery staple"}', 'Correct horse'],
       ['code 482913 is your Noxtill sign-in code', '482913'],
       [
@@ -43,11 +43,11 @@ describe('Auth security — units', () => {
         'Zm9vYmFy',
       ],
       [
-        'ticket: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+        'ticket: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U', // gitleaks:allow -- synthetic JWT fixture for secret-redaction test
         'eyJhbGciOiJIUzI1',
       ],
       [
-        'refresh_token=R2xhc3MgYm9hdCB0b2tlbiB3aXRoIHNvbWUgcGFkZGluZyB0b28',
+        'refresh_token=R2xhc3MgYm9hdCB0b2tlbiB3aXRoIHNvbWUgcGFkZGluZyB0b28', // gitleaks:allow -- synthetic refresh-token fixture for secret-redaction test
         'R2xhc3M',
       ],
     ])('scrubs %s', (line, secret) => {

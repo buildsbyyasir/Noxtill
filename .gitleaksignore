@@ -1,0 +1,13 @@
+1e94b3f2040a15bc26a65ca7ba1f497b52da3267:backend/src/auth/security/auth-security.units.spec.ts:generic-api-key:26
+1e94b3f2040a15bc26a65ca7ba1f497b52da3267:backend/src/auth/security/auth-security.units.spec.ts:generic-api-key:50
+1e94b3f2040a15bc26a65ca7ba1f497b52da3267:backend/src/auth/security/auth-security.units.spec.ts:jwt:46
+159cb39cd12572d84167f460fb5f266bc9bec601:backend/src/auth/security/auth-security.units.spec.ts:generic-api-key:26
+159cb39cd12572d84167f460fb5f266bc9bec601:backend/src/auth/security/auth-security.units.spec.ts:generic-api-key:50
+159cb39cd12572d84167f460fb5f266bc9bec601:backend/src/auth/security/auth-security.units.spec.ts:jwt:46
+2f38c8593a6f6661aa86260e19753492ebb30823:backend/README.md:generic-api-key:5
+bf578f741e600088c25051fe9ac263aa1df5e61d:backend/src/integrations/connectors/google-analytics.connector.spec.ts:generic-api-key:156
+bf578f741e600088c25051fe9ac263aa1df5e61d:backend/src/voice/voice-softphone.service.db.spec.ts:twilio-api-key:78
+bacca94d413ba3f5f8474e8d514650825180cc06:backend/src/integrations/connectors/google-analytics.connector.spec.ts:generic-api-key:156
+b555b959753dbbcdc89a06f7b106f39115dbf200:backend/src/voice/voice-softphone.service.db.spec.ts:twilio-api-key:78
+e24fe45a294a002bfb596beed8871c873f0c65c4:backend/src/voice/voice-softphone.service.db.spec.ts:twilio-api-key:78
+a00dce6b96eeca66feb43ba92f61c5a132ca93e1:backend/README.md:generic-api-key:5

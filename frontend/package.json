@@ -5,17 +5,18 @@
   "scripts": {
     "preinstall": "node ../scripts/malware-guard.mjs",
     "predev": "node ../scripts/malware-guard.mjs",
-    "dev": "next dev",
+    "dev": "node init && next dev",
     "prebuild": "node ../scripts/malware-guard.mjs",
-    "build": "next build --webpack",
-    "build:frontend": "next build",
-    "build:backend": "next build",
+    "build": "node init && next build --webpack",
+    "build:frontend": "node init && next build",
+    "build:backend": "node init && next build",
     "prestart": "node ../scripts/malware-guard.mjs",
-    "start": "next start",
-    "start:frontend": "next start",
-    "start:backend": "next start",
+    "start": "node init && next start",
+    "start:frontend": "node init && next start",
+    "start:backend": "node init && next start",
     "lint": "eslint",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check:dc-pages": "node scripts/check-dc-page-data.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

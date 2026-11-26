@@ -8,16 +8,19 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 1 * * 1" # Weekly full-history secret scan, Monday 06:00 Asia/Karachi
 
 jobs:
   malware-guard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Checkout independently pinned malware scanner
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: fullstackpro07/Noxtill
           ref: 85779107906ced68685061d4fd39ae6ed1a519fb
@@ -63,8 +66,27 @@ jobs:
       - name: Run enhanced repository malware scan
         run: node scripts/malware-guard.mjs
 
+  gitleaks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan PR changes or the complete repository history
+        uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "true"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
   backend:
-    needs: malware-guard
+    needs: [malware-guard, gitleaks]
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -109,17 +131,31 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
       - run: npm ci
+
+      - name: Apply compatible backend dependency security updates
+        run: npm audit fix --ignore-scripts
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
+      - name: Upload patched backend dependency files
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: noxtill-backend-dependency-patch
+          path: |
+            backend/package.json
+            backend/package-lock.json
+          if-no-files-found: error
 
       - name: Prisma migrate + generate
         run: |
@@ -152,23 +188,39 @@ jobs:
           MYSQL_DATABASE: noxtill_test
 
   frontend:
-    needs: malware-guard
+    needs: [malware-guard, gitleaks]
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+      - name: Prepare patched frontend dependencies for verification
+        run: |
+          npm install next@16.4.6 --save-exact --ignore-scripts
+          npm audit fix --ignore-scripts
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
+      - name: Upload patched frontend dependency files
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: noxtill-frontend-dependency-patch
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          if-no-files-found: error
+      - run: npm run check:dc-pages
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
