@@ -6,6 +6,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { legalFontVars } from "@/components/site/legal/fonts";
 import { ToolsCta } from "@/components/site/tools/tool-page-layout";
 import { TOOL_CATEGORIES, TOOLS_CATALOG } from "@/lib/tools-catalog";
+import { DEFAULT_OG_IMAGE } from "@/lib/marketing/og-image";
 
 export const metadata: Metadata = {
   title: "Free Tools & Calculators for Growing Firms | Noxtill",
@@ -13,6 +14,30 @@ export const metadata: Metadata = {
     "10 free tools for growing businesses: discount, margin and break-even calculators, invoices, QR codes, review and WhatsApp links, UTM links and signatures.",
   alternates: {
     canonical: "https://noxtill.com/free-tools",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Noxtill",
+    locale: "en_US",
+    url: "https://noxtill.com/free-tools",
+    title: "Free Tools & Calculators for Growing Firms | Noxtill",
+    description:
+      "10 free tools for growing businesses: discount, margin and break-even calculators, invoices, QR codes, review and WhatsApp links, UTM links and signatures.",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Free Tools & Calculators for Growing Firms | Noxtill",
+    description:
+      "10 free tools for growing businesses: discount, margin and break-even calculators, invoices, QR codes, review and WhatsApp links, UTM links and signatures.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
@@ -85,3 +110,4 @@ export default function FreeToolsHubPage() {
     </div>
   );
 }
+

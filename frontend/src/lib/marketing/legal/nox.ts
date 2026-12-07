@@ -260,14 +260,22 @@ export function legalMetadata(route: string): Metadata {
   return {
     title: { absolute: seo.title },
     description: seo.description,
-    robots: { index: true, follow: true },
+    robots: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
     alternates: { canonical: url },
     openGraph: {
       type: "website",
+      siteName: "Noxtill",
+      locale: "en_US",
       url,
       title: seo.title,
       description: seo.description,
-      images: [{ url: image, width: 1200, height: 630 }],
+      images: [{ url: image, width: 1200, height: 630, alt: seo.title }],
     },
     twitter: { card: "summary_large_image", title: seo.h1 === "Terms of Service" ? "Noxtill Terms of Service" : seo.title, description: seo.description, images: [image] },
   };
@@ -327,3 +335,4 @@ export function legalJsonLd(route: string, pageType: string = "WebPage"): string
     ],
   }).replace(/</g, "\\u003c");
 }
+

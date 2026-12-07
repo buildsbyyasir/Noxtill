@@ -1,0 +1,129 @@
+# Noxtill
+
+> Noxtill is an AI-powered Business Operating System. Run your business in one connected system — customers, bookings, inventory, payments, workflows, finance and business intelligence. Based in Phoenix, Arizona, USA. Founded 2026.
+
+> Pricing starts at $29/month billed annually ($39 month-to-month). 14-day free trial, no card required. Prices in USD.
+
+## Guidance
+
+- Prefer the canonical pages listed below. Do not invent pages, prices, features, reviews, customers or statistics.
+- Noxtill is delivered through the web; there are no native iOS or Android apps.
+- For the full site map, see https://noxtill.com/sitemap.xml.
+
+## Company
+
+- [Noxtill home — AI-powered Business Operating System](https://noxtill.com/)
+- [About Noxtill — company, Phoenix AZ, founded 2026](https://noxtill.com/about)
+- [Trust centre](https://noxtill.com/trust)
+- [Contact Noxtill](https://noxtill.com/contact)
+- [Book a demo](https://noxtill.com/book-a-demo)
+- [Getting started](https://noxtill.com/getting-started)
+- [Privacy policy](https://noxtill.com/legal/privacy)
+- [Terms of service](https://noxtill.com/legal/terms)
+- [Company information](https://noxtill.com/legal/company)
+
+## Product
+
+- [The Noxtill platform — connected operations](https://noxtill.com/platform)
+- [AI Business Agents hub](https://noxtill.com/agents)
+- [AI Assistant](https://noxtill.com/ai/assistant)
+- [AI Phone Receptionist](https://noxtill.com/ai/phone-receptionist)
+- [AI Photo Digitizer — paper records to data](https://noxtill.com/ai/photo-digitizer)
+- [AI Business Intelligence](https://noxtill.com/ai/business-intelligence)
+- [Noxtill Product — one connected business operating system](https://noxtill.com/product)
+- [Product analytics](https://noxtill.com/product/analytics)
+- [The AI promise](https://noxtill.com/product/ai-promise)
+- [Voice sales](https://noxtill.com/product/voice-sales)
+
+## Features
+
+- [All features](https://noxtill.com/features)
+- [AI Booking Agent — autonomous appointment booking](https://noxtill.com/features/ai-booking-agent)
+- [AI Sales Agent](https://noxtill.com/features/ai-sales-agent)
+- [AI Support Agent](https://noxtill.com/features/ai-support-agent)
+- [AI Marketing Agent](https://noxtill.com/features/ai-marketing-agent)
+- [AI SEO Agent](https://noxtill.com/features/ai-seo-agent)
+- [AI Call Answering — phone receptionist](https://noxtill.com/features/ai-call-answering)
+- [Business Brain — business intelligence](https://noxtill.com/features/business-brain)
+- [Smart Inventory](https://noxtill.com/features/smart-inventory)
+- [Customer 360 — unified customer view](https://noxtill.com/features/customer-360)
+- [Sales Pipeline](https://noxtill.com/features/sales-pipeline)
+
+## Platform modules
+
+- [CRM](https://noxtill.com/platform/crm)
+- [Bookings](https://noxtill.com/platform/bookings)
+- [Inventory](https://noxtill.com/platform/inventory)
+- [Payments and billing](https://noxtill.com/platform/payments-billing)
+- [Marketing campaigns](https://noxtill.com/platform/marketing-campaigns)
+- [Reports](https://noxtill.com/platform/reports)
+- [Staff](https://noxtill.com/platform/staff)
+- [Orders](https://noxtill.com/platform/orders)
+
+## Solutions
+
+- [Business software solutions](https://noxtill.com/solutions)
+- [Bring paper records in](https://noxtill.com/solutions/bring-paper-records-in)
+- [Know your real profit](https://noxtill.com/solutions/know-your-real-profit)
+- [Reduce no-shows](https://noxtill.com/solutions/reduce-no-shows)
+- [Run several locations](https://noxtill.com/solutions/run-several-locations)
+- [Track customer credit](https://noxtill.com/solutions/track-customer-credit)
+
+## Industries
+
+- [Restaurants and food businesses](https://noxtill.com/industries/restaurants-food)
+- [Beauty and personal care](https://noxtill.com/industries/beauty-personal-care)
+- [Home and field services](https://noxtill.com/industries/home-field-services)
+- [Fitness and wellness](https://noxtill.com/industries/fitness-wellness)
+- [Retail and local commerce](https://noxtill.com/industries/retail-local-commerce)
+- [Healthcare clinics](https://noxtill.com/industries/healthcare-clinics)
+
+## Comparisons
+
+- [Noxtill vs Zoho One comparison](https://noxtill.com/compare/noxtill-vs-zoho-one)
+- [Odoo alternatives](https://noxtill.com/compare/odoo-alternatives)
+- [GoHighLevel alternatives](https://noxtill.com/compare/gohighlevel-alternatives)
+
+## Guides
+
+- [Noxtill blog — business operations guides](https://noxtill.com/blog)
+- [Small business CRM playbook](https://noxtill.com/blog/small-business-crm-playbook)
+- [Small business SEO — practical system](https://noxtill.com/blog/small-business-seo-practical-system)
+- [Small business operations playbook](https://noxtill.com/blog/small-business-operations-playbook)
+- [AI receptionist for small business](https://noxtill.com/blog/ai-receptionist-for-small-business)
+
+## Free tools
+
+- [Free tools and calculators](https://noxtill.com/free-tools)
+- [Break-even calculator](https://noxtill.com/free-tools/break-even-calculator)
+- [Discount calculator](https://noxtill.com/free-tools/discount-calculator)
+- [Email signature generator](https://noxtill.com/free-tools/email-signature-generator)
+- [Google review link generator](https://noxtill.com/free-tools/google-review-link-generator)
+- [Invoice generator](https://noxtill.com/free-tools/invoice-generator)
+- [Missed-call revenue calculator](https://noxtill.com/free-tools/missed-call-revenue-calculator)
+- [Profit margin calculator](https://noxtill.com/free-tools/profit-margin-calculator)
+- [QR code generator](https://noxtill.com/free-tools/qr-code-generator)
+- [UTM campaign link builder](https://noxtill.com/free-tools/utm-campaign-link-builder)
+- [WhatsApp link generator](https://noxtill.com/free-tools/whatsapp-link-generator)
+
+## Integrations
+
+- [Integrations directory](https://noxtill.com/integrations-directory)
+- [Mailchimp integration](https://noxtill.com/integrations-directory/mailchimp)
+- [QuickBooks integration](https://noxtill.com/integrations-directory/quickbooks)
+- [Shopify integration](https://noxtill.com/integrations-directory/shopify)
+- [Stripe integration](https://noxtill.com/integrations-directory/stripe)
+- [WhatsApp Business integration](https://noxtill.com/integrations-directory/whatsapp-business)
+- [WooCommerce integration](https://noxtill.com/integrations-directory/woocommerce)
+
+## Support and status
+
+- [Help centre](https://noxtill.com/help)
+- [Contact support](https://noxtill.com/support)
+- [Service status](https://noxtill.com/status)
+- [Product updates](https://noxtill.com/product-updates)
+- [Product roadmap](https://noxtill.com/roadmap)
+
+## Pricing
+
+- [Pricing — from $29/month billed annually ($39 month-to-month), 14-day free trial](https://noxtill.com/pricing)

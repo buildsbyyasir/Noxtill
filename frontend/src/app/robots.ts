@@ -20,10 +20,13 @@ import { SITE_URL } from "@/lib/seo/site";
  * SEO-01 (24 Nov 2026, snap-audit-a): the bare prefix "Disallow:
  * /integrations" also blocked the public page /integrations-directory
  * (robots prefix matching; verified: it is the ONLY sitemap path hit by
- * any rule below — checked all 260 PUBLIC_PAGES paths). Fixed with an
- * explicit "Allow: /integrations-directory": Google/Bing apply the
- * longest matching rule, so the 24-char Allow beats the 13-char
- * Disallow for that URL and anything beneath it.
+ * any rule below — checked all 260 PUBLIC_PAGES paths). First fixed
+ * with an explicit "Allow: /integrations-directory" (longest matching
+ * rule wins), then narrowed properly on 7 Dec 2026 (SEO indexing):
+ * "Disallow: /integrations" became "Disallow: /integrations/" +
+ * "Disallow: /integrations$", which block the app route and its
+ * children without matching /integrations-directory. The Allow line
+ * is retained as belt-and-braces; it is now redundant, not load-bearing.
  *
  * Narrowing (same change): every other bare app prefix below maps to a
  * real (app) route directory WITH sub-routes at branch head d707ae3c
@@ -36,7 +39,10 @@ import { SITE_URL } from "@/lib/seo/site";
  * real app sub-routes and a trailing-"/" form would unblock the app
  * route's own home URL. They stay bare prefixes deliberately.
  * The one verified leaf, /expenses (page.tsx + layout.tsx, zero child
- * routes at head), is narrowed to "/expenses$". Auth leaves (/login,
+ * routes at head), is narrowed to "/expenses$"; /integrations is
+ * narrowed to "/integrations/" + "/integrations$" (7 Dec 2026, SEO
+ * indexing) -- the trailing-slash rule still blocks its sub-routes.
+ * Auth leaves (/login,
  * /signin, /signup, /forgot-password, /reset-password, /verify,
  * /setup, /unsubscribe) were NOT narrowed: the (auth) listing could
  * not be re-read at head (GitHub API 429, see MANIFEST) — the bare
@@ -78,7 +84,8 @@ export default function robots(): MetadataRoute.Robots {
     "/branches",
     "/reviews",
     "/profit",
-    "/integrations",
+    "/integrations/",
+    "/integrations$",
     "/listings",
     "/receptionist",
     "/digitizer",
@@ -118,6 +125,10 @@ export default function robots(): MetadataRoute.Robots {
       // If Noxtill later decides to block AI training crawlers, add
       // explicit rules for GPTBot / CCBot / anthropic-ai here — do not
       // guess; that is a business decision, not a default.
+      // Verified live 7 Dec 2026: GPTBot, OAI-SearchBot, PerplexityBot
+      // and ChatGPT-User all receive HTTP 200 on / and /robots.txt.
+      // Retrieval crawlers are intentionally allowed; training-crawler
+      // blocking (if ever wanted) is a separate business decision.
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
     // No Host: line — it is non-standard in robots.txt (SEO-01).
