@@ -58,6 +58,37 @@ export function organizationJsonLd() {
     slogan: "AI-Powered Business Operating System",
     description:
       "Noxtill is AI-powered business management software that connects sales, customers, bookings, payments, inventory, staff, marketing and daily operations in one system.",
+    // NAP (7 Dec 2026, SEO indexing): mirrors the Organization node
+    // already published on /about (lib/marketing/legal/nox.ts).
+    // sameAs below is intentionally UNCHANGED (owner decision pending).
+    foundingDate: "2026",
+    telephone: "+1-808-998-5302",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "4539 N 22ND ST STE R",
+      addressLocality: "Phoenix",
+      addressRegion: "AZ",
+      postalCode: "85016",
+      addressCountry: "US",
+    },
+    contactPoint: [
+      {
+        "@type": "ContactPoint",
+        contactType: "customer support",
+        email: "support@noxtill.com",
+        telephone: "+1-808-998-5302",
+      },
+      {
+        "@type": "ContactPoint",
+        contactType: "sales",
+        email: "sales@noxtill.com",
+      },
+      {
+        "@type": "ContactPoint",
+        contactType: "privacy",
+        email: "privacy@noxtill.com",
+      },
+    ],
     // knowsAbout: the homepage's own list, with the banned phrase
     // replaced by "CRM software" (SEO-15).
     knowsAbout: [

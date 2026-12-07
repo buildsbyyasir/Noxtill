@@ -56,6 +56,13 @@ export function legalMetadata(doc: LegalDoc): Metadata {
   return {
     title: servedTitle,
     description: doc.desc,
+  robots: {
+    index: true,
+    follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+  },
     alternates: { canonical: url },
     openGraph: {
       type: "article",

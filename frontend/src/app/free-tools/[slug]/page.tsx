@@ -23,6 +23,13 @@ export async function generateMetadata({
   return {
     title: tool.metaTitle,
     description: tool.metaDescription,
+  robots: {
+    index: true,
+    follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+  },
     alternates: { canonical: url },
     openGraph: {
       title: tool.metaTitle,
