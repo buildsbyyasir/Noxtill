@@ -31,7 +31,8 @@ export interface PublicPage {
   /** All 210 canonical public pages (24 Nov 2026, snap-audit-a+e+f merged; round-2 consolidated 25 Nov 2026): 260 at d707ae3c less 33 legal/privacy/trust boilerplate pages (snap-audit-a) less 14 retired twins (snap-audit-e) plus 10 compare/integrations-directory pages (snap-audit-f) less 20 round-2 retired twins (product 16 + A-M 2 + N-Z 2) plus 5 /features/ai-* agent pages plus /features/quotations plus /blog/how-to-send-a-reminder-email. /features/smart-inventory and /ai/insights-recommendations KEPT per coordinator decision 25 Nov 2026 (BLOCKED.md items 2-3 resolved). /features/ai-business-assistant is NOT listed: product + A-M 308-redirect it to /ai/assistant (see BLOCKED.md). /features/ai-receptionist is NOT listed: snap-audit-e 308-redirects it to /ai/phone-receptionist, so listing it would put a redirect source in the sitemap (its last git edit was 2026-11-06, commit 3fb2314b). The removed legal pages stay live and linked; they are only no longer listed here. */
 export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/", lastModified: "2026-11-24", changeFrequency: "daily", priority: 1.0 },
-  { path: "/about", lastModified: "2026-10-06", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/about", lastModified: "2026-12-07", changeFrequency: "monthly", priority: 0.8 },
+  { path: "/agents", lastModified: "2026-12-07", changeFrequency: "monthly", priority: 0.8 },
   { path: "/ai", lastModified: "2026-09-03", changeFrequency: "weekly", priority: 0.8 },
   { path: "/ai/agents-workflows", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
   { path: "/ai/assistant", lastModified: "2026-10-11", changeFrequency: "weekly", priority: 0.7 },
@@ -183,6 +184,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/integrations-directory/stripe", lastModified: "2026-11-24", changeFrequency: "monthly", priority: 0.7 },
   { path: "/integrations-directory/whatsapp-business", lastModified: "2026-11-24", changeFrequency: "monthly", priority: 0.7 },
   { path: "/integrations-directory/woocommerce", lastModified: "2026-11-24", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/legal/company", lastModified: "2026-10-06", changeFrequency: "monthly", priority: 0.6 },
   { path: "/legal/privacy", lastModified: "2026-10-25", changeFrequency: "monthly", priority: 0.6 },
   { path: "/legal/terms", lastModified: "2026-10-10", changeFrequency: "monthly", priority: 0.6 },
   { path: "/nightly-close", lastModified: "2026-10-10", changeFrequency: "weekly", priority: 0.7 },
@@ -318,3 +320,4 @@ export const SITEMAP_REVIEW_PATHS: string[] = [
   "/nightly-close",
   "/status",
 ];
+

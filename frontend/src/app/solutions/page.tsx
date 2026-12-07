@@ -22,8 +22,17 @@ export const metadata: Metadata = {
   description:
     "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
   alternates: { canonical: "https://noxtill.com/solutions" },
+  robots: {
+    index: true,
+    follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+  },
   openGraph: {
     type: "website",
+    siteName: "Noxtill",
+    locale: "en_US",
     url: "https://noxtill.com/solutions",
     title: "Business Software Solutions for Growing Businesses | Noxtill",
     description: "How Noxtill helps salons, restaurants, clinics, retail and service businesses run sales, customers, bookings, inventory and payments in one system. Start here.",
@@ -232,3 +241,4 @@ export default function SolutionsPage() {
     </div>
   );
 }
+

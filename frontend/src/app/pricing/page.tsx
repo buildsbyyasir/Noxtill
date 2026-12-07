@@ -7,6 +7,13 @@ export const metadata: Metadata = {
   title: "Noxtill Pricing — Business Management Software Plans",
   description:
     "Simple, transparent Noxtill pricing: Starter $29/mo, Growth $59/mo, Professional $119/mo, Business $239/mo. 14-day free trial, no card required. Prices in USD.",
+  robots: {
+    index: true,
+    follow: true,
+    "max-image-preview": "large",
+    "max-snippet": -1,
+    "max-video-preview": -1,
+  },
   alternates: {
     canonical: "https://noxtill.com/pricing",
   },
@@ -55,7 +62,7 @@ const PRICING_JSON_LD = {
       "@id": "https://noxtill.com/pricing#software",
       "name": "Noxtill",
       "applicationCategory": "BusinessApplication",
-      "operatingSystem": "Web, iOS, Android",
+      "operatingSystem": "Web",
       "description":
         "All-in-one AI-powered business operating system for sales, customers, bookings, inventory, payments, staff and operations.",
       "offers": [
@@ -198,7 +205,7 @@ const PRICING_JSON_LD = {
           "name": "How does yearly billing work?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "You pay upfront for 12 months at 25% off monthly pricing. For example, Growth is $708 billed once a year instead of $948, which saves you $240.",
+            "text": "You pay upfront for 12 months at 25% off monthly pricing. For example, Growth is $711 billed once a year instead of $948, which saves you $237.",
           },
         },
         {
