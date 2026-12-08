@@ -159,7 +159,6 @@ function buildCspReportOnly(nonce: string): string {
     "base-uri 'self'",
     "font-src 'self' https: data:",
     "form-action 'self'",
-    "frame-ancestors 'none'",
     "img-src 'self' data: https://images.unsplash.com https://images.pexels.com https://cdn.simpleicons.org https://*.clarity.ms",
     "object-src 'none'",
     `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com https://translate.google.com https://translate.googleapis.com https://*.clarity.ms`,
@@ -170,7 +169,12 @@ function buildCspReportOnly(nonce: string): string {
     "frame-src 'self' https://challenges.cloudflare.com https://translate.google.com",
     "worker-src 'self'",
     "manifest-src 'self'",
-    "upgrade-insecure-requests",
+    // NOTE (browser-compat, policy §4.7): 'frame-ancestors' and
+    // 'upgrade-insecure-requests' are intentionally NOT in this
+    // Report-Only policy - browsers ignore both directives in
+    // report-only mode and log a warning on every page. Re-add
+    // them to the future ENFORCING Content-Security-Policy header,
+    // not here. Framing stays denied by Caddy's X-Frame-Options: DENY.
     // No report-uri: O-8 open, no endpoint exists yet (see header comment).
   ].join("; ");
 }
