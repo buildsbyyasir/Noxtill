@@ -5,6 +5,10 @@ import { defineConfig, devices } from "@playwright/test";
  * Expects the frontend and backend dev servers to be running already:
  *   E2E_BASE_URL (default http://localhost:3000) and E2E_API_URL (default http://127.0.0.1:5001/api/v1).
  * Each run signs up a fresh, clearly named QA business; no existing business data is used.
+ *
+ * Cross-browser compatibility projects (browser-compat-*): public pages only,
+ * no auth and no backend dependency, so they also run against a production
+ * `next start` build in CI (see .github/workflows/browser-compat.yml).
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -26,6 +30,21 @@ export default defineConfig({
       name: "module21",
       use: { ...devices["Desktop Chrome"], storageState: "e2e-results/.auth/qa-owner.json" },
       dependencies: ["setup"],
+    },
+    {
+      name: "browser-compat-chromium",
+      testMatch: /browser-compat\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "browser-compat-firefox",
+      testMatch: /browser-compat\.spec\.ts/,
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
+      name: "browser-compat-webkit",
+      testMatch: /browser-compat\.spec\.ts/,
+      use: { ...devices["Desktop Safari"] },
     },
   ],
 });
