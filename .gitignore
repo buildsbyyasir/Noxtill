@@ -74,3 +74,4 @@ grafana-dashboard-token.txt
 docs/Noxtill Pages/
 docs/policies/
 docs/Features pages/
+deploy/aws/.env.production
