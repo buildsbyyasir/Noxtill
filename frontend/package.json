@@ -4,15 +4,15 @@
   "private": true,
   "scripts": {
     "predev": "node ../scripts/malware-guard.mjs",
-    "dev": "node init && next dev",
+    "dev": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next dev",
     "prebuild": "node ../scripts/malware-guard.mjs",
-    "build": "node init && next build --webpack",
-    "build:frontend": "node init && next build",
-    "build:backend": "node init && next build",
+    "build": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next build --webpack",
+    "build:frontend": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next build",
+    "build:backend": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next build",
     "prestart": "node ../scripts/malware-guard.mjs",
-    "start": "node init && next start",
-    "start:frontend": "node init && next start",
-    "start:backend": "node init && next start",
+    "start": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next start",
+    "start:frontend": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next start",
+    "start:backend": "node -e \"require('fs').mkdirSync('.tmp', { recursive: true })\" && next start",
     "lint": "eslint"
   },
   "dependencies": {
