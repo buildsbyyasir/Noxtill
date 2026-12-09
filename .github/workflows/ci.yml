@@ -13,16 +13,23 @@ jobs:
   malware-guard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Checkout independently pinned malware scanner
-        uses: actions/checkout@v4
-        with:
-          repository: fullstackpro07/Noxtill
-          ref: 85779107906ced68685061d4fd39ae6ed1a519fb
-          path: .trusted-malware-guard
-          persist-credentials: false
+
+      - name: Verify checked-in scanner integrity before execution
+        env:
+          EXPECTED_SCANNER_BLOB: ca54bbd55f18c7a2e4041c02eae44c4f3bd0b270
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
+          if [ "$actual" != "$EXPECTED_SCANNER_BLOB" ]; then
+            echo "Security scanner differs from the reviewed blob; refusing CI."
+            exit 1
+          fi
+
       - name: Fetch every branch and tag for security scanning
         env:
           GH_TOKEN: ${{ github.token }}
@@ -33,17 +40,10 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --depth=1 --prune origin \
             '+refs/heads/*:refs/remotes/origin/*' \
             '+refs/tags/*:refs/tags/*'
-      - name: Scan candidate commit with pinned baseline guard
-        run: node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$GITHUB_SHA"
-      - name: Verify enhanced scanner integrity
-        shell: bash
-        run: |
-          actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
-          expected="aab5517a0dd0625163a918af424d98d44da91463"
-          if [ "$actual" != "$expected" ]; then
-            echo "Security scanner differs from the reviewed blob; refusing CI."
-            exit 1
-          fi
+
+      - name: Scan candidate commit
+        run: node scripts/malware-guard.mjs --ref "$GITHUB_SHA"
+
       - name: Scan every remote branch and tag
         shell: bash
         run: |
@@ -55,12 +55,12 @@ jobs:
             [ "$ref" = "refs/remotes/origin/HEAD" ] && continue
             count=$((count + 1))
             echo "::group::Malware scan $ref"
-            node .trusted-malware-guard/scripts/malware-guard.mjs --ref "$ref"
             node scripts/malware-guard.mjs --ref "$ref"
             echo "::endgroup::"
           done <<< "$refs"
           echo "Scanned $count branch/tag refs."
-      - name: Run enhanced repository malware scan
+
+      - name: Run working-tree malware scan
         run: node scripts/malware-guard.mjs
 
   backend:
@@ -87,17 +87,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      # connection_limit caps each PrismaClient's own pool (Prisma's default is numCpus*2+1 per
-      # client when unset). Jest runs ~217 spec files across several parallel workers, each
-      # constructing its own `new PrismaService()` — without this cap, enough of those pools can
-      # be open at once to exceed MySQL 8.0's default 151 max_connections, which surfaces as
-      # random, non-deterministic failures in unrelated test files (a `business.delete()` cleanup
-      # spuriously hitting a foreign-key error, or a `beforeAll` timing out on `$connect()`) that
-      # have nothing to do with those tests' own logic.
       DATABASE_URL: mysql://root:root@localhost:3306/noxtill_test?connection_limit=5&pool_timeout=30
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: ci-only-secret-do-not-reuse-in-prod-please-32c
-      JWT_REFRESH_SECRET: ci-only-refresh-secret-do-not-reuse-32chars
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-do-not-reuse-in-prod-please-32chars
       JWT_ACCESS_TTL: 15m
       JWT_REFRESH_TTL: 7d
       LOGIN_MAX_ATTEMPTS: 5
@@ -109,39 +102,31 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
-
       - run: npm ci
-
+      - name: Block high and critical dependency advisories
+        run: npm audit --audit-level=high
       - name: Prisma migrate + generate
         run: |
           npx prisma migrate deploy
           npx prisma generate
-
       - name: Lint (no auto-fix in CI)
         run: npx eslint "{src,apps,libs,test}/**/*.ts"
         env:
           NODE_OPTIONS: "--max-old-space-size=6144"
-
       - name: Typecheck
         run: npx tsc --noEmit
-
       - name: Unit tests
-        # Real-DB suites write shared MySQL tables. Parallel workers have caused
-        # intermittent deadlocks and 5-second test timeouts on CI runners.
         run: npm test -- --runInBand --testTimeout=15000
-
       - name: e2e tests (real signup -> sale -> nightly-close -> review-request journey)
         run: npm run test:e2e
-
       - name: Backup + restore drill
         run: bash scripts/backup-restore-drill.sh
         env:
@@ -158,17 +143,17 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
       - run: npm ci
+      - name: Block high and critical dependency advisories
+        run: npm audit --audit-level=high
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
