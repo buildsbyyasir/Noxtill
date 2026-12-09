@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api-client";
 import { forgotPassword } from "@/lib/auth-api";
-import { Turnstile } from "@/components/auth-flow/turnstile";
+import { Turnstile, turnstileEnabled } from "@/components/auth-flow/turnstile";
 import { ArrowRight, AuthCard, BackToLogin, FieldLabel, FormError, InfoNote, LogoN, PrimaryButton, Subtitle, TextField, Title } from "@/components/auth-flow/auth-ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,12 +16,14 @@ export default function ForgotPasswordPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const normalized = email.trim().toLowerCase();
     if (!EMAIL_RE.test(normalized)) return setError("Enter the email for your account.");
+    if (turnstileEnabled && !turnstileToken) return setError("Complete the security check before continuing.");
     setSubmitting(true);
     try {
       await forgotPassword(normalized, turnstileToken ?? undefined);
@@ -30,6 +32,8 @@ export default function ForgotPasswordPage() {
       setError(err instanceof ApiError ? err.message : "Something went wrong — please try again.");
     } finally {
       setSubmitting(false);
+      setTurnstileToken(null);
+      setTurnstileResetKey((key) => key + 1);
     }
   }
 
@@ -45,9 +49,9 @@ export default function ForgotPasswordPage() {
       <form onSubmit={onSubmit} noValidate>
         <FieldLabel htmlFor="email">Email</FieldLabel>
         <TextField id="email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ marginBottom: 20 }} />
-        <Turnstile onToken={setTurnstileToken} />
+        <Turnstile action="forgot_password" onToken={setTurnstileToken} resetKey={turnstileResetKey} />
         <FormError message={error} />
-        <PrimaryButton type="submit" disabled={submitting}>
+        <PrimaryButton type="submit" disabled={submitting || (turnstileEnabled && !turnstileToken)}>
           {submitting ? "Sending…" : sentTo ? "Send again" : "Send reset link"}
           <ArrowRight />
         </PrimaryButton>
