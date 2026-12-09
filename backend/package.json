@@ -144,5 +144,15 @@
     "puppeteer@25.3.0": true,
     "unrs-resolver@1.12.2": true,
     "msgpackr-extract@3.0.4": true
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.1"
+    },
+    "exceljs": {
+      "unzipper": "0.12.4"
+    },
+    "brace-expansion@^1.1.7": "1.1.21"
   }
 }
