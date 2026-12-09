@@ -57,6 +57,7 @@ services:
         # build command; empty when unset, in which case Analytics.tsx
         # renders no Clarity tag.
         NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
     restart: unless-stopped
     env_file: .env.production
     environment:

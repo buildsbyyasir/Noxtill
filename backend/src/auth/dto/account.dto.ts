@@ -14,7 +14,7 @@ export class EmailDto {
   /** Cloudflare Turnstile token (password reset request; only when configured). */
   @IsOptional()
   @IsString()
-  @MaxLength(4096)
+  @MaxLength(2048)
   turnstileToken?: string;
 }
 

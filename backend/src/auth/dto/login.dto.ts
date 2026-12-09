@@ -24,6 +24,6 @@ export class LoginDto {
   /** Cloudflare Turnstile token (required only when TURNSTILE_SECRET_KEY is configured). */
   @IsOptional()
   @IsString()
-  @MaxLength(4096)
+  @MaxLength(2048)
   turnstileToken?: string;
 }
