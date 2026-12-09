@@ -39,7 +39,7 @@ the MFA-setup routes (`/setup-mfa` in the app). A passkey sign-in counts as the 
 | §7 passwords | Argon2id m=19456 t=2 p=1 (`@node-rs/argon2`); 12–128 chars, NFKC, no composition rules; HIBP k-anonymity breach check at signup/reset/change and re-check at sign-in (`must_reset` + reset email); legacy bcrypt upgraded on sign-in. Reset: 32-byte token, 15 min, single use, all sessions revoked, email on request and completion, `Referrer-Policy: no-referrer`, token removed from the URL. |
 | §8 sessions | Opaque 32-byte access (15 min) and refresh (≤30 days, rotating) tokens, stored only as SHA-256, in HttpOnly `__Host-` cookies (plain names on http dev), SameSite=Lax. Refresh families with reuse detection (10-second parallel-tab grace). New session id per login. Personal device: 7-day idle / 30-day absolute; "Remember me" off = shared device: 15-min idle / 12-hour absolute. Step-up (10 min) required for data exports, customer export, scheduled export runs, billing checkout/cancel, plan change/cancel, payment-method changes and payroll run actions. New-device email alert. |
 | §9 logout/revocation | POST-only logout with CSRF, revokes the refresh family server-side; "sign out everywhere"; device list. Revocation on password change/reset, email change, method removal, refresh reuse, counter regression, account lock, suspension, and **any** loss of membership (the guard checks membership + business on every request, so staff removal, People offboarding, revoked finance access and branch deactivation end access immediately). |
-| §10 abuse | DB-backed per-account and per-IP limits for every §10.1 row; 429 + `Retry-After`; lockout emails the owner and never reveals whether the address exists; spike alerts (`auth_spike_detected`); credential-stuffing detection by /24 (`credential_stuffing_suspected`); Turnstile verified server-side when configured. |
+| §10 abuse | DB-backed per-account and per-IP limits for every §10.1 row; 429 + `Retry-After`; lockout emails the owner and never reveals whether the address exists; spike alerts (`auth_spike_detected`); credential-stuffing detection by /24 (`credential_stuffing_suspected`); Turnstile verifies login, signup and password-reset tokens server-side, including expected action and exact frontend hostname. Production fails closed when the secret or hostname allowlist is missing. |
 | §11 audit | Events recorded in `security_events` (`login_success`, `login_failed`, `otp_requested`, `otp_failed`, `otp_locked`, `password_changed`, `password_reset_requested`, `password_reset_completed`, `identity_linked`, `identity_unlinked`, `passkey_added`, `passkey_counter_regression`, `refresh_reuse_detected`, `session_revoked`, `logout`, `logout_all`, `mfa_enabled`, `mfa_disabled`, `account_locked`, …). A scrubbing logger redacts passwords, codes, tokens, auth codes, verifiers and session ids from every log line. |
 | §13 acceptance tests | `backend/src/auth/auth-security.acceptance.spec.ts` (real MySQL + a software WebAuthn authenticator), `auth/security/auth-security.units.spec.ts`, `auth/oauth/oidc.spec.ts`. |
 
@@ -58,9 +58,10 @@ AUTH_BREACH_CHECK=true             # false only for offline dev/tests
 # Email (auth mail on its own transactional sender / subdomain, spec §6.4)
 AUTH_EMAIL_FROM_ADDRESS=Noxtill <no-reply@mail.noxtill.com>
 
-# Bot challenge (spec §10.2) — inactive until both are set
-TURNSTILE_SECRET_KEY=
-NEXT_PUBLIC_TURNSTILE_SITE_KEY=    # frontend
+# Bot challenge (spec §10.2)
+TURNSTILE_SECRET=                 # server-only; never NEXT_PUBLIC_
+TURNSTILE_HOSTNAMES=noxtill.com,www.noxtill.com # exact production frontend hostnames
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=  # public; passed to the frontend Docker build
 
 # Providers / passkeys
 AUTH_GOOGLE_ENABLED=true  AUTH_MICROSOFT_ENABLED=false  AUTH_FACEBOOK_ENABLED=false  AUTH_PASSKEYS_ENABLED=false
@@ -99,10 +100,15 @@ again. No business data is touched.
 
 - **SPF, DKIM, DMARC** on the transactional and broadcast subdomains (DNS) and a separate sending
   stream at the email provider — the code supports `AUTH_EMAIL_FROM_ADDRESS`; the DNS is outside the repo.
-- **Turnstile keys** — without them the bot challenge is off (no widget is shown and the server skips the check).
+- **Turnstile production secrets** — must be configured before deploying the Turnstile hardening change; production auth fails closed without `TURNSTILE_SECRET` and `TURNSTILE_HOSTNAMES`. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is embedded at frontend build time.
 - **Location** is the country from Cloudflare's `cf-ipcountry` header when present; there is no GeoIP database.
 - **Meta app**: Facebook Login shares the Social inbox's Meta app by default. Tokens are separate, but
   a user removing the app in Facebook settings fires one deauthorize callback for both; set
   `FACEBOOK_LOGIN_APP_ID/SECRET` to a login-only app to fully separate consent (spec §4.3).
 - **Enterprise SSO (SAML/OIDC)** is a separate build (spec §4.2 note).
 - Real-account end-to-end tests for Microsoft and Facebook need their console setup.
+
+
+### Turnstile deployment notes
+
+The frontend site key is public and is embedded during `next build`; provide `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in the Compose environment before building the frontend image. Store `TURNSTILE_SECRET` only in the server-side `deploy/aws/.env.production` file or a secrets manager, never in Git or a `NEXT_PUBLIC_` variable. Set `TURNSTILE_HOSTNAMES` to the exact production hostnames (`noxtill.com,www.noxtill.com`); local development may use `localhost,127.0.0.1` in a separate local environment, never in production. The widget must include every configured hostname. Login, signup and forgot-password widgets send the matching actions `login`, `signup` and `forgot_password`; API rejects missing, oversized, expired/replayed, wrong-action or wrong-hostname tokens.
