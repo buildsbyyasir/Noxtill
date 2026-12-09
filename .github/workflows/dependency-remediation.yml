@@ -73,11 +73,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Apply semver-compatible backend dependency fixes (no lifecycle scripts)
+      - name: Resolve backend overrides and semver-compatible fixes (no lifecycle scripts)
         working-directory: backend
         shell: bash
         run: |
           set -euo pipefail
+          npm install --package-lock-only --ignore-scripts
           npm audit fix --package-lock-only --ignore-scripts || true
 
       - name: Set up Node.js 24
