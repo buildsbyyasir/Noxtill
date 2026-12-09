@@ -19,7 +19,7 @@ import {
   TextField,
 } from "@/components/auth-flow/auth-ui";
 import { SocialButtons } from "@/components/auth-flow/social-buttons";
-import { Turnstile } from "@/components/auth-flow/turnstile";
+import { Turnstile, turnstileEnabled } from "@/components/auth-flow/turnstile";
 import { establishSession } from "@/components/auth-flow/session";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,6 +32,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,12 +42,15 @@ export default function SignupPage() {
     const length = [...password.normalize("NFKC")].length;
     if (length < 12) return setError("Use at least 12 characters — a few words make a strong, memorable passphrase.");
     if (length > 128) return setError("Use at most 128 characters.");
+    if (turnstileEnabled && !turnstileToken) return setError("Complete the security check before continuing.");
     setSubmitting(true);
     try {
       const result = await signup({ email: normalized, password, turnstileToken: turnstileToken ?? undefined });
       router.push(await establishSession(result));
     } catch (err) {
       setSubmitting(false);
+      setTurnstileToken(null);
+      setTurnstileResetKey((key) => key + 1);
       if (err instanceof ApiError && err.code === "ACCOUNT_EXISTS") {
         setError("This email already has an account — log in instead.");
       } else {
@@ -80,9 +84,9 @@ export default function SignupPage() {
             At least 12 characters — a few words make a strong, memorable passphrase.
           </p>
           <StrengthMeter password={password} marginBottom={14} />
-          <Turnstile onToken={setTurnstileToken} />
+          <Turnstile action="signup" onToken={setTurnstileToken} resetKey={turnstileResetKey} />
           <FormError message={error} />
-          <PrimaryButton type="submit" disabled={submitting}>
+          <PrimaryButton type="submit" disabled={submitting || (turnstileEnabled && !turnstileToken)}>
             {submitting ? "Creating account…" : "Create Account"}
           </PrimaryButton>
         </form>
