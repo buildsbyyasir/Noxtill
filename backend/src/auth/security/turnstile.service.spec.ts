@@ -85,4 +85,4 @@ describe('TurnstileService', () => {
     await expect(guard.assert('x'.repeat(2049), 'login')).rejects.toBeInstanceOf(AppException);
     expect(post).not.toHaveBeenCalled();
   });
-}
+});
