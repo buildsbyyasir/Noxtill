@@ -12,7 +12,7 @@ declare global {
 }
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-export const turnstileEnabled = Boolean(SITE_KEY);
+export const turnstileEnabled = Boolean(SITE_KEY) || process.env.NODE_ENV === "production";
 
 /**
  * Bot challenge on sign-in, signup and password reset (auth security spec §10.2). Renders only
@@ -46,6 +46,13 @@ export function Turnstile({ action, onToken, resetKey = 0 }: { action: "login" |
       if (widgetId) window.turnstile?.remove(widgetId);
     };
   }, [action, onToken, resetKey]);
-  if (!SITE_KEY) return null;
+  if (!SITE_KEY) {
+    if (process.env.NODE_ENV !== "production") return null;
+    return (
+      <p role="alert" style={{ display: "flex", justifyContent: "center", margin: "0 0 16px", color: "#B94A3D", fontSize: 12 }}>
+        Security verification is not configured. Please try again later.
+      </p>
+    );
+  }
   return <div ref={ref} style={{ display: "flex", justifyContent: "center", margin: "0 0 16px" }} />;
 }
