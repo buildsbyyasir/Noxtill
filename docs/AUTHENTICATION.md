@@ -100,7 +100,7 @@ again. No business data is touched.
 
 - **SPF, DKIM, DMARC** on the transactional and broadcast subdomains (DNS) and a separate sending
   stream at the email provider — the code supports `AUTH_EMAIL_FROM_ADDRESS`; the DNS is outside the repo.
-- **Turnstile keys** — without them the bot challenge is off (no widget is shown and the server skips the check).
+- **Turnstile production secrets** — must be configured before deploying the Turnstile hardening change; production auth fails closed without `TURNSTILE_SECRET` and `TURNSTILE_HOSTNAMES`. `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is embedded at frontend build time.
 - **Location** is the country from Cloudflare's `cf-ipcountry` header when present; there is no GeoIP database.
 - **Meta app**: Facebook Login shares the Social inbox's Meta app by default. Tokens are separate, but
   a user removing the app in Facebook settings fires one deauthorize callback for both; set
