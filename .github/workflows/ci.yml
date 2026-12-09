@@ -53,6 +53,8 @@ jobs:
           while IFS= read -r ref; do
             [ -n "$ref" ] || continue
             [ "$ref" = "refs/remotes/origin/HEAD" ] && continue
+            # The candidate commit is already a merge of main + the PR head (or main itself on push).
+            [ "$ref" = "refs/remotes/origin/main" ] && continue
             count=$((count + 1))
             echo "::group::Malware scan $ref"
             node scripts/malware-guard.mjs --ref "$ref"
