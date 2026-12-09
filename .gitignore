@@ -68,6 +68,7 @@ config.bat
 smtp mail info.txt
 noxtill-release-*.tgz
 deploy/aws/smtp_password
+deploy/aws/.env.production
 deploy/monitoring/.env
 grafana token.txt
 grafana-dashboard-token.txt

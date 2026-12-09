@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 declare global {
   interface Window {
     turnstile?: {
-      render: (el: HTMLElement, opts: { sitekey: string; callback: (t: string) => void; "expired-callback"?: () => void }) => string;
+      render: (el: HTMLElement, opts: { sitekey: string; action: "login" | "signup" | "forgot_password"; callback: (t: string) => void; "expired-callback"?: () => void; "error-callback"?: () => void }) => string;
       remove: (id: string) => void;
     };
   }
@@ -18,7 +18,7 @@ export const turnstileEnabled = Boolean(SITE_KEY);
  * Bot challenge on sign-in, signup and password reset (auth security spec §10.2). Renders only
  * when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured; the token is verified server-side.
  */
-export function Turnstile({ onToken }: { onToken: (token: string | null) => void }) {
+export function Turnstile({ action, onToken, resetKey = 0 }: { action: "login" | "signup" | "forgot_password"; onToken: (token: string | null) => void; resetKey?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!SITE_KEY || !ref.current) return;
@@ -27,8 +27,10 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
       if (window.turnstile && ref.current) {
         widgetId = window.turnstile.render(ref.current, {
           sitekey: SITE_KEY,
+          action,
           callback: (t) => onToken(t),
           "expired-callback": () => onToken(null),
+          "error-callback": () => onToken(null),
         });
       }
     };
@@ -43,7 +45,7 @@ export function Turnstile({ onToken }: { onToken: (token: string | null) => void
     return () => {
       if (widgetId) window.turnstile?.remove(widgetId);
     };
-  }, [onToken]);
+  }, [action, onToken, resetKey]);
   if (!SITE_KEY) return null;
   return <div ref={ref} style={{ display: "flex", justifyContent: "center", margin: "0 0 16px" }} />;
 }
