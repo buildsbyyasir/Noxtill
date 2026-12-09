@@ -117,7 +117,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.turnstile.assert(dto.turnstileToken, req.ip);
+    await this.turnstile.assert(dto.turnstileToken, 'signup', req.ip);
     const result = await this.authService.signup(dto, requestMeta(req, res));
     setSessionCookies(res, result.tokens);
     return {
@@ -139,7 +139,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.turnstile.assert(dto.turnstileToken, req.ip);
+    await this.turnstile.assert(dto.turnstileToken, 'login', req.ip);
     return respond(
       res,
       await this.authService.login(dto, requestMeta(req, res)),
@@ -351,7 +351,7 @@ export class AuthController {
   @Post('password/forgot')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: EmailDto, @Req() req: Request) {
-    await this.turnstile.assert(dto.turnstileToken, req.ip);
+    await this.turnstile.assert(dto.turnstileToken, 'forgot_password', req.ip);
     return this.account.forgotPassword(dto.email, requestMeta(req));
   }
 
