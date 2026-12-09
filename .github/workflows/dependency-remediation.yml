@@ -1,0 +1,218 @@
+name: Dependency Remediation
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safe-dependency-remediation:
+    if: (github.event_name == 'pull_request' && github.head_ref == 'security/complete-malware-remediation-2026-12-09' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'security/complete-malware-remediation-2026-12-09')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: noxtill_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -proot"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: mysql://root:root@localhost:3306/noxtill_test?connection_limit=5&pool_timeout=30
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-secret-do-not-reuse-in-prod-please-32c
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-do-not-reuse-in-prod-please-32chars
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_TTL: 7d
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_LOCK_MINUTES: 15
+      PORT: 5000
+      CORS_ALLOWLIST: http://localhost:3000
+      NODE_OPTIONS: "--max-old-space-size=6144"
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+
+    steps:
+      - name: Checkout the remediation branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: Verify scanner integrity before dependency tooling
+        env:
+          EXPECTED_SCANNER_BLOB: ca54bbd55f18c7a2e4041c02eae44c4f3bd0b270
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse "HEAD:scripts/malware-guard.mjs")"
+          test "$actual" = "$EXPECTED_SCANNER_BLOB"
+          node scripts/malware-guard.mjs
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+
+      - name: Apply semver-compatible backend dependency fixes (no lifecycle scripts)
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only --ignore-scripts || true
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+
+      - name: Upgrade patched frontend framework and validation packages
+        working-directory: frontend
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact next@16.5.1 eslint-config-next@16.5.1 react@19.2.9 react-dom@19.2.9 zod@4.6.6
+
+      - name: Apply semver-compatible frontend dependency fixes (no lifecycle scripts)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only --ignore-scripts || true
+
+      - name: Audit backend without hiding unresolved advisories
+        id: backend-audit
+        continue-on-error: true
+        working-directory: backend
+        run: npm audit --package-lock-only --audit-level=high
+
+      - name: Audit frontend without hiding unresolved advisories
+        id: frontend-audit
+        continue-on-error: true
+        working-directory: frontend
+        run: npm audit --package-lock-only --audit-level=high
+
+      - name: Save dependency candidate and audit evidence
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p dependency-remediation/backend dependency-remediation/frontend
+          cp backend/package.json backend/package-lock.json dependency-remediation/backend/
+          cp frontend/package.json frontend/package-lock.json dependency-remediation/frontend/
+          (cd backend && npm audit --package-lock-only --json > ../dependency-remediation/backend/npm-audit.json)
+          (cd frontend && npm audit --package-lock-only --json > ../dependency-remediation/frontend/npm-audit.json)
+          set -e
+
+      - name: Upload dependency candidate for review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: noxtill-dependency-remediation-candidate
+          path: dependency-remediation/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Stop if high or critical dependency advisories remain
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.backend-audit.outcome }}" != "success" ] || [ "${{ steps.frontend-audit.outcome }}" != "success" ]; then
+            echo "::error::High or critical dependency advisories remain. Candidate artifacts were uploaded; no lockfiles were committed."
+            exit 1
+          fi
+
+      - name: Set up Node.js 22 for backend verification
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install, migrate and generate backend client
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma migrate deploy
+          npx prisma generate
+
+      - name: Backend lint
+        working-directory: backend
+        run: npx eslint "{src,apps,libs,test}/**/*.ts"
+
+      - name: Backend typecheck
+        working-directory: backend
+        run: npx tsc --noEmit
+
+      - name: Backend unit tests
+        working-directory: backend
+        run: npm test -- --runInBand --testTimeout=15000
+
+      - name: Backend end-to-end tests
+        working-directory: backend
+        run: npm run test:e2e
+
+      - name: Backend backup and restore drill
+        working-directory: backend
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: noxtill_test
+        run: bash scripts/backup-restore-drill.sh
+
+      - name: Set up Node.js 24 for frontend verification
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Frontend typecheck
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+      - name: Frontend production build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Commit verified semver-safe dependency updates
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json; then
+            git add backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json
+            git commit -m "security: update vulnerable dependencies within supported major versions"
+            git push origin "HEAD:$BRANCH_NAME"
+          else
+            echo "No dependency changes were necessary."
+          fi
