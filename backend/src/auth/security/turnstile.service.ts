@@ -58,11 +58,11 @@ export class TurnstileService {
         HttpStatus.BAD_REQUEST,
       );
 
+    // Local names are for development only and never qualify a production request.
     const hostnames = (this.config.get<string>('TURNSTILE_HOSTNAMES') ?? '')
       .split(',')
       .map((hostname) => hostname.trim().toLowerCase().replace(/\.$/, ''))
       .filter(Boolean)
-      // Local names are for development only and never qualify a production request.
       .filter(
         (hostname) =>
           !production ||
@@ -70,7 +70,12 @@ export class TurnstileService {
       );
     const allowedHostnames = new Set(hostnames);
 
-    if (!secret || !token || token.length > 2048 || allowedHostnames.size === 0) {
+    if (
+      !secret ||
+      !token ||
+      token.length > 2048 ||
+      allowedHostnames.size === 0
+    ) {
       throw fail();
     }
 
