@@ -680,9 +680,9 @@ describe('DeliveriesService (UPD-BE-065/067)', () => {
         service.stream(businessId).pipe(toArray()),
       );
 
-      expect(pubsubWithSubscribe.subscribe).toHaveBeenCalledWith(
+      expect(pubsubWithSubscribe.subscribe.mock.calls).toContainEqual([
         deliveryChannel(businessId),
-      );
+      ]);
       // EMPTY completes immediately with no live events — every emission here is a real snapshot row.
       for (const event of events) {
         expect(typeof event.type).toBe('string');
