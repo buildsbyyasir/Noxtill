@@ -138,9 +138,9 @@ describe('ActivityService (UPD-BE-002)', () => {
     // EMPTY completes immediately with no live events, so every emission seen here came from the
     // real DB history, oldest-first — includes every event recorded by earlier tests in this file.
     expect(seen).toEqual(['Sale #1 — 50', 'Booking A', 'Booking B']);
-    expect(pubsubWithSubscribe.subscribe).toHaveBeenCalledWith(
+    expect(pubsubWithSubscribe.subscribe.mock.calls).toContainEqual([
       activityChannel(businessId),
-    );
+    ]);
   });
 
   describe('openTablesCount() (Live Activity depth fix)', () => {

@@ -55,7 +55,6 @@ export function tenantScopingExtension(cls: ClsService) {
 
           // `args`'s real type is a 500+-member union across every model's operation args, with no
           // structural overlap with Scoped for a direct assertion — tsc requires the unknown bridge.
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
           const scopedArgs = args as unknown as Scoped;
 
           if (WRITE_OPS_SINGLE.has(operation)) {

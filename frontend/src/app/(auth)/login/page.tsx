@@ -25,7 +25,7 @@ import { SocialButtons, anySocialProvider, useAuthProviders } from "@/components
 import { isPasskeyCancel, passkeysSupported, signInWithPasskey } from "@/lib/passkeys";
 import { establishSession } from "@/components/auth-flow/session";
 import { SignInSteps } from "@/components/auth-flow/sign-in-steps";
-import { Turnstile } from "@/components/auth-flow/turnstile";
+import { Turnstile, turnstileEnabled } from "@/components/auth-flow/turnstile";
 
 /** Safe messages for `/login?error=` codes from the provider callback (never reveal whether an email has an account). */
 const SIGN_IN_ERRORS: Record<string, string> = {
@@ -58,6 +58,7 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
   // New device → emailed code; then the second factor (spec §7.3). No session exists until both pass.
   const [step, setStep] = useState<Exclude<SignInStep, { status: "authenticated" }> | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   async function handleStep(result: SignInStep) {
     if (result.status === "authenticated") {
@@ -80,6 +81,10 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
       setError("Enter your email and password.");
       return;
     }
+    if (turnstileEnabled && !turnstileToken) {
+      setError("Complete the security check before continuing.");
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await loginRequest({ emailOrPhone: email.trim(), password, rememberMe: remember, turnstileToken: turnstileToken ?? undefined });
@@ -88,6 +93,8 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
       await handleStep(result);
     } catch (err) {
       setSubmitting(false);
+      setTurnstileToken(null);
+      setTurnstileResetKey((key) => key + 1);
       setError(err instanceof ApiError ? (err.status === 401 ? "That email and password don't match an account." : err.message) : "Something went wrong — please try again.");
     }
   }
@@ -175,9 +182,9 @@ export default function LoginPage({ searchParams }: { searchParams: SearchParams
                   Forgot password?
                 </Link>
               </div>
-              <Turnstile onToken={setTurnstileToken} />
+              <Turnstile action="login" onToken={setTurnstileToken} resetKey={turnstileResetKey} />
               <FormError message={error} />
-              <PrimaryButton type="submit" disabled={submitting}>
+              <PrimaryButton type="submit" disabled={submitting || (turnstileEnabled && !turnstileToken)}>
                 {submitting ? "Signing in…" : "Sign In"}
               </PrimaryButton>
             </form>
