@@ -24,7 +24,7 @@ describe('TurnstileService', () => {
   it('accepts a token only when success, action and hostname match', async () => {
     post.mockResolvedValueOnce({
       data: { success: true, action: 'login', hostname: 'noxtill.com' },
-    } as never);
+    });
     await expect(
       service({
         NODE_ENV: 'production',
@@ -37,27 +37,35 @@ describe('TurnstileService', () => {
   it('rejects a valid token returned for a different action', async () => {
     post.mockResolvedValueOnce({
       data: { success: true, action: 'signup', hostname: 'noxtill.com' },
-    } as never);
+    });
     await expect(
-      service({ NODE_ENV: 'production', TURNSTILE_SECRET: 'test-secret', TURNSTILE_HOSTNAMES: 'noxtill.com' })
-        .assert('fresh-token', 'login'),
+      service({
+        NODE_ENV: 'production',
+        TURNSTILE_SECRET: 'test-secret',
+        TURNSTILE_HOSTNAMES: 'noxtill.com',
+      }).assert('fresh-token', 'login'),
     ).rejects.toBeInstanceOf(AppException);
   });
 
   it('rejects a token verified for a hostname outside the exact allowlist', async () => {
     post.mockResolvedValueOnce({
       data: { success: true, action: 'login', hostname: 'attacker.example' },
-    } as never);
+    });
     await expect(
-      service({ NODE_ENV: 'production', TURNSTILE_SECRET: 'test-secret', TURNSTILE_HOSTNAMES: 'noxtill.com' })
-        .assert('fresh-token', 'login'),
+      service({
+        NODE_ENV: 'production',
+        TURNSTILE_SECRET: 'test-secret',
+        TURNSTILE_HOSTNAMES: 'noxtill.com',
+      }).assert('fresh-token', 'login'),
     ).rejects.toBeInstanceOf(AppException);
   });
 
   it('fails closed in production if the secret is missing', async () => {
     await expect(
-      service({ NODE_ENV: 'production', TURNSTILE_HOSTNAMES: 'noxtill.com' })
-        .assert('fresh-token', 'login'),
+      service({
+        NODE_ENV: 'production',
+        TURNSTILE_HOSTNAMES: 'noxtill.com',
+      }).assert('fresh-token', 'login'),
     ).rejects.toBeInstanceOf(AppException);
     expect(post).not.toHaveBeenCalled();
   });
@@ -65,10 +73,13 @@ describe('TurnstileService', () => {
   it('does not permit local hostnames to validate production traffic', async () => {
     post.mockResolvedValueOnce({
       data: { success: true, action: 'login', hostname: 'localhost' },
-    } as never);
+    });
     await expect(
-      service({ NODE_ENV: 'production', TURNSTILE_SECRET: 'test-secret', TURNSTILE_HOSTNAMES: 'noxtill.com,localhost,127.0.0.1' })
-        .assert('fresh-token', 'login'),
+      service({
+        NODE_ENV: 'production',
+        TURNSTILE_SECRET: 'test-secret',
+        TURNSTILE_HOSTNAMES: 'noxtill.com,localhost,127.0.0.1',
+      }).assert('fresh-token', 'login'),
     ).rejects.toBeInstanceOf(AppException);
   });
 
@@ -80,9 +91,17 @@ describe('TurnstileService', () => {
   });
 
   it('rejects missing and oversized tokens when protection is configured', async () => {
-    const guard = service({ NODE_ENV: 'production', TURNSTILE_SECRET: 'test-secret', TURNSTILE_HOSTNAMES: 'noxtill.com' });
-    await expect(guard.assert(undefined, 'login')).rejects.toBeInstanceOf(AppException);
-    await expect(guard.assert('x'.repeat(2049), 'login')).rejects.toBeInstanceOf(AppException);
+    const guard = service({
+      NODE_ENV: 'production',
+      TURNSTILE_SECRET: 'test-secret',
+      TURNSTILE_HOSTNAMES: 'noxtill.com',
+    });
+    await expect(
+      guard.assert(undefined, 'login'),
+    ).rejects.toBeInstanceOf(AppException);
+    await expect(
+      guard.assert('x'.repeat(2049), 'login'),
+    ).rejects.toBeInstanceOf(AppException);
     expect(post).not.toHaveBeenCalled();
   });
 });
