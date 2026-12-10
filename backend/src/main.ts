@@ -74,7 +74,10 @@ async function bootstrap() {
   app.enableCors({
     origin: (
       origin: string | undefined,
-      callback: (err: Error | null, allow?: boolean) => void,
+      callback: (
+        err: Error | null,
+        allow?: boolean | string | RegExp | Array<string | RegExp>,
+      ) => void,
     ) => {
       callback(null, isAllowedOrigin(origin, corsAllowlist));
     },
