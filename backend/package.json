@@ -147,7 +147,7 @@
   },
   "overrides": {
     "unzipper": "^0.12.5",
-    "brace-expansion": "^2.0.2",
+    "brace-expansion": "^1.1.21",
     "minimatch": "^11.0.8",
     "glob": "^13.0.7",
     "archiver-utils": "^5.0.2",
