@@ -103,7 +103,6 @@ export const SOLUTIONS_NEEDS: NavLinkItem[] = [
 export const RESOURCES_LEARN: NavLinkItem[] = [
   { label: "Help Centre", href: "/resources/help-centre" },
   { label: "Getting Started Guide", href: "/resources/getting-started-guide" },
-  { label: "Video Tutorials", href: "/resources/video-tutorials" },
   { label: "Webinars", href: "/resources/webinars" },
   { label: "Glossary", href: "/resources/glossary" },
 ];
@@ -161,7 +160,6 @@ export const SOLUTIONS_DRAWER_LINKS: NavLinkItem[] = [
 /** Flat list for the mobile drawer's Resources accordion. */
 export const RESOURCES_DRAWER_LINKS: NavLinkItem[] = [
   { label: "Help Centre", href: "/resources/help-centre" },
-  { label: "Video Tutorials", href: "/resources/video-tutorials" },
   { label: "Blog", href: "/blog" },
   { label: "No-Show Cost Calculator", href: "/resources/no-show-cost-calculator" },
   { label: "Business Health Check", href: "/resources/business-health-check" },
