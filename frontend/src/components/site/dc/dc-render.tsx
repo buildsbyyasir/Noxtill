@@ -317,7 +317,16 @@ function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | nu
     );
   }
 
-  const [tag, attrs, kids] = node;
+  // Tolerate malformed single-element node arrays ([text]) that some generated
+  // JSON pages carry: treat as a bare text node instead of invalid-tag crashing
+  // the whole static-export.
+  const nodeArr = node as unknown as unknown[];
+  if (Array.isArray(nodeArr) && nodeArr.length === 1 && typeof nodeArr[0] === "string") {
+    return nodeArr[0] as string;
+  }
+  const [tag, attrsRaw, kidsRaw] = node;
+  const attrs = attrsRaw || {};
+  const kids = Array.isArray(kidsRaw) ? kidsRaw : [];
 
   if (ctx.replace) {
     const swapped = ctx.replace(node, key);
@@ -349,7 +358,7 @@ function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | nu
   }
 
   const props: Record<string, unknown> = { key };
-  for (const [k0, raw] of Object.entries(attrs)) {
+  for (const [k0, raw] of Object.entries(attrs || {})) {
     let k = k0;
     if (k.startsWith("on") && k.length > 2) k = EVENT_ALIASES[k] || "on" + k[2].toUpperCase() + k.slice(3);
     let v = attrValue(raw, vals);
