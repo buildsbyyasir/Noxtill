@@ -87,7 +87,6 @@ export const RESOURCES_DETAIL_PAGES: ResourceDetailPage[] = [
     ],
     related: [
       { label: "Getting Started Guide", href: "/resources/getting-started-guide" },
-      { label: "Video Tutorials", href: "/resources/video-tutorials" },
       { label: "Contact Support", href: "/resources/contact-support" },
     ],
   },
@@ -122,36 +121,6 @@ export const RESOURCES_DETAIL_PAGES: ResourceDetailPage[] = [
     ],
   },
   {
-    slug: "video-tutorials",
-    name: "Video Tutorials",
-    icon: PlayCircle,
-    group: "Learn",
-    metaTitle: "Noxtill Video Tutorials — Watch How Each Feature Works",
-    metaDescription: "Short walkthroughs covering Fast Sale, bookings, the credit ledger, reports and every other Noxtill feature.",
-    h1Lead: "Watch it work,",
-    h1Highlight: "before you set it up",
-    subhead: "Short, specific walkthroughs for the features where seeing the screen beats reading about it.",
-    stats: [
-      { value: "<3min", label: "average tutorial length" },
-      { value: "1 task", label: "per video, not a full tour" },
-      { value: "new", label: "tutorial with every feature" },
-    ],
-    without: ["Reading a dense article to picture how a screen works", "A full feature tour when you need one specific answer", "No tutorial for features added recently"],
-    withList: ["See exactly how a screen behaves before touching it", "Three minutes on the one task you're trying to do", "A new walkthrough ships alongside every new feature"],
-    pullQuote: "Some things are just faster to understand watched than read.",
-    benefits: [
-      { icon: PlayCircle, label: "Short and specific" },
-      { icon: Zap, label: "Core workflows first" },
-      { icon: Rocket, label: "Updated with releases" },
-      { icon: Presentation, label: "Pairs with webinars" },
-    ],
-    related: [
-      { label: "Getting Started Guide", href: "/resources/getting-started-guide" },
-      { label: "Help Centre", href: "/resources/help-centre" },
-      { label: "Webinars", href: "/resources/webinars" },
-    ],
-  },
-  {
     slug: "webinars",
     name: "Webinars",
     icon: Presentation,
@@ -176,8 +145,8 @@ export const RESOURCES_DETAIL_PAGES: ResourceDetailPage[] = [
       { icon: Users, label: "1:1 option available" },
     ],
     related: [
-      { label: "Video Tutorials", href: "/resources/video-tutorials" },
       { label: "Getting Started Guide", href: "/resources/getting-started-guide" },
+      { label: "Help Centre", href: "/resources/help-centre" },
     ],
   },
   {
