@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           actual="$(git rev-parse "$GITHUB_SHA:scripts/malware-guard.mjs")"
-          expected="aab5517a0dd0625163a918af424d98d44da91463"
+          expected="ca54bbd55f18c7a2e4041c02eae44c4f3bd0b270"
           if [ "$actual" != "$expected" ]; then
             echo "Security scanner differs from the reviewed blob; refusing CI."
             exit 1
