@@ -466,3 +466,30 @@ h3 {
     padding: 24px;
   }
 }
+
+/* Responsive guards for converted .dc.html marketing pages (wave 1/2/3).
+   Each page renders the design's inline-styled HTML via dangerouslySetInnerHTML
+   inside <main id="main">. Enforcing max-width:100% on media + horizontal clip
+   on main prevents fixed pixel widths from causing horizontal overflow on
+   phones and narrow tablets. Headings and tables that the design hardcoded in
+   px get a sensible clamp so they stop breaking the viewport. */
+main#main img,
+main#main svg,
+main#main video {
+  max-width: 100%;
+  height: auto;
+}
+main#main {
+  overflow-x: clip;
+}
+main#main table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 760px) {
+  main#main h1 { font-size: clamp(28px, 8vw, 40px) !important; line-height: 1.08 !important; }
+  main#main h2 { font-size: clamp(22px, 6vw, 32px) !important; line-height: 1.12 !important; }
+  main#main h3 { font-size: clamp(18px, 4.6vw, 22px) !important; line-height: 1.18 !important; }
+}
