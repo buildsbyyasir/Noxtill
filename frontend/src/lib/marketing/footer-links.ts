@@ -70,10 +70,7 @@ export const FOOTER_COLUMNS: FooterColumn[] = [
       { label: "Invoice Generator", href: "/free-tools/invoice-generator" },
       { label: "QR Code Generator", href: "/free-tools/qr-code-generator" },
       { label: "Google Review Link & QR Generator", href: "/free-tools/google-review-link-generator" },
-      { label: "WhatsApp Link Generator", href: "/free-tools/whatsapp-link-generator" },
-      { label: "UTM Campaign Link Builder", href: "/free-tools/utm-campaign-link-builder" },
-      { label: "Email Signature Generator", href: "/free-tools/email-signature-generator" },
-      { label: "Missed Call Revenue Calculator", href: "/free-tools/missed-call-revenue-calculator" },
+      { label: "See All Tools →", href: "/free-tools" },
     ],
   },
   {
