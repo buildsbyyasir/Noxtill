@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { EMAIL_RE } from "@/components/site/legal/use-legal";
 import { submitLegalForm } from "@/lib/legal-public-api";
-import { FOOTER_SOCIALS } from "@/lib/marketing/footer-links";
 
-/** "Get Noxtill updates" card matching the reference footer design. */
+/**
+ * Bare newsletter form for the dark site-footer. The surrounding card
+ * (title, subtitle, privacy line, social icons) is drawn by site-footer.tsx —
+ * this component owns the input + submit + status line only.
+ */
 export function FooterNewsletter() {
   const [email, setEmail] = useState("");
   const [hp, setHp] = useState("");
@@ -38,20 +41,40 @@ export function FooterNewsletter() {
       .catch(() => {
         setBusy(false);
         setErr(true);
-        setMsg("We couldn’t sign you up just now. Please try again.");
+        setMsg("We couldn't sign you up just now. Please try again.");
       });
   };
 
-  return (
-    <div className="nxf-newsletter-box">
-      <p className="nxf-newsletter-title">Get Noxtill updates</p>
-      <p className="nxf-newsletter-sub">Product updates, new capabilities and business insights.</p>
+  const panelBorder = "rgba(255,255,255,0.14)";
+  const errBorder = "#F87171";
 
-      <form onSubmit={subscribe} noValidate className="nxf-newsletter-form">
-        <label htmlFor="nxf-email" className="nl-sr">
+  return (
+    <div>
+      <form onSubmit={subscribe} noValidate>
+        <label
+          htmlFor="nxf-email"
+          style={{
+            position: "absolute",
+            width: 1,
+            height: 1,
+            overflow: "hidden",
+            clip: "rect(0 0 0 0)",
+            whiteSpace: "nowrap",
+          }}
+        >
           Email address
         </label>
-        <div className={`nxf-input-wrap ${tried && !valid ? "nxf-input-err" : ""}`}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "stretch",
+            gap: 0,
+            background: "#0B1310",
+            border: `1px solid ${tried && !valid ? errBorder : panelBorder}`,
+            borderRadius: 10,
+            overflow: "hidden",
+          }}
+        >
           <input
             id="nxf-email"
             type="email"
@@ -61,9 +84,35 @@ export function FooterNewsletter() {
             onChange={(e) => setEmail(e.target.value)}
             aria-invalid={tried && !valid}
             aria-describedby="nxf-msg"
-            className="nxf-email-input"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: "12px 14px",
+              background: "transparent",
+              border: 0,
+              outline: 0,
+              color: "#F1F5F3",
+              fontSize: 14,
+              fontFamily: "inherit",
+            }}
           />
-          <button type="submit" disabled={busy} className="nxf-subscribe-btn">
+          <button
+            type="submit"
+            disabled={busy}
+            style={{
+              flex: "none",
+              padding: "0 18px",
+              background: busy ? "#0A5C3B" : "#0F7A4E",
+              color: "#FFFFFF",
+              border: 0,
+              fontSize: 14,
+              fontWeight: 700,
+              fontFamily: "inherit",
+              cursor: busy ? "default" : "pointer",
+              letterSpacing: "-0.005em",
+              transition: "background .15s",
+            }}
+          >
             {busy ? "Submitting…" : "Subscribe →"}
           </button>
         </div>
@@ -75,31 +124,24 @@ export function FooterNewsletter() {
           aria-hidden="true"
           value={hp}
           onChange={(e) => setHp(e.target.value)}
-          style={{ position: "absolute", left: "-9999px", width: "1px", height: "1px" }}
+          style={{ position: "absolute", left: "-9999px", width: 1, height: 1 }}
         />
       </form>
 
-      {/* UX-17: the status region is always in the markup (empty until a message),
-          so screen readers have a stable aria-live target to announce into. */}
-      <p id="nxf-msg" role="status" aria-live="polite" className={`nxf-msg ${err ? "nxf-msg-err" : "nxf-msg-ok"}`}>
+      <p
+        id="nxf-msg"
+        role="status"
+        aria-live="polite"
+        style={{
+          margin: "10px 0 0",
+          minHeight: 18,
+          fontSize: 13,
+          color: err ? "#F87171" : "#6BE1A5",
+          fontWeight: 600,
+        }}
+      >
         {msg}
       </p>
-
-      <p className="nxf-privacy-note">No spam. Unsubscribe anytime. We respect your privacy.</p>
-
-      <div className="nxf-socials-row" aria-label="Noxtill on social media">
-        {FOOTER_SOCIALS.map((so) => (
-          <a
-            key={so.name}
-            href={so.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="nxf-social-link"
-          >
-            {so.name}
-          </a>
-        ))}
-      </div>
     </div>
   );
 }
