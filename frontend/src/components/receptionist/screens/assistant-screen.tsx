@@ -59,9 +59,9 @@ function Assistant() {
           badge: "Cannot be switched off",
           badgeTone: "amber",
           answerLabel: "Spoken on every call",
-          answer: rx.insights?.limits.disclosure ?? "You are speaking with an automated assistant.",
+          answer: rx.insights?.limits.disclosure ?? "You are speaking with an automated AI assistant.",
           bulletsTitle: "Why it is fixed",
-          bullets: ["Every caller is told they are speaking with an automated assistant", "The recording notice is separate: it comes from the published regional policy, and recording starts only after the caller presses 1", "The AI is never configured to imply it is a person"],
+          bullets: ["Every call opens with \"Thank you for calling\" and your business name, then the automated-assistant notice", "If your regional policy's own wording does not say it is an AI, the fixed notice is spoken first anyway", "The recording notice is separate: recording starts only after the caller presses 1; otherwise the AI keeps talking without recording, unless you turn that off in Settings", "The AI is never configured to imply it is a person"],
           note: "The business must review its recording policy for each jurisdiction; this disclosure alone is not a legal-compliance guarantee.",
           secondary: "Close",
         }),
@@ -140,7 +140,7 @@ function Assistant() {
   ];
 
   const script: [string, string][] = [
-    ["Disclosure", "Identifies itself as an automated assistant; a separate regional policy notice asks for recording consent."],
+    ["Disclosure", "Greets with your business name and identifies itself as an automated AI assistant; a separate regional policy notice asks for recording consent."],
     ["Listen", `Only after the caller consents, records their turn and waits up to ${timeout} s for them to speak.`],
     ["Transcribe", "Turns the recording into text."],
     ["Find records", "Looks up only what matches what was said — a product or service, your hours and address, an FAQ or document, and (if you allow it) the caller's own order or balance."],

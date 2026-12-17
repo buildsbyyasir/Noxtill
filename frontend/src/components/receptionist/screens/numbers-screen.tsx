@@ -131,7 +131,7 @@ function Numbers() {
                   { label: "Calls today", value: String(t.calls.length) },
                 ],
                 bulletsTitle: "How this number behaves",
-                bullets: [routing?.detail ?? "Routing has not been verified. Check Provider health in Settings.", "The call handler identifies the assistant as automated; it reads the published regional recording notice and starts recording only after the caller presses 1", "Without an approved policy, a public consent callback, or caller consent, no caller audio is recorded", "AI responses depend on the configured AI service; when it is unavailable, the handler uses its fallback response"],
+                bullets: [routing?.detail ?? "Routing has not been verified. Check Provider health in Settings.", "The call handler identifies the assistant as automated; it reads the published regional recording notice and starts recording only after the caller presses 1", "Without an approved policy, a public consent callback, or caller consent, no caller audio is recorded; the AI can still answer live from speech recognition", "AI responses depend on the configured AI service; when it is unavailable, the handler uses its fallback response"],
                 note: "Recording follows the retention shown in Settings; Noxtill makes no claim about legal compliance.",
                 secondary: "Close",
               })

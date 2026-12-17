@@ -245,6 +245,13 @@ export const POLICY_DEFS = {
     max: 100_000,
   },
   'voice.bookingsRequireStaffApproval': { kind: 'boolean', default: false },
+  // voice/voice-call.service.ts: when the caller declines recording (or no recording policy is
+  // published), the AI keeps helping through live speech recognition and nothing is stored as
+  // audio. Off sends those callers to the team instead, the pre-sprint behaviour.
+  'voice.aiConversationWithoutRecording': { kind: 'boolean', default: true },
+  // voice/voice-call.service.ts: after a phone booking, send the caller a confirmation (WhatsApp
+  // first, falling back to the business's other connected channel).
+  'voice.sendBookingConfirmation': { kind: 'boolean', default: true },
   'voice.meetingGuestLimit': {
     kind: 'number',
     default: 20,

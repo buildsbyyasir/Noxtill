@@ -6,7 +6,33 @@ export const MAX_ROUTING_RULES = 20;
 export const MAX_KNOWLEDGE_ENTRIES = 200;
 
 export const AUTOMATED_ASSISTANT_DISCLOSURE_TEXT =
-  'You are speaking with an automated assistant.';
+  'You are speaking with an automated AI assistant.';
+
+/**
+ * Words that make a business-written disclosure an actual AI disclosure (EU AI Act Art. 50,
+ * California B.O.T. Act). A configured text without one of these is never spoken alone: the fixed
+ * platform disclosure is spoken in front of it.
+ */
+export const AI_DISCLOSURE_PATTERN =
+  /\b(ai|a\.i\.|artificial intelligence|automated|virtual assistant|bot)\b/i;
+
+/** The configured disclosure if it really discloses the AI, otherwise the fixed text in front of it. */
+export function enforceAiDisclosure(configured?: string | null): string {
+  const text = configured?.trim() ?? '';
+  if (!text) return AUTOMATED_ASSISTANT_DISCLOSURE_TEXT;
+  return AI_DISCLOSURE_PATTERN.test(text)
+    ? text
+    : `${AUTOMATED_ASSISTANT_DISCLOSURE_TEXT} ${text}`;
+}
+
+/** "Thank you for calling <business>." plus the disclosure: the first thing every inbound caller hears. */
+export function inboundGreeting(
+  businessName: string | null | undefined,
+  configuredDisclosure?: string | null,
+): string {
+  const name = businessName?.trim();
+  return `${name ? `Thank you for calling ${name}. ` : ''}${enforceAiDisclosure(configuredDisclosure)}`;
+}
 
 /** The fixed spoken identity disclosure, separate from the business's policy-controlled recording notice. */
 export const CALL_DISCLOSURE_TEXT = AUTOMATED_ASSISTANT_DISCLOSURE_TEXT;
@@ -16,8 +42,12 @@ export const INBOUND_RECORDING_POLICY_PURPOSE = 'inbound_recording';
 /** How long a call recording (and its transcript row) is kept before the daily job purges it. */
 export const RECORDING_RETENTION_DAYS = 90;
 
-/** Hard cap on conversation turns per call — a runaway loop must still end the call, not hang forever. */
-export const MAX_CALL_TURNS = 8;
+/**
+ * Hard cap on CALLER turns per call — a runaway loop must still end the call, not hang forever.
+ * A real booking (service, day, time, stylist, name, a reschedule) takes 5-8 caller turns, so the
+ * old cap of 8 transcript entries (4 caller turns) cut ordinary bookings off mid-way.
+ */
+export const MAX_CALL_TURNS = 14;
 
 export const VOICE_ERROR_CODES = {
   NUMBER_ALREADY_PROVISIONED: 'VOICE_NUMBER_ALREADY_PROVISIONED',
