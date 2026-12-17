@@ -25,14 +25,7 @@ import {
   META_FAMILY_PLATFORMS,
   SOCIAL_WEBHOOK_QUEUE,
 } from './social.constants';
-
-interface MetaFamilyWebhookBody {
-  entry?: {
-    id?: string;
-    changes?: { value?: { comment_id?: string; message_id?: string } }[];
-    messaging?: { message?: { mid?: string } }[];
-  }[];
-}
+import { MetaWebhookEntry, parseMetaWebhook } from './jobs/meta-webhook.parser';
 
 interface NormalizedWebhookBody {
   externalId?: string;
@@ -108,31 +101,22 @@ export class SocialWebhookController {
         throw new ForbiddenException('Invalid signature');
       }
 
-      const body = req.body as MetaFamilyWebhookBody;
-      for (const entry of body.entry ?? []) {
-        const eventIds = [
-          ...(entry.changes ?? []).flatMap((c) =>
-            [c.value?.comment_id, c.value?.message_id].filter(
-              (id): id is string => Boolean(id),
-            ),
-          ),
-          ...(entry.messaging ?? [])
-            .map((m) => m.message?.mid)
-            .filter((id): id is string => Boolean(id)),
-        ];
-        for (const eventId of eventIds) {
-          await this.idempotency.handle(
-            `social:${platform}`,
-            eventId,
-            async () => {
-              await this.queue.add(
-                'social-event',
-                { platform, body },
-                { jobId: `social-${platform}-${eventId}` },
-              );
-            },
-          );
-        }
+      const body = req.body as { entry?: MetaWebhookEntry[] };
+      const eventIds = parseMetaWebhook(body.entry).map(
+        (e) => e.item.externalId,
+      );
+      for (const eventId of eventIds) {
+        await this.idempotency.handle(
+          `social:${platform}`,
+          eventId,
+          async () => {
+            await this.queue.add(
+              'social-event',
+              { platform, body },
+              { jobId: `social-${platform}-${eventId}` },
+            );
+          },
+        );
       }
       return { received: true };
     }
