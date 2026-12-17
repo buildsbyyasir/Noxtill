@@ -590,6 +590,9 @@ export interface DigitizerRow {
   confidence: number;
   corrected: boolean;
   action: "commit" | "skip";
+  /** The server's own verdict on the row: `needs_review` must be shown to the person, with `stateReason`, before it can import. */
+  state: RowState;
+  stateReason: string | null;
 }
 
 export interface DigitizerScanPreview {
@@ -606,7 +609,16 @@ function legacyRow(r: AssessedRow): DigitizerRow {
     if (f.value === null) continue;
     data[f.field] = f.kind === "money" || f.kind === "int" ? Number(f.normalized ?? f.value) : f.value;
   }
-  return { id: r.id, destination: r.destination, data, confidence: r.confidence, corrected: r.corrected, action: r.action };
+  return {
+    id: r.id,
+    destination: r.destination,
+    data,
+    confidence: r.confidence,
+    corrected: r.corrected,
+    action: r.action,
+    state: r.state,
+    stateReason: r.stateReason,
+  };
 }
 
 function legacyPreview(doc: DocumentDetail): DigitizerScanPreview {
@@ -646,12 +658,22 @@ export interface DigitizerCommitResult {
 }
 
 /**
- * Commits what the embedded dialog showed. The dialog has already put every flagged row in front
- * of the person (they can edit or skip it), so pressing Import is their acceptance of the rest —
- * rows that still cannot import (a missing value, a duplicate) come back as `skipped` with the reason.
+ * Commits exactly what the embedded dialog showed (S2.4: never commit blind). `shownRowIds` are the
+ * rows the person saw on screen: any other row the scan produced is set to skip, and only a shown
+ * row the server flagged for review is accepted, because pressing Import after seeing it, with its
+ * reason, is the person's review. Rows that still cannot import come back as `skipped` with the reason.
  */
-export async function commitDigitizerBatch(batchId: string): Promise<DigitizerCommitResult> {
-  await acceptAllDigitizerRows(batchId);
+export async function commitDigitizerBatch(batchId: string, shownRowIds: readonly string[]): Promise<DigitizerCommitResult> {
+  const shown = new Set(shownRowIds);
+  const before = await fetchDigitizerDocument(batchId);
+  for (const r of before.rows) {
+    if (r.action !== "commit") continue;
+    if (!shown.has(r.id)) {
+      await updateDigitizerDocumentRow(batchId, r.id, { action: "skip" });
+    } else if (r.state === "needs_review") {
+      await updateDigitizerDocumentRow(batchId, r.id, { reviewed: true });
+    }
+  }
   const { job, document } = await commitDigitizerDocument(batchId);
   const created: Record<string, number> = {};
   for (const r of document.rows) {

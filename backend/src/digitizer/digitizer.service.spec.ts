@@ -21,6 +21,7 @@ import { DigitizerImportService } from './digitizer-import.service';
 import { DigitizerInsightsService } from './digitizer-insights.service';
 import { DigitizerSettingsService } from './digitizer-settings.service';
 import { DigitizerService } from './digitizer.service';
+import { MetersService } from '../usage/meters.service';
 import { AppException } from '../common/filters/app.exception';
 import {
   DigitizerDestination,
@@ -400,6 +401,41 @@ describe('Digitizer document workspace', () => {
       expect(doc.status).toBe('failed');
       expect(doc.failureReason).toContain('not available right now');
       expect(doc.events.at(-1)?.detail).toContain('Stopped at extraction');
+    });
+
+    it('checks the page allowance for every page of a PDF, not one page per upload', async () => {
+      const fileInfo = jest.requireActual<
+        typeof import('./digitizer-file-info')
+      >('./digitizer-file-info');
+      const pages = jest
+        .spyOn(fileInfo, 'readPdfPageCount')
+        .mockResolvedValueOnce(12);
+      const meters = {
+        assertAllowance: jest.fn().mockResolvedValue(undefined),
+      };
+      const metered = new DigitizerService(
+        prisma,
+        s3 as unknown as S3Service,
+        new DigitizerAliasService(
+          new TenantPrismaService(prisma, cls as unknown as ClsService),
+        ),
+        pipeline,
+        new DigitizerAssessmentService(
+          prisma,
+          new DigitizerLookupService(prisma),
+        ),
+        view,
+        meters as unknown as MetersService,
+      );
+      const file = { ...makeFile('ledger.pdf'), mimetype: 'application/pdf' };
+      const up = await metered.upload(businessId, userId, 'receipt', file);
+      expect(meters.assertAllowance).toHaveBeenCalledWith(
+        businessId,
+        'digitizer_pages',
+        12,
+      );
+      expect(up.id).toBeTruthy();
+      pages.mockRestore();
     });
 
     it('shows an already-scanned file again instead of paying for a second read', async () => {

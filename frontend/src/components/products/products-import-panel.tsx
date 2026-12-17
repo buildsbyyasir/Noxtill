@@ -238,7 +238,7 @@ export function ProductsImportPanel() {
           return changed ? updateDigitizerRow(row.id, { data: row.data, action: row.action }) : Promise.resolve();
         }),
       );
-      return commitDigitizerBatch(photoScan.batchId);
+      return commitDigitizerBatch(photoScan.batchId, photoRows.map((r) => r.id));
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["products"] });
@@ -479,6 +479,9 @@ export function ProductsImportPanel() {
                 <div key={row.id} className="flex flex-wrap items-start gap-3 p-[13px_17px]" style={{ borderTop: "1px solid var(--app-border-strong)", opacity: isSkipped ? 0.45 : 1 }}>
                   <div className="flex flex-col items-start gap-1.5" style={{ minWidth: 90 }}>
                     <PhotoConfidenceBadge confidence={row.confidence} />
+                    {row.state === "needs_review" && row.stateReason && (
+                      <span className="max-w-[160px] text-[10.5px] font-bold" style={{ color: "var(--app-warning-text)" }}>{row.stateReason}</span>
+                    )}
                     <span className="text-[10.5px] font-bold" style={{ color: "var(--app-text-disabled)" }}>{DESTINATION_LABELS[row.destination]}</span>
                   </div>
                   <div className="flex flex-1 flex-wrap gap-2">

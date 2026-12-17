@@ -34,7 +34,7 @@ function ScanReceiptDialogBody({ onClose }: { onClose: () => void }) {
   });
 
   const commitMutation = useMutation({
-    mutationFn: () => commitDigitizerBatch(preview!.batchId),
+    mutationFn: () => commitDigitizerBatch(preview!.batchId, expenseRows.map((r) => r.id)),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["expenses"] });
       const created = result.created.expense ?? 0;
@@ -126,14 +126,15 @@ function ScanReceiptDialogBody({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col gap-4">
           {expenseRows.map((row) => {
             const lowConfidence = row.confidence < LOW_CONFIDENCE_THRESHOLD;
+            const flagged = lowConfidence || row.state === "needs_review";
             const category = String(row.data.category ?? "");
             const knownCategory = (EXPENSE_CATEGORIES as readonly string[]).includes(category);
             return (
               <div key={row.id} className="rounded-[var(--radius-noxtill)] border border-border bg-surface-2/30 p-4">
-                {lowConfidence && (
+                {flagged && (
                   <Badge tone="warning" className="mb-3">
                     <AlertTriangle className="h-3 w-3" aria-hidden />
-                    Low confidence — please double-check
+                    {row.state === "needs_review" && row.stateReason ? row.stateReason : "Low confidence — please double-check"}
                   </Badge>
                 )}
                 <div className="flex flex-col gap-3">
