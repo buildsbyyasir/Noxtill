@@ -1,3 +1,4 @@
+import { PoliciesService } from '../common/policies/policies.service';
 import { ClsService } from 'nestjs-cls';
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,6 +18,11 @@ class FakeClsService {
     this.store[key] = value;
   }
 }
+
+/** An owner-equivalent actor: every capability check passes. */
+const allowAllPolicies = {
+  actorCan: jest.fn().mockResolvedValue(true),
+} as unknown as PoliciesService;
 
 describe('AssistantHistoryService (unified Chat History)', () => {
   let prisma: PrismaService;
@@ -65,6 +71,7 @@ describe('AssistantHistoryService (unified Chat History)', () => {
       prisma,
       {} as unknown as AiRouterService,
       {} as unknown as AiInfraService,
+      allowAllPolicies,
     );
     service = new AssistantHistoryService(
       tenantPrisma,

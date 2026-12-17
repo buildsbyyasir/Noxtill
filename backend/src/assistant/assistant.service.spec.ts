@@ -1,3 +1,4 @@
+import { PoliciesService } from '../common/policies/policies.service';
 import { Readable } from 'stream';
 import { ClsService } from 'nestjs-cls';
 import { PrismaService } from '../prisma/prisma.service';
@@ -106,6 +107,11 @@ function finalTurn(): Readable {
   ]);
 }
 
+/** An owner-equivalent actor: every capability check passes. */
+const allowAllPolicies = {
+  actorCan: jest.fn().mockResolvedValue(true),
+} as unknown as PoliciesService;
+
 describe('AssistantService (BE-074)', () => {
   let prisma: PrismaService;
   let service: AssistantService;
@@ -152,6 +158,7 @@ describe('AssistantService (BE-074)', () => {
       prisma,
       router as unknown as AiRouterService,
       aiInfra as unknown as AiInfraService,
+      allowAllPolicies,
     );
 
     const business = await prisma.business.create({
@@ -459,6 +466,80 @@ describe('AssistantService (BE-074)', () => {
         input: {},
         output: { count: 1 },
       });
+    });
+  });
+  describe('inside the acting user permissions (S2.3)', () => {
+    /** A staff-role actor: holds none of the capabilities the gated tools need. */
+    const staffPolicies = {
+      actorCan: jest.fn().mockResolvedValue(false),
+    } as unknown as PoliciesService;
+    let staffService: AssistantService;
+
+    beforeAll(() => {
+      const cls = new FakeClsService();
+      cls.set(CLS_KEY_BUSINESS_ID, businessId);
+      staffService = new AssistantService(
+        new TenantPrismaService(prisma, cls as unknown as ClsService),
+        prisma,
+        router as unknown as AiRouterService,
+        aiInfra as unknown as AiInfraService,
+        staffPolicies,
+      );
+    });
+
+    it('never offers a gated tool to the model for a user without the capability', async () => {
+      claude.streamMessage.mockResolvedValueOnce(finalTurn());
+      await staffService.chat(businessId, userId, 'What was revenue today?');
+      const params = claude.streamMessage.mock.calls[0][0];
+      const offered = (params.tools ?? []).map((t) => t.name);
+      expect(offered).not.toContain('get_revenue_today');
+      expect(offered).not.toContain('get_top_debtors');
+      expect(offered).not.toContain('get_staff_leaderboard');
+      expect(offered).toContain('get_orders_today');
+      expect(params.system).toContain('not available to this user');
+    });
+
+    it('refuses a gated tool the model calls anyway, without running its query', async () => {
+      claude.streamMessage
+        .mockResolvedValueOnce(toolUseTurn()) // asks for get_revenue_today
+        .mockResolvedValueOnce(finalTurn());
+      const result = await staffService.chat(businessId, userId, 'Revenue?');
+      expect(result.toolCalls).toHaveLength(1);
+      expect(result.toolCalls[0].output).toEqual({
+        error:
+          'This information is not available to your role. Ask the business owner or a manager.',
+      });
+    });
+
+    it('lists only the tools the user may use', async () => {
+      const staffTools = (await staffService.listTools()).map((t) => t.name);
+      const ownerTools = (await service.listTools()).map((t) => t.name);
+      expect(staffTools).not.toContain('get_revenue_this_month');
+      expect(ownerTools).toContain('get_revenue_this_month');
+      expect(ownerTools.length).toBeGreaterThan(staffTools.length);
+    });
+
+    it('will not continue another user conversation (no replay of their answers)', async () => {
+      claude.streamMessage
+        .mockResolvedValueOnce(toolUseTurn())
+        .mockResolvedValueOnce(finalTurn());
+      const owners = await service.chat(businessId, userId, 'Revenue today?');
+      const other = await prisma.user.create({
+        data: {
+          name: 'Staff',
+          email: `assistant-staff-${Date.now()}@example.com`,
+          passwordHash: 'x',
+        },
+      });
+      await expect(
+        staffService.chat(
+          businessId,
+          other.id,
+          'And now?',
+          owners.conversationId,
+        ),
+      ).rejects.toThrow('Conversation not found');
+      await prisma.user.delete({ where: { id: other.id } });
     });
   });
 });

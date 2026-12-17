@@ -17,13 +17,18 @@ import { AiInfraService } from '../ai/ai-infra.service';
 import { AppException } from '../common/filters/app.exception';
 import { collectAnthropicStream } from '../ai/anthropic-stream.util';
 import {
-  ASSISTANT_TOOLS,
+  AssistantTool,
+  assistantToolCapabilities,
   findAssistantTool,
   toAnthropicTools,
+  toolsAllowedFor,
 } from './assistant-tools';
+import { PoliciesService } from '../common/policies/policies.service';
 import { Prisma } from '@prisma/client';
 
 const MAX_TOOL_ITERATIONS = 5;
+const assistantToolCount = () =>
+  toolsAllowedFor(new Set(assistantToolCapabilities())).length;
 const AI_CALL_KIND = 'assistant_chat';
 
 const SYSTEM_PROMPT = [
@@ -61,7 +66,22 @@ export class AssistantService {
     private readonly prisma: PrismaService,
     private readonly router: AiRouterService,
     private readonly aiInfra: AiInfraService,
+    private readonly policies: PoliciesService,
   ) {}
+
+  /**
+   * The tools the acting user (the request's CLS identity) may use. Resolved once per chat, from
+   * the same capability check every gated screen uses, so the assistant can never read what the
+   * user's role can't (S2.3). Fails closed: a capability that can't be confirmed isn't granted.
+   */
+  private async allowedTools(): Promise<AssistantTool[]> {
+    const granted = new Set<string>();
+    for (const capability of assistantToolCapabilities()) {
+      const ok = await this.policies.actorCan(capability).catch(() => false);
+      if (ok) granted.add(capability);
+    }
+    return toolsAllowedFor(granted);
+  }
 
   async chat(
     businessId: string,
@@ -79,7 +99,13 @@ export class AssistantService {
           where: { id: conversationId },
           include: { messages: { orderBy: { createdAt: 'asc' } } },
         });
-      if (!existing || existing.businessId !== businessId) {
+      // A conversation is its author's own: continuing someone else's would replay their
+      // answers (e.g. the owner's figures) into this user's context.
+      if (
+        !existing ||
+        existing.businessId !== businessId ||
+        existing.userId !== userId
+      ) {
         throw new NotFoundException('Conversation not found');
       }
       conversation = existing;
@@ -113,6 +139,13 @@ export class AssistantService {
       data: { conversationId: conversation.id, role: 'user', content: message },
     });
 
+    const tools = await this.allowedTools();
+    const allowedNames = new Set(tools.map((t) => t.name));
+    const roleNote =
+      tools.length < assistantToolCount()
+        ? " Some business data is not available to this user's role; if a question needs data none of your tools return, say their role does not have access to it — never estimate it."
+        : '';
+
     for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
       await this.aiInfra.checkGuardrails(businessId, AI_CALL_KIND);
       // Each model turn reserves its credits up front and commits the real cost once the turn is
@@ -128,9 +161,9 @@ export class AssistantService {
         ({ stream, meta: route } = await this.router.stream(AI_CALL_KIND, {
           // Without the real date the model cannot resolve "tomorrow"/"yesterday" into the
           // YYYY-MM-DD `get_bookings_on_date` needs — it would have to guess.
-          system: `${SYSTEM_PROMPT} Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+          system: `${SYSTEM_PROMPT}${roleNote} Today's date is ${new Date().toISOString().slice(0, 10)}.`,
           messages,
-          tools: toAnthropicTools(),
+          tools: toAnthropicTools(tools),
         }));
       } catch (error) {
         await this.aiInfra.releaseCredits(reservation, 'provider_error');
@@ -176,11 +209,14 @@ export class AssistantService {
 
       const toolResultBlocks: AnthropicContentBlock[] = [];
       for (const block of toolUseBlocks) {
-        const output = await this.executeTool(
-          businessId,
-          block.name!,
-          block.input ?? {},
-        );
+        // The model only sees the allowed tools, but a tool_use naming any other tool is still
+        // refused here — the model's output is never trusted to stay inside the list.
+        const output = allowedNames.has(block.name!)
+          ? await this.executeTool(businessId, block.name!, block.input ?? {})
+          : {
+              error:
+                'This information is not available to your role. Ask the business owner or a manager.',
+            };
         toolCallLog.push({ name: block.name!, input: block.input, output });
         toolResultBlocks.push({
           type: 'tool_result',
@@ -298,8 +334,8 @@ export class AssistantService {
     }
   }
 
-  listTools() {
-    return ASSISTANT_TOOLS.map((t) => ({
+  async listTools() {
+    return (await this.allowedTools()).map((t) => ({
       name: t.name,
       description: t.description,
     }));
