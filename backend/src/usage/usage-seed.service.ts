@@ -19,6 +19,9 @@ import {
  * never overwritten by a deploy. Then gives every group root that has no subscription row one
  * (paying → active, everyone else → a 14-day trial; see EntitlementsService.ensureSubscription).
  */
+/** Allowances that existing databases hold as null from an earlier "not set" seed. */
+export const BACKFILL_WHEN_UNSET = ['automation_runs'] as const;
+
 @Injectable()
 export class UsageSeedService implements OnModuleInit {
   private readonly logger = new Logger(UsageSeedService.name);
@@ -181,6 +184,16 @@ export class UsageSeedService implements OnModuleInit {
         data: rows,
         skipDuplicates: true,
       });
+      // Allowances first seeded as "not set" (null) and since given a number: fill rows that are
+      // still unset, never one an admin has already set to a number.
+      for (const metricCode of BACKFILL_WHEN_UNSET) {
+        const value = PLAN_LIMITS[metricCode]?.byPlan[p.key];
+        if (value == null) continue;
+        await this.prisma.planEntitlement.updateMany({
+          where: { planId: plan.id, metricCode, includedQuantity: null },
+          data: { includedQuantity: value },
+        });
+      }
     }
     // The legacy $0 plan keeps resolving for anyone still pointing at it, but is no longer sold.
     await this.prisma.plan.updateMany({

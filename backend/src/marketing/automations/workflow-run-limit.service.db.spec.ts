@@ -2,6 +2,8 @@ import { WorkflowRunStatus, WorkflowTriggerKey } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SendGateService } from '../../messaging/send-gate.service';
 import { WorkflowTriggerService } from './workflow-trigger.service';
+import { MetersService } from '../../usage/meters.service';
+import { UsageLimitException } from '../../usage/usage.exception';
 
 describe('WorkflowTriggerService monthly run limit (MySQL)', () => {
   let prisma: PrismaService;
@@ -129,6 +131,50 @@ describe('WorkflowTriggerService monthly run limit (MySQL)', () => {
       await prisma.workflow.deleteMany({ where: { businessId: other.id } });
       await prisma.business.delete({ where: { id: other.id } });
     }
+  });
+
+  it('records a trigger over the plan run allowance as a skipped run that says why', async () => {
+    const meters = {
+      assertAllowance: jest.fn().mockRejectedValue(
+        new UsageLimitException(
+          'ALLOWANCE_EXHAUSTED',
+          'This plan includes 2000 automation runs a month, and they are used up.',
+          402,
+          {
+            metric: 'automation_runs',
+            remaining: 0,
+            resetsAt: null,
+            remedies: [],
+          },
+        ),
+      ),
+    };
+    const capped = new WorkflowTriggerService(
+      prisma,
+      { send: jest.fn() } as unknown as SendGateService,
+      undefined,
+      meters as unknown as MetersService,
+    );
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { policies: { 'automations.maxRunsPerMonth': null } },
+    });
+    const runId = await capped.runInbound(
+      businessId,
+      workflowId,
+      `plan-cap-${stamp}`,
+      { test: 'cap' },
+      new Date(),
+    );
+    const run = await prisma.workflowRun.findUniqueOrThrow({
+      where: { id: runId! },
+    });
+    expect(run.status).toBe(WorkflowRunStatus.skipped);
+    expect(run.error).toContain('automation runs a month');
+    expect(meters.assertAllowance).toHaveBeenCalledWith(
+      businessId,
+      'automation_runs',
+    );
   });
 
   it('does not block runs when the policy is null', async () => {

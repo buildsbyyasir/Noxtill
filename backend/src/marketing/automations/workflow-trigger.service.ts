@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { MetersService } from '../../usage/meters.service';
+import { UsageLimitException } from '../../usage/usage.exception';
 import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SendGateService } from '../../messaging/send-gate.service';
@@ -452,9 +453,38 @@ export class WorkflowTriggerService {
         : {}),
     };
 
-    // Usage & Limits: automation runs are counted against the plan; this only refuses once a
-    // per-plan allowance has been set (counted-only until then).
-    await this.meters?.assertAllowance(businessId, 'automation_runs');
+    // Usage & Limits: automation runs are counted against the plan (master plan §9). Over the
+    // plan's monthly runs the trigger is still recorded, as a skipped run that says why, so the
+    // owner sees what did not happen instead of a silent gap.
+    try {
+      await this.meters?.assertAllowance(businessId, 'automation_runs');
+    } catch (error) {
+      if (!(error instanceof UsageLimitException)) throw error;
+      const reason = error.message;
+      const result = [
+        { type: 'plan_run_limit', skipped: true, reason },
+      ] as Prisma.InputJsonValue;
+      const run = await this.prisma.workflowRun.create({
+        data: {
+          ...baseData,
+          status: WorkflowRunStatus.skipped,
+          error: reason,
+          result,
+          attempts: {
+            create: {
+              businessId,
+              attemptNumber: 1,
+              status: WorkflowRunStatus.skipped,
+              error: reason,
+              result,
+              finishedAt: now,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      return { id: run.id, skippedByMonthlyLimit: true };
+    }
 
     if (limit === null) {
       const run = await this.prisma.workflowRun.create({
@@ -1143,7 +1173,7 @@ export class WorkflowTriggerService {
         retriedResults.map((result) => [result.actionIndex, result]),
       );
       const combinedResults = priorResults.map(
-        (prior) => resultByIndex.get(prior.actionIndex as number) ?? prior,
+        (prior) => resultByIndex.get(prior.actionIndex) ?? prior,
       );
       const actionFailed = combinedResults.some(
         (actionResult) =>
