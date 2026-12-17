@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ErrorBanner } from "@/components/shared/error-states";
-import { postPublishedAt } from "@/lib/competitive-insights";
+import { postPublishedAt, relTime } from "@/lib/competitive-insights";
 import type { CompetitorSocial } from "@/lib/competitive-api";
 import { useCompetitiveData } from "../competitive-data";
 import { useCompetitiveUi } from "../competitive-store";
@@ -89,6 +89,7 @@ export function SocialScreen() {
                     <span className="block text-[10.5px] text-[#98A2B3]">
                       @{r.handle}
                       {r.followers != null ? ` · ${r.followers.toLocaleString("en-US")} followers` : ""}
+                      {` · Instagram, read ${relTime(new Date(r.readAt), data.now)}`}
                     </span>
                   </td>
                   <td className="p-3 text-right text-[12.5px] font-extrabold text-[#101828]">

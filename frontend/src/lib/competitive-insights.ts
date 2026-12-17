@@ -149,11 +149,13 @@ export function serviceRowsFor(competitorId: string, observations: CompetitorObs
     const latest = list[list.length - 1];
     // A later "service" line with no price must not blank out an earlier known price.
     const latestPriced = [...list].reverse().find((o) => o.amount != null);
+    // The price, its date and its source always come from the same observation.
+    const shown = latestPriced ?? latest;
     rows.push({
       label: latest.label,
       amount: latestPriced ? latestPriced.amount : null,
-      seen: new Date(latest.observedAt),
-      source: latest.source,
+      seen: new Date(shown.observedAt),
+      source: shown.source,
       isNew: dayKey(first.observedAt) !== baselineDay && now.getTime() - new Date(first.observedAt).getTime() <= 30 * 86_400_000,
     });
   }
@@ -567,6 +569,8 @@ export interface CompareRow {
   diff: number | null;
   diffPct: number | null;
   seen: Date | null;
+  /** Where their figure was seen, as recorded. */
+  source: string | null;
   yourKind: "product" | "service" | null;
   unitsSold: number;
   marginPct: number | null;
@@ -591,6 +595,7 @@ export function buildCompareRows(competitorId: string, input: InsightsInput): Co
       diff: both ? p.price - match!.amount! : null,
       diffPct: both ? (Math.abs(p.price - match!.amount!) / match!.amount!) * 100 : null,
       seen: match ? match.seen : null,
+      source: match ? match.source : null,
       yourKind: p.kind === "service" ? "service" : "product",
       unitsSold: units.get(p.id) ?? 0,
       marginPct: marginPct(p.price, p.costPrice),
@@ -606,6 +611,7 @@ export function buildCompareRows(competitorId: string, input: InsightsInput): Co
       diff: null,
       diffPct: null,
       seen: t.seen,
+      source: t.source,
       yourKind: null,
       unitsSold: 0,
       marginPct: null,
