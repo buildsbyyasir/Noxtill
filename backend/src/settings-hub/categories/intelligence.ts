@@ -706,6 +706,18 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
               off: { text: 'No confirmation', tone: 'amber' },
             }),
             policyRow(d, {
+              key: 'voice-international-transfers',
+              policy: 'voice.allowInternationalTransfers',
+              kind: 'toggle',
+              label: 'Allow transfers to other countries',
+              description:
+                'Off by default. Calls are only forwarded or transferred to numbers in your own country, and never to premium-rate numbers, so a stolen login cannot run up international call charges. Turn on only if your team takes calls abroad.',
+              risk: 'High',
+              requires: CAPABILITIES.VOICE_MANAGE,
+              on: { text: 'International allowed', tone: 'amber' },
+              off: { text: 'Own country only', tone: 'green' },
+            }),
+            policyRow(d, {
               key: 'voice-meeting-guest-limit',
               policy: 'voice.meetingGuestLimit',
               kind: 'number',

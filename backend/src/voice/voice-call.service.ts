@@ -55,6 +55,12 @@ import {
 } from './voice-usage-metering.service';
 import { MetersService } from '../usage/meters.service';
 import {
+  allowInternationalTransfers,
+  dialDestinationRefusal,
+  type DialRefusal,
+  homeTelephonyOf,
+} from './voice-geo-permissions.util';
+import {
   voiceAgentAdmissionReason,
   type VoiceAgentControls,
 } from './voice-agent-controls.util';
@@ -377,10 +383,16 @@ export class VoiceCallService {
       fromNumber,
     );
     const consentActionUrl = this.webhookUrl('recording-consent');
+    // The plan decides whether recordings can be kept at all (Starter keeps none), so a
+    // plan with no recording days never asks the caller to be recorded.
+    const planRecordingDays = recordingPolicy?.recordingAllowed
+      ? await this.planRecordingDays(phoneNumber.businessId)
+      : null;
     const canRequestRecordingConsent = Boolean(
       recordingPolicy?.recordingAllowed &&
       recordingPolicy.recordingNoticeText?.trim() &&
-      consentActionUrl,
+      consentActionUrl &&
+      planRecordingDays !== 0,
     );
     const activeAgent = await this.prisma.voiceAiAgent.findFirst({
       where: {
@@ -535,8 +547,11 @@ export class VoiceCallService {
             : (recordingPolicy?.id ?? null),
           recordingRetentionDays: capReached
             ? null
-            : (recordingPolicy?.recordingRetentionDays ??
-              RECORDING_RETENTION_DAYS),
+            : cappedRetentionDays(
+                recordingPolicy?.recordingRetentionDays ??
+                  RECORDING_RETENTION_DAYS,
+                planRecordingDays,
+              ),
           quotaRejectedAt: capReached ? callStartedAt : null,
           quotaRejectedReason: capReached
             ? spending.reached
@@ -1510,13 +1525,11 @@ export class VoiceCallService {
         callStatus === 'failed' ||
         callStatus === 'canceled');
 
-    const policyDays = call.recordingRetentionDays ?? RECORDING_RETENTION_DAYS;
     // The plan caps how long call recordings are kept (pricing page C8: 60 / 90 / 180 days).
-    const planDays = (
-      await this.meters?.planLimit(call.businessId, METRICS.CALL_RECORDING_DAYS)
-    )?.limit;
-    const retentionDays =
-      planDays == null ? policyDays : Math.min(policyDays, planDays);
+    const retentionDays = cappedRetentionDays(
+      call.recordingRetentionDays ?? RECORDING_RETENTION_DAYS,
+      await this.planRecordingDays(call.businessId),
+    );
     const updated = await this.prisma.phoneCall.updateMany({
       where: {
         id: call.id,
@@ -1678,7 +1691,19 @@ export class VoiceCallService {
           ? { phone: reserved.phone, attemptNumber: reserved.attemptNumber }
           : null;
       }
-      if (nextAgent) {
+      const nextAgentRefusal = nextAgent
+        ? await this.transferRefusal(call, nextAgent.phone)
+        : null;
+      if (nextAgent && nextAgentRefusal) {
+        this.logger.warn(
+          `Next team member for call ${call.callSid} not rung: destination refused (${nextAgentRefusal}).`,
+        );
+        await this.humanAgentDispatch.release(
+          call.id,
+          'destination_not_allowed',
+          nextAgent.attemptNumber,
+        );
+      } else if (nextAgent) {
         const actionUrl = this.webhookUrl('transfer-result');
         const dialStatusUrl = this.webhookUrl('dial-status');
         if (actionUrl && dialStatusUrl) {
@@ -2747,6 +2772,32 @@ export class VoiceCallService {
       );
       transferNumber = assignedAgent?.phone;
     }
+    if (transferNumber) {
+      const refusal = await this.transferRefusal(call, transferNumber);
+      if (refusal) {
+        this.logger.warn(
+          `Transfer for call ${call.callSid} not placed: destination refused (${refusal}).`,
+        );
+        await this.prisma.auditLog.create({
+          data: {
+            businessId: call.businessId,
+            entity: 'PhoneCall',
+            entityId: call.id,
+            action: 'voice.transfer_destination_refused',
+            after: { reason: refusal },
+          },
+        });
+        if (assignedAgent) {
+          await this.humanAgentDispatch.release(
+            call.id,
+            'destination_not_allowed',
+            assignedAgent.attemptNumber,
+          );
+        }
+        assignedAgent = null;
+        transferNumber = undefined;
+      }
+    }
     if (!transferNumber) {
       const queued = await this.callQueue.enqueue(call.businessId, call.id);
       if (queued) {
@@ -2854,6 +2905,25 @@ export class VoiceCallService {
     return twiml(
       say(aiResponse.reply, settings.voiceId) +
         `<Dial action="${escapeXml(action.toString())}" method="POST" answerOnBridge="true" callerId="${escapeXml(callerId)}">${dialNumber}</Dial>`,
+    );
+  }
+
+  /** Gate 26: refuse transfers abroad or to premium-rate numbers unless the owner opened them. */
+  private async transferRefusal(
+    call: PhoneCall,
+    destination: string,
+  ): Promise<DialRefusal | null> {
+    const [business, callerId] = await Promise.all([
+      this.prisma.business.findUnique({
+        where: { id: call.businessId },
+        select: { country: true, policies: true },
+      }),
+      this.outboundCallerId(call),
+    ]);
+    return dialDestinationRefusal(
+      destination,
+      homeTelephonyOf(callerId, business?.country),
+      allowInternationalTransfers(business ?? {}),
     );
   }
 
@@ -3510,6 +3580,22 @@ export class VoiceCallService {
       if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
       return url.toString();
     } catch {
+      return null;
+    }
+  }
+
+  /** Recording days the plan allows; null when unlimited or the plan cannot be read. */
+  private async planRecordingDays(businessId: string): Promise<number | null> {
+    if (!this.meters) return null;
+    try {
+      return (
+        (await this.meters.planLimit(businessId, METRICS.CALL_RECORDING_DAYS))
+          .limit ?? null
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not read the recording-days limit for business ${businessId}: ${(err as Error).message}`,
+      );
       return null;
     }
   }
@@ -4175,4 +4261,12 @@ export class VoiceCallService {
         }
       : null;
   }
+}
+
+/** Keeps a recording no longer than the plan allows. */
+export function cappedRetentionDays(
+  policyDays: number,
+  planDays: number | null,
+): number {
+  return planDays == null ? policyDays : Math.min(policyDays, planDays);
 }

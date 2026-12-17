@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { UpdateVoiceSettingsDto } from './dto/update-voice-settings.dto';
+import {
+  allowInternationalTransfers,
+  assertDialDestination,
+  homeTelephonyOf,
+} from './voice-geo-permissions.util';
 
 const DEFAULTS = {
   voiceId: null,
@@ -30,10 +35,34 @@ export class VoiceSettingsService {
   }
 
   async update(businessId: string, dto: UpdateVoiceSettingsDto) {
+    await this.assertTransferDestination(businessId, dto.transferNumber);
     return this.tenantPrisma.client.voiceSettings.upsert({
       where: { businessId },
       create: { businessId, ...DEFAULTS, ...dto },
       update: { ...dto },
     });
+  }
+
+  /** Gate 26: a saved forwarding number must be in the business's own country unless opened. */
+  private async assertTransferDestination(
+    businessId: string,
+    destination: string | null | undefined,
+  ): Promise<void> {
+    if (!destination) return;
+    const [business, line] = await Promise.all([
+      this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { country: true, policies: true },
+      }),
+      this.tenantPrisma.client.phoneNumber.findUnique({
+        where: { businessId },
+        select: { phoneNumber: true },
+      }),
+    ]);
+    assertDialDestination(
+      destination,
+      homeTelephonyOf(line?.phoneNumber, business?.country),
+      allowInternationalTransfers(business ?? {}),
+    );
   }
 }

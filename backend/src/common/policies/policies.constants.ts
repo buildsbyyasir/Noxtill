@@ -252,6 +252,9 @@ export const POLICY_DEFS = {
   // voice/voice-call.service.ts: after a phone booking, send the caller a confirmation (WhatsApp
   // first, falling back to the business's other connected channel).
   'voice.sendBookingConfirmation': { kind: 'boolean', default: true },
+  // voice/voice-geo-permissions.util.ts: calls are only forwarded to numbers in the business's own
+  // country until an owner opens international transfers (launch gate 26, toll-fraud guard).
+  'voice.allowInternationalTransfers': { kind: 'boolean', default: false },
   'voice.meetingGuestLimit': {
     kind: 'number',
     default: 20,

@@ -7,6 +7,11 @@ import {
   ReorderRoutingRulesDto,
   UpdateRoutingRuleDto,
 } from './dto/routing-rule.dto';
+import {
+  allowInternationalTransfers,
+  assertDialDestination,
+  homeTelephonyOf,
+} from './voice-geo-permissions.util';
 
 /**
  * AI Phone, full — a business's own routing rules (Queue & Routing screen), evaluated for real by
@@ -36,9 +41,8 @@ export class VoiceRoutingRulesService {
       );
     }
     this.assertMatchValue(dto.triggerKind, dto.matchValue);
-    if (dto.action === 'transfer' && !dto.transferNumber) {
-      // Fine — it can fall back to the business's own configured transfer number at match time.
-    }
+    // Without its own number a transfer rule falls back to the business's transfer number.
+    await this.assertTransferDestination(businessId, dto.transferNumber);
     const rows = await this.tenantPrisma.client.$queryRaw<{ next: bigint }[]>`
       SELECT COALESCE(MAX(position), 0) + 1 AS next FROM voice_routing_rules WHERE business_id = ${businessId}
     `;
@@ -58,6 +62,7 @@ export class VoiceRoutingRulesService {
 
   async update(businessId: string, id: string, dto: UpdateRoutingRuleDto) {
     const rule = await this.findOwned(businessId, id);
+    await this.assertTransferDestination(businessId, dto.transferNumber);
     if (dto.triggerKind || dto.matchValue !== undefined) {
       this.assertMatchValue(
         dto.triggerKind ?? rule.triggerKind,
@@ -137,5 +142,28 @@ export class VoiceRoutingRulesService {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  /** Gate 26: a saved forwarding number must be in the business's own country unless opened. */
+  private async assertTransferDestination(
+    businessId: string,
+    destination: string | null | undefined,
+  ): Promise<void> {
+    if (!destination) return;
+    const [business, line] = await Promise.all([
+      this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { country: true, policies: true },
+      }),
+      this.tenantPrisma.client.phoneNumber.findUnique({
+        where: { businessId },
+        select: { phoneNumber: true },
+      }),
+    ]);
+    assertDialDestination(
+      destination,
+      homeTelephonyOf(line?.phoneNumber, business?.country),
+      allowInternationalTransfers(business ?? {}),
+    );
   }
 }

@@ -34,6 +34,8 @@ describe('VoiceSettingsService (Receptionist Settings depth fix, UPD-FE-051e)', 
       data: {
         name: 'Voice Settings Test Biz',
         slug: `voice-settings-${Date.now()}`,
+        // Transfers are closed to other countries by default, so the business needs a home country.
+        country: 'US',
       },
     });
     businessId = business.id;
