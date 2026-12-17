@@ -110,6 +110,50 @@ describe('CashForecastService (UPD-BE-078)', () => {
     expect(result.shortfallDates).toContain(result.projection[3].date);
   });
 
+  it('says the range cannot be sized when only a few days have any recorded money', async () => {
+    const result = await forecast.forecast(businessId, 10);
+    expect(result.uncertainty.reliable).toBe(false);
+    expect(result.uncertainty.activeDays).toBeLessThan(7);
+    expect(result.uncertainty.basis).toMatch(/too few/);
+    expect(result.projection[0].cumulativeLow).toBeNull();
+    expect(result.projection[0].cumulativeHigh).toBeNull();
+    expect(result.possibleShortfallDates).toEqual([]);
+  });
+
+  it('draws a range around the projection that widens with distance once there is enough history', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const amounts = [80, 220, 50, 300, 120, 90, 260, 140];
+    for (let i = 0; i < amounts.length; i++) {
+      await prisma.order.create({
+        data: {
+          businessId,
+          orderNo: 100 + i,
+          orderType: OrderType.counter,
+          status: OrderStatus.completed,
+          total: amounts[i],
+          createdAt: new Date(Date.now() - (i + 8) * day),
+        },
+      });
+    }
+
+    const result = await forecast.forecast(businessId, 10);
+    expect(result.uncertainty.reliable).toBe(true);
+    expect(result.uncertainty.coverage).toBe(0.8);
+    expect(result.uncertainty.dailyNetStdDev).toBeGreaterThan(0);
+
+    const first = result.projection[0];
+    const last = result.projection[9];
+    expect(first.cumulativeLow!).toBeLessThan(first.cumulativeNet);
+    expect(first.cumulativeHigh!).toBeGreaterThan(first.cumulativeNet);
+    const firstWidth = first.cumulativeHigh! - first.cumulativeLow!;
+    const lastWidth = last.cumulativeHigh! - last.cumulativeLow!;
+    expect(lastWidth).toBeGreaterThan(firstWidth);
+    // Every certain shortfall is also a possible one.
+    for (const d of result.shortfallDates) {
+      expect(result.possibleShortfallDates).toContain(d);
+    }
+  });
+
   it('an inactive obligation is excluded from the projection', async () => {
     const inTwoDays = new Date();
     inTwoDays.setUTCDate(inTwoDays.getUTCDate() + 2);

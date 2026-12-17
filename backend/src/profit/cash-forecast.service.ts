@@ -2,6 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { CASH_FORECAST_HISTORY_WINDOW_DAYS } from './cash-forecast.constants';
 import {
+  ForecastUncertainty,
+  bandHalfWidth,
+  dailyNetStdDev,
+  describeUncertainty,
+} from './cash-forecast-uncertainty.util';
+import {
   OrderStatus,
   RecurringObligation,
   RecurringObligationFrequency,
@@ -14,6 +20,9 @@ export interface CashForecastDay {
   obligationsDue: number;
   netFlow: number;
   cumulativeNet: number;
+  /** Likely range of the running total (about 8 in 10 outcomes); null when the history is too thin. */
+  cumulativeLow: number | null;
+  cumulativeHigh: number | null;
 }
 
 export interface CashForecastResult {
@@ -23,6 +32,9 @@ export interface CashForecastResult {
   projection: CashForecastDay[];
   /** Dates where the real cumulative projected net flow first turns negative — an actionable signal. */
   shortfallDates: string[];
+  /** Days whose low end of the range goes below zero: a shortfall that could happen, not the projection. */
+  possibleShortfallDates: string[];
+  uncertainty: ForecastUncertainty;
 }
 
 function round2(value: number): number {
@@ -97,24 +109,55 @@ export class CashForecastService {
       today.getTime() - CASH_FORECAST_HISTORY_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     );
 
-    const [revenueAgg, expenseAgg, obligations] = await Promise.all([
-      this.tenantPrisma.client.order.aggregate({
-        where: {
-          businessId,
-          status: OrderStatus.completed,
-          isQuotation: false,
-          createdAt: { gte: historyCutoff },
-        },
-        _sum: { total: true },
-      }),
-      this.tenantPrisma.client.expense.aggregate({
-        where: { businessId, incurredOn: { gte: historyCutoff } },
-        _sum: { amount: true },
-      }),
-      this.tenantPrisma.client.recurringObligation.findMany({
-        where: { businessId, active: true },
-      }),
-    ]);
+    const [revenueAgg, expenseAgg, obligations, orderRows, expenseRows] =
+      await Promise.all([
+        this.tenantPrisma.client.order.aggregate({
+          where: {
+            businessId,
+            status: OrderStatus.completed,
+            isQuotation: false,
+            createdAt: { gte: historyCutoff },
+          },
+          _sum: { total: true },
+        }),
+        this.tenantPrisma.client.expense.aggregate({
+          where: { businessId, incurredOn: { gte: historyCutoff } },
+          _sum: { amount: true },
+        }),
+        this.tenantPrisma.client.recurringObligation.findMany({
+          where: { businessId, active: true },
+        }),
+        // Same rows as the averages above, by day, to measure how much real days scatter.
+        this.tenantPrisma.client.order.findMany({
+          where: {
+            businessId,
+            status: OrderStatus.completed,
+            isQuotation: false,
+            createdAt: { gte: historyCutoff },
+          },
+          select: { total: true, createdAt: true },
+        }),
+        this.tenantPrisma.client.expense.findMany({
+          where: { businessId, incurredOn: { gte: historyCutoff } },
+          select: { amount: true, incurredOn: true },
+        }),
+      ]);
+
+    const dailyNet = new Map<string, number>();
+    for (const o of orderRows) {
+      const key = dateKey(new Date(o.createdAt));
+      dailyNet.set(key, (dailyNet.get(key) ?? 0) + Number(o.total));
+    }
+    for (const e of expenseRows) {
+      const key = dateKey(new Date(e.incurredOn));
+      dailyNet.set(key, (dailyNet.get(key) ?? 0) - Number(e.amount));
+    }
+    const stdDev = dailyNetStdDev(dailyNet, CASH_FORECAST_HISTORY_WINDOW_DAYS);
+    const uncertainty = describeUncertainty(
+      stdDev,
+      CASH_FORECAST_HISTORY_WINDOW_DAYS,
+      dailyNet.size,
+    );
 
     const dailyAvgRevenue = round2(
       Number(revenueAgg._sum.total ?? 0) / CASH_FORECAST_HISTORY_WINDOW_DAYS,
@@ -132,6 +175,7 @@ export class CashForecastService {
 
     const projection: CashForecastDay[] = [];
     const shortfallDates: string[] = [];
+    const possibleShortfallDates: string[] = [];
     let cumulativeNet = 0;
 
     for (let i = 0; i < days; i++) {
@@ -142,6 +186,11 @@ export class CashForecastService {
       const netFlow = round2(dailyAvgRevenue - outflow);
       cumulativeNet = round2(cumulativeNet + netFlow);
       if (cumulativeNet < 0) shortfallDates.push(key);
+      const half = uncertainty.reliable ? bandHalfWidth(stdDev, i + 1) : null;
+      const cumulativeLow = half == null ? null : round2(cumulativeNet - half);
+      const cumulativeHigh = half == null ? null : round2(cumulativeNet + half);
+      if (cumulativeLow != null && cumulativeLow < 0)
+        possibleShortfallDates.push(key);
 
       projection.push({
         date: key,
@@ -150,6 +199,8 @@ export class CashForecastService {
         obligationsDue,
         netFlow,
         cumulativeNet,
+        cumulativeLow,
+        cumulativeHigh,
       });
     }
 
@@ -159,6 +210,8 @@ export class CashForecastService {
       dailyAvgExpense,
       projection,
       shortfallDates,
+      possibleShortfallDates,
+      uncertainty,
     };
   }
 
