@@ -13,6 +13,7 @@ import { InboxSettingsService } from './inbox-settings.service';
 import { InboxSendService } from './inbox-send.service';
 import { InboxHooksService } from './inbox-hooks.service';
 import { InboxAiService } from './inbox-ai.service';
+import { InboxChannelsService } from './inbox-channels.service';
 import {
   hasHours,
   isWithinHours,
@@ -51,6 +52,7 @@ export class InboxAutomationService {
     private readonly sender: InboxSendService,
     private readonly ai: InboxAiService,
     private readonly hooks: InboxHooksService,
+    private readonly channels: InboxChannelsService,
   ) {}
 
   async ingest(input: InboundInput): Promise<InboxConversation | null> {
@@ -62,6 +64,14 @@ export class InboxAutomationService {
       191,
     );
     if (!handle) return null;
+    // Starter's inbox is WhatsApp only: other channels' messages stay where they arrived (the
+    // social and messaging records) and never open an inbox conversation on that plan.
+    if (!(await this.channels.inPlan(businessId, input.channel))) {
+      this.logger.log(
+        `Inbound ${input.channel} message not added to the inbox: channel not in plan (business ${businessId})`,
+      );
+      return null;
+    }
 
     if (
       input.externalKey &&

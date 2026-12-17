@@ -327,3 +327,86 @@ export function normalizeHandle(channel: string, raw: string): string {
   if (channel === 'email') return trimmed.toLowerCase();
   return trimmed;
 }
+
+/**
+ * Inbox channels each plan includes (pricing page: Starter is WhatsApp only, Growth and above get
+ * the five channels plus connected social accounts). A plan missing here is unrestricted.
+ */
+export const PLAN_INBOX_CHANNELS: Record<string, readonly string[]> = {
+  starter: ['whatsapp'],
+};
+
+export function channelInPlan(planKey: string | null, key: string): boolean {
+  const allowed = planKey ? PLAN_INBOX_CHANNELS[planKey] : undefined;
+  return !allowed || allowed.includes(key);
+}
+
+/** The public address customers can write to: `<business slug>@<inbound domain>`. */
+export function inboxEmailAddress(slug: string, domain: string): string {
+  return `${slug}@${domain}`.toLowerCase();
+}
+
+/** Reply-To on every email a business sends, so a customer's reply comes back to its inbox. */
+export function inboxReplyToAddress(
+  businessId: string,
+  domain: string,
+): string {
+  return `reply+${businessId}@${domain}`.toLowerCase();
+}
+
+/**
+ * Which business an inbound email is for, from the address it was sent to on our inbound domain:
+ * `reply+<businessId>@domain` (a reply to something we sent) or `<slug>@domain`.
+ */
+export function parseInboxAddress(
+  address: string,
+  domain: string,
+): { businessId: string } | { slug: string } | null {
+  const match = /<([^>]+)>/.exec(address);
+  const bare = (match ? match[1] : address).trim().toLowerCase();
+  const at = bare.lastIndexOf('@');
+  if (at <= 0 || bare.slice(at + 1) !== domain.toLowerCase()) return null;
+  const local = bare.slice(0, at);
+  const reply = /^reply\+([0-9a-f-]{36})$/.exec(local);
+  if (reply) return { businessId: reply[1] };
+  return /^[a-z0-9][a-z0-9-]{0,190}$/.test(local) ? { slug: local } : null;
+}
+
+/**
+ * The customer's new words in an email, without the quoted thread below them. Only the common
+ * reply markers are cut; when none is found the whole text is kept rather than guessed at.
+ */
+export function stripQuotedEmail(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const cut = lines.findIndex(
+    (l, i) =>
+      /^On .{3,200}wrote:\s*$/.test(l.trim()) ||
+      (/^On .{3,200}$/.test(l.trim()) &&
+        /wrote:\s*$/.test(lines[i + 1] ?? '')) ||
+      /^-{2,}\s*Original Message\s*-{2,}$/i.test(l.trim()) ||
+      (/^From: .+/.test(l.trim()) &&
+        /^(Sent|Date): /.test((lines[i + 1] ?? '').trim())),
+  );
+  const kept = (cut > 0 ? lines.slice(0, cut) : lines)
+    .filter((l) => !l.startsWith('>'))
+    .join('\n')
+    .trim();
+  return kept || text.trim();
+}
+
+/** Plain text from an HTML-only email body. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

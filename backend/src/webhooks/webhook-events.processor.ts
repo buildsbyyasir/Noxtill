@@ -1,7 +1,14 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  htmlToText,
+  parseInboxAddress,
+  stripQuotedEmail,
+} from '../unified-inbox/inbox.constants';
 import { WhatsappWindowService } from '../whatsapp/whatsapp-window.service';
 import { InboxAutomationService } from '../unified-inbox/inbox-automation.service';
 import { WEBHOOK_EVENTS_QUEUE } from './webhooks.constants';
@@ -36,6 +43,37 @@ function metaMessageText(m: MetaInboundMessage): string {
     m.image?.caption ?? m.video?.caption ?? m.document?.caption ?? '';
   const kind = m.type ?? 'message';
   return `(sent ${kind === 'image' ? 'a photo' : kind === 'audio' ? 'a voice note' : `a ${kind}`} — media is not shown in Noxtill)${caption ? ` ${caption}` : ''}`;
+}
+
+interface ResendEvent {
+  type?: string;
+  data?: {
+    email_id?: string;
+    from?: string;
+    to?: string[];
+    cc?: string[];
+    received_for?: string[];
+    subject?: string;
+    attachments?: unknown[];
+  };
+}
+
+interface ResendReceivedEmail {
+  from?: string;
+  subject?: string;
+  text?: string | null;
+  html?: string | null;
+  created_at?: string;
+  attachments?: unknown[];
+  authentication?: { spf?: string; dkim?: string; dmarc?: string };
+}
+
+/** `"Ana Ruiz" <ana@example.com>` → name and lower-case address. */
+function parseMailbox(raw: string): { name: string | null; address: string } {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(raw);
+  const address = (m ? m[2] : raw).trim().toLowerCase();
+  const name = m?.[1]?.trim() || null;
+  return { name, address: /^[^@\s]+@[^@\s]+$/.test(address) ? address : '' };
 }
 
 function phoneHandle(raw: string): string {
@@ -97,6 +135,8 @@ export class WebhookEventsProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly whatsappWindow: WhatsappWindowService,
     private readonly inbox: InboxAutomationService,
+    /** Inbound email needs the provider key and inbound domain. Optional only for unit specs. */
+    @Optional() private readonly config?: ConfigService,
   ) {
     super();
   }
@@ -134,10 +174,12 @@ export class WebhookEventsProcessor extends WorkerHost {
             hasErrors: boolean;
           },
         );
-      case 'email-event':
-        return this.handleEmailEvent(
-          job.data as { type?: string; data?: { email_id?: string } },
-        );
+      case 'email-event': {
+        const body = job.data as ResendEvent;
+        return body.type === 'email.received'
+          ? this.handleEmailInbound(body)
+          : this.handleEmailEvent(body);
+      }
       default:
         this.logger.warn(`Unknown webhook job: ${job.name}`);
     }
@@ -273,6 +315,81 @@ export class WebhookEventsProcessor extends WorkerHost {
         .catch(() => undefined);
     }
     await this.recordCampaignEmailEvent(emailId, body.type);
+  }
+
+  /**
+   * Unified Inbox email (S2.1): a customer wrote to `<slug>@<inbound domain>` or replied to an
+   * email the business sent (Reply-To `reply+<businessId>@<inbound domain>`). The webhook carries
+   * only metadata, so the body is read from the provider by id. The text is stored as data.
+   */
+  private async handleEmailInbound(body: ResendEvent): Promise<void> {
+    const domain = this.config?.get<string>('EMAIL_INBOUND_DOMAIN');
+    const apiKey = this.config?.get<string>('EMAIL_PROVIDER_KEY');
+    const emailId = body.data?.email_id;
+    if (!domain || !apiKey || !emailId) return;
+    const recipients = [
+      ...(body.data?.to ?? []),
+      ...(body.data?.cc ?? []),
+      ...(body.data?.received_for ?? []),
+    ];
+    let businessId: string | null = null;
+    for (const address of recipients) {
+      const target = parseInboxAddress(address, domain);
+      if (!target) continue;
+      const business = await this.prisma.business.findFirst({
+        where:
+          'businessId' in target
+            ? { id: target.businessId }
+            : { slug: target.slug },
+        select: { id: true },
+      });
+      if (business) {
+        businessId = business.id;
+        break;
+      }
+    }
+    if (!businessId) {
+      this.logger.warn(
+        `Inbound email ${emailId} is not addressed to a known business inbox`,
+      );
+      return;
+    }
+
+    const { data: mail } = await axios.get<ResendReceivedEmail>(
+      `https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}`,
+      { headers: { Authorization: `Bearer ${apiKey}` }, timeout: 15_000 },
+    );
+    // Mail that fails DMARC claims a sender it cannot prove; it is not tied to a customer record.
+    if (mail.authentication?.dmarc === 'fail') {
+      this.logger.warn(`Inbound email ${emailId} failed DMARC; not added`);
+      return;
+    }
+    const from = parseMailbox(mail.from ?? body.data?.from ?? '');
+    if (!from.address) return;
+    const raw = mail.text?.trim() || (mail.html ? htmlToText(mail.html) : '');
+    const words = stripQuotedEmail(raw);
+    const subject = (mail.subject ?? body.data?.subject ?? '').trim();
+    const files =
+      mail.attachments?.length ?? body.data?.attachments?.length ?? 0;
+    const text = [
+      subject && !/^re:/i.test(subject) ? `Subject: ${subject}` : '',
+      words,
+      files
+        ? `(${files} attachment${files === 1 ? '' : 's'}, not shown in Noxtill)`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 20_000);
+    await this.inbox.ingest({
+      businessId,
+      channel: 'email',
+      contactHandle: from.address,
+      contactName: from.name ?? undefined,
+      text: text || '(empty email)',
+      externalKey: `email:${emailId}`,
+      receivedAt: mail.created_at ? new Date(mail.created_at) : undefined,
+    });
   }
 
   /**
