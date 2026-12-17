@@ -20,6 +20,7 @@ export const AD_ERROR_CODES = {
   AUDIENCE_NOT_FOUND: 'AD_AUDIENCE_NOT_FOUND',
   REVIEW_NOT_FOUND: 'AD_SOURCE_REVIEW_NOT_FOUND',
   UNKNOWN_SEGMENT: 'AD_UNKNOWN_SEGMENT',
+  PROVIDER_UPDATE_FAILED: 'AD_PROVIDER_UPDATE_FAILED',
 } as const;
 
 /** Real campaign stats shape (`AdCampaign.stats`) — `results` is the field `MarketingOverviewService` already reads; the rest are additive, not a breaking change to that existing shape. */

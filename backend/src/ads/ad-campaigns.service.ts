@@ -115,10 +115,10 @@ export class AdCampaignsService {
   }
 
   /**
-   * Campaign management actions (UPD-BE-130) — pause/resume/budget-adjust. Attempts the real
-   * provider-side change first (when connected, the connector supports it, and this campaign was
-   * actually pushed to the provider); the local row is always updated regardless, so a
-   * provider-side failure or an unsupported action never silently drops the change the caller asked for.
+   * Campaign management actions (UPD-BE-130) — pause/resume/budget-adjust. A campaign that was
+   * pushed to the provider is changed there first, and the local row follows only once the
+   * provider accepted it. A local draft (never pushed) changes locally. The budget is passed to the
+   * provider exactly as entered: Noxtill adds no markup and takes no share of ad spend.
    *
    * `userRole` real-enforces `AdSettings.requireApproval` (depth fix) — when on, only the owner
    * can move a campaign INTO `active` (pausing, and any other change, stays open to anyone with
@@ -144,7 +144,13 @@ export class AdCampaignsService {
 
     const connector = this.connectors.get(campaign.provider);
 
-    if (campaign.externalId && connector.updateCampaign) {
+    // A campaign that lives in the business's own ad account is changed there first. If that
+    // can't happen, nothing is changed here either: a budget or status shown in Noxtill must be
+    // the one the ad platform is actually running, never a local-only figure.
+    if (
+      campaign.externalId &&
+      (dto.status !== undefined || dto.dailyBudget !== undefined)
+    ) {
       const integration = await this.tenantPrisma.client.integration.findUnique(
         {
           where: {
@@ -152,25 +158,33 @@ export class AdCampaignsService {
           },
         },
       );
-      if (integration?.status === IntegrationStatus.connected) {
-        try {
-          const tokens = await this.integrations.getTokens(
-            businessId,
-            campaign.provider,
-          );
-          if (tokens) {
-            await connector.updateCampaign(
-              tokens,
-              campaign.externalId,
-              { status: dto.status, dailyBudget: dto.dailyBudget },
-              (campaign.providerMeta as Record<string, unknown>) ?? {},
-            );
-          }
-        } catch (error) {
-          this.logger.warn(
-            `Real campaign update failed for provider=${campaign.provider}, applying the change locally only: ${(error as Error).message}`,
-          );
-        }
+      const tokens =
+        integration?.status === IntegrationStatus.connected
+          ? await this.integrations.getTokens(businessId, campaign.provider)
+          : null;
+      if (!tokens || !connector.updateCampaign) {
+        throw new AppException(
+          AD_ERROR_CODES.PROVIDER_UPDATE_FAILED,
+          `Reconnect ${campaign.provider} to change this campaign; nothing was changed.`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      try {
+        await connector.updateCampaign(
+          tokens,
+          campaign.externalId,
+          { status: dto.status, dailyBudget: dto.dailyBudget },
+          (campaign.providerMeta as Record<string, unknown>) ?? {},
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Real campaign update failed for provider=${campaign.provider}: ${(error as Error).message}`,
+        );
+        throw new AppException(
+          AD_ERROR_CODES.PROVIDER_UPDATE_FAILED,
+          `${campaign.provider} did not accept the change, so nothing was changed. Try again shortly.`,
+          HttpStatus.BAD_GATEWAY,
+        );
       }
     }
 

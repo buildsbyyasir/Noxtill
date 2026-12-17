@@ -19,7 +19,7 @@ export function BuilderScreen() {
   const [goal, setGoal] = useState("Sales");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(products[0] || null);
   const [selectedAudience, setSelectedAudience] = useState<string>("");
-  const [budget, setBudget] = useState(1200);
+  const [budget, setBudget] = useState(20);
 
   // AI Creative generation state
   const [genState, setGenState] = useState<"idle" | "running" | "done">("idle");
@@ -455,9 +455,9 @@ export function BuilderScreen() {
             </div>
             <input
               type="range"
-              min={300}
-              max={10000}
-              step={100}
+              min={5}
+              max={1000}
+              step={5}
               value={budget}
               onChange={(e) => setBudget(Number(e.target.value))}
               aria-label="Daily budget"
