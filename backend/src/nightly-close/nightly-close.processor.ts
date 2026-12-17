@@ -5,7 +5,10 @@ import { Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NightlyCloseService } from './nightly-close.service';
 import { NIGHTLY_CLOSE_QUEUE } from './nightly-close.constants';
-import { decideClose } from './nightly-close-schedule.util';
+import {
+  decideClose,
+  scheduledBusinessFilter,
+} from './nightly-close-schedule.util';
 
 interface NightlyCloseJobData {
   businessId?: string;
@@ -56,7 +59,11 @@ export class NightlyCloseProcessor extends WorkerHost {
   }
 
   private async handleTick(): Promise<void> {
+    const only = scheduledBusinessFilter(
+      process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS,
+    );
     const businesses = await this.prisma.business.findMany({
+      where: only ? { id: { in: [...only] } } : undefined,
       select: { id: true, timezone: true, nightlyCloseTime: true },
     });
 

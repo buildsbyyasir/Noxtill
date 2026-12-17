@@ -87,3 +87,19 @@ export function decideClose(params: {
   }
   return { action: 'skip' };
 }
+
+/**
+ * `NIGHTLY_CLOSE_ONLY_BUSINESS_IDS` (comma-separated) limits the scheduled close to those
+ * businesses. Unset or blank means every business, as before. It exists so an unattended trial
+ * run on a shared server reaches only a seeded test business and never a real owner's phone.
+ * "Send test now" is not affected.
+ */
+export function scheduledBusinessFilter(
+  raw: string | undefined,
+): ReadonlySet<string> | null {
+  const ids = (raw ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return ids.length ? new Set(ids) : null;
+}

@@ -27,7 +27,7 @@ describe('NightlyCloseProcessor tick (gate 16)', () => {
       prisma as unknown as PrismaService,
       service as unknown as NightlyCloseService,
     );
-    return { processor, queue, service };
+    return { processor, queue, service, prisma };
   }
 
   it('queues each business for its own local day with retries and a per-day job id', async () => {
@@ -63,6 +63,37 @@ describe('NightlyCloseProcessor tick (gate 16)', () => {
     ]);
     await logged.processor.process({ name: 'tick', data: {} } as Job);
     expect(logged.queue.add).not.toHaveBeenCalled();
+  });
+
+  it('limits the scheduled close to the listed test businesses when the allowlist is set', async () => {
+    const saved = process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS;
+    process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS = ' test-biz , ';
+    try {
+      const { processor, prisma } = build([]);
+      await processor.process({ name: 'tick', data: {} } as Job);
+      expect(prisma.business.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['test-biz'] } } }),
+      );
+    } finally {
+      if (saved === undefined)
+        delete process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS;
+      else process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS = saved;
+    }
+  });
+
+  it('scans every business when the allowlist is unset', async () => {
+    const saved = process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS;
+    delete process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS;
+    try {
+      const { processor, prisma } = build([]);
+      await processor.process({ name: 'tick', data: {} } as Job);
+      expect(prisma.business.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: undefined }),
+      );
+    } finally {
+      if (saved !== undefined)
+        process.env.NIGHTLY_CLOSE_ONLY_BUSINESS_IDS = saved;
+    }
   });
 
   it('a run job sends the queued local day as a scheduled close', async () => {
