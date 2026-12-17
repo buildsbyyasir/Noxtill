@@ -2,7 +2,7 @@ import { ClsService } from 'nestjs-cls';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { CLS_KEY_BUSINESS_ID } from '../common/tenancy/tenant.constants';
-import { CouponsService, CouponTxClient } from './coupons.service';
+import { CouponsService } from './coupons.service';
 import { AppException } from '../common/filters/app.exception';
 
 class FakeClsService {
@@ -119,25 +119,13 @@ describe('CouponsService (UPD-BE-029)', () => {
     });
 
     await expect(
-      service.validateAndApply(
-        businessId,
-        coupon.code,
-        50,
-        undefined,
-        prisma as unknown as CouponTxClient,
-      ),
+      service.validateAndApply(businessId, coupon.code, 50, undefined, prisma),
     ).rejects.toBeInstanceOf(AppException);
   });
 
   it('rejects an unknown code, an inactive coupon, and an expired coupon', async () => {
     await expect(
-      service.validateAndApply(
-        businessId,
-        'NOT-REAL',
-        100,
-        undefined,
-        prisma as unknown as CouponTxClient,
-      ),
+      service.validateAndApply(businessId, 'NOT-REAL', 100, undefined, prisma),
     ).rejects.toBeInstanceOf(AppException);
 
     const inactive = await service.create(businessId, {
@@ -152,7 +140,7 @@ describe('CouponsService (UPD-BE-029)', () => {
         inactive.code,
         100,
         undefined,
-        prisma as unknown as CouponTxClient,
+        prisma,
       ),
     ).rejects.toBeInstanceOf(AppException);
 
@@ -168,7 +156,7 @@ describe('CouponsService (UPD-BE-029)', () => {
         expired.code,
         100,
         undefined,
-        prisma as unknown as CouponTxClient,
+        prisma,
       ),
     ).rejects.toBeInstanceOf(AppException);
   });
@@ -188,13 +176,7 @@ describe('CouponsService (UPD-BE-029)', () => {
       prisma,
     );
     await expect(
-      service.validateAndApply(
-        businessId,
-        coupon.code,
-        100,
-        undefined,
-        prisma as unknown as CouponTxClient,
-      ),
+      service.validateAndApply(businessId, coupon.code, 100, undefined, prisma),
     ).rejects.toBeInstanceOf(AppException);
 
     const perCustomerCoupon = await service.create(businessId, {
@@ -210,7 +192,7 @@ describe('CouponsService (UPD-BE-029)', () => {
         perCustomerCoupon.code,
         100,
         undefined,
-        prisma as unknown as CouponTxClient,
+        prisma,
       ),
     ).rejects.toBeInstanceOf(AppException);
 

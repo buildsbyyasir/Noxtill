@@ -72,8 +72,10 @@ async function bootstrap() {
   // unchanged for listed origins and for requests with no Origin header (no CORS headers,
   // as before). The allow-list itself is unchanged.
   app.enableCors({
-    origin: (origin, callback) =>
-      callback(null, isAllowedOrigin(origin, corsAllowlist)),
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => callback(null, isAllowedOrigin(origin, corsAllowlist)),
     credentials: true,
     exposedHeaders: ['Content-Disposition', 'X-Row-Count', 'X-Request-Id'],
   });
