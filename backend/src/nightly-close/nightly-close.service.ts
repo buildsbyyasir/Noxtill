@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { LocaleService } from '../common/localization/locale.service';
 import { SendGateService } from '../messaging/send-gate.service';
@@ -15,6 +16,16 @@ import {
   NightlyCloseSection,
 } from './nightly-close-sections.constants';
 import { UpdateNightlyCloseDto } from './dto/update-nightly-close.dto';
+import { localDateString } from './nightly-close-schedule.util';
+
+/** One channel's outcome for one night: `messageId` links to the Message row the provider worker
+ * later marks sent / delivered / failed, so history shows real delivery, not just "queued". */
+export interface NightlyCloseChannelResult {
+  channel: MessageChannel;
+  status: 'sent' | 'failed';
+  error?: string;
+  messageId?: string;
+}
 
 function dayBounds(date: Date): { start: Date; end: Date } {
   const start = new Date(
@@ -37,7 +48,44 @@ export class NightlyCloseService {
     private readonly locale: LocaleService,
     private readonly sendGate: SendGateService,
     private readonly voiceCall: NightlyCloseVoiceCallService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  /** Today's date on the business's own wall clock, as a UTC-midnight Date (the form every
+   * per-day query and the delivery log use). */
+  private async localToday(businessId: string): Promise<Date> {
+    const business = await this.prisma.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: { timezone: true },
+    });
+    return new Date(`${localDateString(business.timezone)}T00:00:00.000Z`);
+  }
+
+  /** The screen the message links to — absolute, because a relative path in a WhatsApp or email
+   * message opens nothing. */
+  private deepLinkFor(dateStr: string): string {
+    const base = (
+      this.config?.get<string>('FRONTEND_URL') ??
+      process.env.FRONTEND_URL ??
+      ''
+    ).replace(/\/$/, '');
+    return `${base}/dashboard/nightly-close?date=${dateStr}`;
+  }
+
+  /** One short sentence of what needs the owner's attention, built only from the day's figures.
+   * Never empty: a WhatsApp template parameter can't be. */
+  private alertsSummaryFor(data: NightlyCloseData): string {
+    const alerts: string[] = [];
+    if (data.lowStockProducts.length > 0) {
+      alerts.push(`${data.lowStockProducts.length} low-stock item(s)`);
+    }
+    if (data.openFeedbackCount > 0) {
+      alerts.push(`${data.openFeedbackCount} open complaint(s)`);
+    }
+    return alerts.length > 0
+      ? `Needs attention: ${alerts.join(', ')}. `
+      : 'No alerts. ';
+  }
 
   async composeDayData(
     businessId: string,
@@ -111,12 +159,16 @@ export class NightlyCloseService {
   /** UPD-BE-083: every attempt is logged (upserted per business+date), success or failure, so a failed delivery is visible rather than silently absent from history. */
   async composeAndSend(
     businessId: string,
-    date: Date = new Date(),
+    date?: Date,
+    options: { scheduled?: boolean } = {},
   ): Promise<void> {
     const business = await this.prisma.business.findUniqueOrThrow({
       where: { id: businessId },
     });
-    const closeDate = new Date(date.toISOString().slice(0, 10));
+    // The close is for the business's own calendar day — never the server's UTC date.
+    date ??= new Date(`${localDateString(business.timezone)}T00:00:00.000Z`);
+    const dateStr = date.toISOString().slice(0, 10);
+    const closeDate = new Date(dateStr);
 
     const owner = await this.prisma.businessUser.findFirst({
       where: { businessId, role: Role.owner },
@@ -134,7 +186,7 @@ export class NightlyCloseService {
     let customBody: string;
     let variables: Record<string, string>;
     try {
-      const deepLink = `/day/${date.toISOString().slice(0, 10)}`;
+      const deepLink = this.deepLinkFor(dateStr);
       data = await this.composeDayData(businessId, date);
       customBody = this.composeMessageBody(data, config, business, deepLink);
       variables = {
@@ -143,7 +195,7 @@ export class NightlyCloseService {
         ordersCount: String(data.ordersCount),
         revenue: this.locale.formatCurrency(data.revenue, business),
         grossProfit: this.locale.formatCurrency(data.grossProfit, business),
-        alertsSummary: '',
+        alertsSummary: this.alertsSummaryFor(data),
         deepLink,
       };
     } catch (error) {
@@ -161,14 +213,10 @@ export class NightlyCloseService {
       throw error;
     }
 
-    const results: {
-      channel: MessageChannel;
-      status: 'sent' | 'failed';
-      error?: string;
-    }[] = [];
+    const results: NightlyCloseChannelResult[] = [];
     for (const channel of effectiveChannels) {
       try {
-        await this.sendGate.send({
+        const message = await this.sendGate.send({
           businessId,
           templateKey: 'nightly_close',
           to: {
@@ -183,8 +231,13 @@ export class NightlyCloseService {
           // `customBody` whenever it's set, which it always is here now sections are configurable.
           variables,
           customBody,
+          // A scheduled night is sent at most once per channel, even when the queue retries the
+          // job after another channel failed. "Send test now" is deliberately repeatable.
+          idempotencyKey: options.scheduled
+            ? `nightly-close:${dateStr}:${channel}`
+            : undefined,
         });
-        results.push({ channel, status: 'sent' });
+        results.push({ channel, status: 'sent', messageId: message?.id });
       } catch (error) {
         results.push({
           channel,
@@ -196,6 +249,11 @@ export class NightlyCloseService {
 
     await this.logDelivery(businessId, closeDate, results);
 
+    const allFailed = results.every((r) => r.status === 'failed');
+    if (allFailed) {
+      throw new Error(results[0]?.error ?? 'All channels failed');
+    }
+
     // Voice note (fix-it) — a real outbound Twilio call reading the close aloud, best-effort and
     // additional to the channel sends above; it never affects `results`/the thrown error below.
     if (config.voiceNoteEnabled && owner.user.phone) {
@@ -205,21 +263,12 @@ export class NightlyCloseService {
         config.voiceId,
       );
     }
-
-    const allFailed = results.every((r) => r.status === 'failed');
-    if (allFailed) {
-      throw new Error(results[0]?.error ?? 'All channels failed');
-    }
   }
 
   private async logDelivery(
     businessId: string,
     closeDate: Date,
-    results: {
-      channel: MessageChannel;
-      status: 'sent' | 'failed';
-      error?: string;
-    }[],
+    results: NightlyCloseChannelResult[],
   ): Promise<void> {
     // Primary channel/status/error columns stay single-valued for full backward compatibility with
     // existing history rows and the Close-history table; `channelResults` carries the real
@@ -239,31 +288,25 @@ export class NightlyCloseService {
         channel: primary.channel,
         status: anySent ? 'sent' : 'failed',
         error: combinedError || undefined,
-        channelResults:
-          results.length > 1
-            ? (results as unknown as Prisma.InputJsonValue)
-            : undefined,
+        channelResults: results as unknown as Prisma.InputJsonValue,
       },
       update: {
         channel: primary.channel,
         status: anySent ? 'sent' : 'failed',
         error: combinedError || null,
-        channelResults:
-          results.length > 1
-            ? (results as unknown as Prisma.InputJsonValue)
-            : Prisma.JsonNull,
+        channelResults: results as unknown as Prisma.InputJsonValue,
       },
     });
   }
 
   /** UPD-BE-083: real preview — composes tonight's close without sending it. */
-  preview(businessId: string): Promise<NightlyCloseData> {
-    return this.composeDayData(businessId, new Date());
+  async preview(businessId: string): Promise<NightlyCloseData> {
+    return this.composeDayData(businessId, await this.localToday(businessId));
   }
 
   /** UPD-BE-083: "Send test now" — bypasses the schedule and sends immediately. */
-  testSend(businessId: string): Promise<void> {
-    return this.composeAndSend(businessId, new Date());
+  async testSend(businessId: string): Promise<void> {
+    return this.composeAndSend(businessId, await this.localToday(businessId));
   }
 
   /** UPD-BE-083: history table — real per-day sales/profit joined with the real delivery log. */
@@ -288,9 +331,44 @@ export class NightlyCloseService {
       take: 90,
     });
 
+    // The send gate only queues a message; the provider worker later marks the Message row
+    // sent / delivered / read / failed. Read those rows so a queued-then-failed WhatsApp shows as
+    // failed in history instead of "sent".
+    const messageIds = logs.flatMap((log) =>
+      ((log.channelResults as NightlyCloseChannelResult[] | null) ?? [])
+        .map((r) => r.messageId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const messages = messageIds.length
+      ? await this.prisma.message.findMany({
+          where: { businessId, id: { in: messageIds } },
+          select: { id: true, status: true },
+        })
+      : [];
+    const messageStatus = new Map(messages.map((m) => [m.id, m.status]));
+
     return Promise.all(
       logs.map(async (log) => {
         const data = await this.composeDayData(businessId, log.closeDate);
+        const channelResults = (
+          (log.channelResults as NightlyCloseChannelResult[] | null) ?? []
+        ).map((r) => {
+          const providerStatus = r.messageId
+            ? messageStatus.get(r.messageId)
+            : undefined;
+          return {
+            ...r,
+            providerStatus: providerStatus ?? null,
+            status:
+              providerStatus === 'failed' ? ('failed' as const) : r.status,
+          };
+        });
+        const delivered =
+          channelResults.length === 0
+            ? log.status
+            : channelResults.some((r) => r.status === 'sent')
+              ? 'sent'
+              : 'failed';
         return {
           date: log.closeDate,
           sales: data.ordersCount,
@@ -299,16 +377,14 @@ export class NightlyCloseService {
           newReviews: data.newReviewsCount,
           bookingsTomorrow: data.appointmentsTomorrowCount,
           creditRecovered: data.creditPaymentsTodayTotal,
-          deliveryStatus: log.status,
-          deliveryError: log.error,
+          deliveryStatus: delivered,
+          deliveryError:
+            log.error ??
+            (delivered === 'failed' && log.status === 'sent'
+              ? 'The provider could not deliver the message'
+              : null),
           channel: log.channel,
-          channelResults: log.channelResults as
-            | {
-                channel: MessageChannel;
-                status: 'sent' | 'failed';
-                error?: string;
-              }[]
-            | null,
+          channelResults: channelResults.length > 0 ? channelResults : null,
         };
       }),
     );

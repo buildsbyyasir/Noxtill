@@ -10,6 +10,11 @@ export interface ChannelSendParams {
   locale: string;
   businessId: string;
   customerId?: string;
+  /**
+   * Positional body parameters for a pre-approved WhatsApp template send (outside the 24h
+   * window), in the order the registry copy lists its `{{variables}}`. Other channels ignore it.
+   */
+  templateParams?: string[];
 }
 
 /** Common contract every channel adapter (WhatsApp/SMS/Email) implements — spec §3.1. */

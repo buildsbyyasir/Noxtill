@@ -123,4 +123,36 @@ describe('MessageWorkerProcessor (UPD-BE-092 fix-it — custom message text)', (
       }),
     );
   });
+  it('passes the template variables to the sender in the registry copy order (WhatsApp template params)', async () => {
+    const { processor, whatsapp } = buildProcessor({
+      channel: 'whatsapp',
+      templateKey: 'nightly_close',
+      payload: {
+        businessName: 'Glow',
+        dateLabel: '17 Dec',
+        ordersCount: '3',
+        revenue: '$90.00',
+        grossProfit: '$40.00',
+        alertsSummary: 'No alerts. ',
+        deepLink: 'https://app.example.com/dashboard/nightly-close',
+        __to: '+15550000000',
+      },
+    } as never);
+    await processor.process({ data: { messageId: 'msg-1' } } as Job<{
+      messageId: string;
+    }>);
+    expect(whatsapp.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateParams: [
+          'Glow',
+          '17 Dec',
+          '3',
+          '$90.00',
+          '$40.00',
+          'No alerts. ',
+          'https://app.example.com/dashboard/nightly-close',
+        ],
+      }),
+    );
+  });
 });
