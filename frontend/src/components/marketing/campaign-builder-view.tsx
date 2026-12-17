@@ -7,7 +7,7 @@ import { Check, Sparkles } from "lucide-react";
 import { fetchSegments } from "@/lib/segments-api";
 import { fetchAudienceCount, fetchQuotaUsage, createCampaign, fetchCampaigns, draftCampaignMessage } from "@/lib/campaigns-api";
 import { fetchCoupons, type Coupon } from "@/lib/coupons-api";
-import { createEmailCampaign, fetchEmailCampaigns, fetchEmailListHealth } from "@/lib/email-marketing-api";
+import { createEmailCampaign, fetchEmailCampaigns, fetchEmailListHealth, fetchEmailSenderStatus } from "@/lib/email-marketing-api";
 import { VARIABLE_CHIPS } from "@/lib/campaigns";
 import { useSession } from "@/lib/session";
 import { ApiError } from "@/lib/api-client";
@@ -57,6 +57,7 @@ export function CampaignBuilderView() {
   const { data: audienceCount } = useQuery({ queryKey: ["audience-count", audienceKey], queryFn: () => fetchAudienceCount(audienceKey) });
   const { data: quota } = useQuery({ queryKey: ["quota-usage"], queryFn: fetchQuotaUsage, enabled: channel === "WhatsApp" });
   const { data: listHealth } = useQuery({ queryKey: ["email-list-health"], queryFn: fetchEmailListHealth, enabled: channel === "Email" });
+  const { data: senderStatus } = useQuery({ queryKey: ["email-sender-status"], queryFn: fetchEmailSenderStatus, enabled: channel === "Email" });
   const { data: waCampaigns = [] } = useQuery({ queryKey: ["campaigns"], queryFn: fetchCampaigns });
   const { data: emailCampaigns = [] } = useQuery({ queryKey: ["email-campaigns"], queryFn: fetchEmailCampaigns });
 
@@ -83,15 +84,33 @@ export function CampaignBuilderView() {
     channel === "WhatsApp"
       ? { label: "Within monthly message quota", ok: quotaOk, note: quota ? `${quota.used} of ${quota.quota} used this month` : "Loading quota…" }
       : { label: "Suppression list respected", ok: true, note: listHealth ? `${listHealth.subscribed} subscribed, ${listHealth.unsubscribed} unsubscribed (skipped automatically)` : "Loading…" },
+    ...(channel === "Email"
+      ? [
+          { label: "Subject line written", ok: subject.trim().length > 0, note: subject.trim() ? `"${subject.trim()}"` : "An email needs a subject line" },
+          {
+            label: "Sends from its own marketing domain",
+            ok: !!senderStatus?.ready,
+            note: !senderStatus
+              ? "Checking…"
+              : senderStatus.ready
+                ? `Sends from ${senderStatus.sendingDomain}, kept apart from sign-in codes and receipts`
+                : senderStatus.problem ?? "Marketing email isn't set up yet",
+          },
+        ]
+      : []),
     { label: "No duplicate send to this audience this week", ok: !duplicateThisWeek, note: duplicateThisWeek ? "A campaign already went to this audience in the last 7 days" : "No overlapping campaign found" },
   ];
   const critical = qaChecks.filter((c) => !c.ok).length;
 
+  // {{couponCode}} is filled in here, from the coupon the builder re-validated above; the server
+  // fills {{customerName}} and {{businessName}} per recipient.
+  const withCoupon = (text: string) => text.replace(/\{\{\s*couponCode\s*\}\}/g, selectedCoupon?.code ?? "");
+
   const mutation = useMutation({
     mutationFn: (): Promise<unknown> =>
       channel === "WhatsApp"
-        ? createCampaign({ segment: audienceKey, body, scheduledFor: timing === "schedule" && scheduledFor ? new Date(scheduledFor).toISOString() : undefined })
-        : createEmailCampaign({ segment: audienceKey, subject, body }),
+        ? createCampaign({ segment: audienceKey, body: withCoupon(body), scheduledFor: timing === "schedule" && scheduledFor ? new Date(scheduledFor).toISOString() : undefined })
+        : createEmailCampaign({ segment: audienceKey, subject, body: withCoupon(body) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["campaigns"] });
       queryClient.invalidateQueries({ queryKey: ["email-campaigns"] });

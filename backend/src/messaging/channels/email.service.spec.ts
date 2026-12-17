@@ -1,6 +1,28 @@
 import axios from 'axios';
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from './email.service';
+import { MarketingMailerService } from '../../common/mail/marketing-mailer.service';
+import type { PrismaService } from '../../prisma/prisma.service';
+import { AppException } from '../../common/filters/app.exception';
+
+const businessRow = {
+  name: 'Lumen Salon',
+  address: '12 Main St',
+  city: 'Phoenix',
+  country: 'US',
+  email: 'owner@lumen.example',
+};
+const fakePrisma = {
+  business: { findUniqueOrThrow: jest.fn().mockResolvedValue(businessRow) },
+} as unknown as PrismaService;
+const build = (cfg: Record<string, string>) => {
+  const config = new ConfigService(cfg);
+  return new EmailService(
+    config,
+    new MarketingMailerService(config),
+    fakePrisma,
+  );
+};
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -8,11 +30,11 @@ const mockedAxios = axios as jest.Mocked<typeof axios>;
 describe('EmailService (BE-017)', () => {
   it('posts to the Resend API and returns the id as providerRef', async () => {
     mockedAxios.post.mockResolvedValue({ data: { id: 'msg-123' } });
-    const config = new ConfigService({
+    mockedAxios.post.mockClear();
+    const service = build({
       EMAIL_PROVIDER_KEY: 're-token',
       EMAIL_FROM_ADDRESS: 'hello@noxtill.app',
     });
-    const service = new EmailService(config);
 
     const result = await service.send({
       to: 'customer@example.com',
@@ -37,5 +59,77 @@ describe('EmailService (BE-017)', () => {
         }),
       }),
     );
+  });
+
+  describe('marketing category (seam C14)', () => {
+    const cfg = {
+      EMAIL_PROVIDER_KEY: 're-token',
+      EMAIL_FROM_ADDRESS: 'hello@noxtill.app',
+      MARKETING_EMAIL_FROM_ADDRESS: 'news@mail.noxtill.app',
+      EMAIL_UNSUBSCRIBE_SECRET: 'test-unsub-secret-0123456789',
+      FRONTEND_URL: 'https://noxtill.example',
+    };
+
+    it('sends marketing email from the marketing domain with an unsubscribe link and headers', async () => {
+      mockedAxios.post.mockReset();
+      mockedAxios.post.mockResolvedValue({ data: { id: 'mk-9' } });
+      const result = await build(cfg).send({
+        to: 'customer@example.com',
+        text: '20% off this week',
+        templateKey: 'campaign_message',
+        locale: 'en',
+        businessId: 'biz-1',
+        category: 'marketing',
+      });
+      expect(result.providerRef).toBe('mk-9');
+      const [, payload] = mockedAxios.post.mock.calls[0] as [
+        string,
+        { from: string; text: string; headers: Record<string, string> },
+      ];
+      expect(payload.from).toBe('Lumen Salon <news@mail.noxtill.app>');
+      expect(payload.text).toContain(
+        'https://noxtill.example/unsubscribe?token=',
+      );
+      expect(payload.text).toContain('12 Main St, Phoenix, US');
+      expect(payload.headers['List-Unsubscribe']).toContain(
+        'https://noxtill.example/api/v1/integrations/email/unsubscribe?token=',
+      );
+    });
+
+    it('never falls back to the transactional sender when marketing is not configured', async () => {
+      mockedAxios.post.mockReset();
+      const { MARKETING_EMAIL_FROM_ADDRESS: _omit, ...rest } = cfg;
+      void _omit;
+      await expect(
+        build(rest).send({
+          to: 'customer@example.com',
+          text: 'promo',
+          templateKey: 'campaign_message',
+          locale: 'en',
+          businessId: 'biz-1',
+          category: 'marketing',
+        }),
+      ).rejects.toBeInstanceOf(AppException);
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('keeps utility mail on the transactional sender', async () => {
+      mockedAxios.post.mockReset();
+      mockedAxios.post.mockResolvedValue({ data: { id: 'tx-1' } });
+      await build(cfg).send({
+        to: 'customer@example.com',
+        text: 'Your receipt',
+        templateKey: 'receipt',
+        locale: 'en',
+        businessId: 'biz-1',
+        category: 'utility',
+      });
+      const [, payload] = mockedAxios.post.mock.calls[0] as [
+        string,
+        { from: string },
+      ];
+      expect(payload.from).toBe('hello@noxtill.app');
+    });
   });
 });

@@ -34,7 +34,11 @@ export class CampaignsService {
     });
 
     const { members } = await this.segments.getSegment(dto.segment);
-    const eligible = members.filter((m) => !m.optedOut);
+    // Unsubscribe honoured globally: opted-out customers and those who withdrew marketing consent
+    // (customer portal, or an email unsubscribe) are never reached by a campaign on any channel.
+    const eligible = members.filter(
+      (m) => !m.optedOut && m.consentMarketing !== false,
+    );
     if (eligible.length === 0) {
       throw new AppException(
         MARKETING_ERROR_CODES.EMPTY_SEGMENT,
@@ -63,10 +67,11 @@ export class CampaignsService {
 
     let sentCount = 0;
     for (const customer of eligible) {
-      const personalizedBody = dto.body.replace(
-        /{{\s*customerName\s*}}/g,
-        customer.name,
-      );
+      const personalizedBody = dto.body
+        .replace(/{{\s*customerName\s*}}/g, customer.name)
+        .replace(/{{\s*businessName\s*}}/g, business.name)
+        // Filled by the builder from a re-validated coupon; never sent as a raw placeholder.
+        .replace(/{{\s*couponCode\s*}}/g, '');
       await this.sendGate
         .send({
           businessId,

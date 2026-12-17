@@ -72,6 +72,7 @@ export class MessageWorkerProcessor extends WorkerHost {
       locale: message.locale,
       businessId: message.businessId,
       customerId: message.customerId ?? undefined,
+      category: message.category,
     });
 
     await this.prisma.message.update({

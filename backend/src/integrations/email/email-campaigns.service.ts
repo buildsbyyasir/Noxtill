@@ -1,24 +1,44 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
 import { TenantPrismaService } from '../../common/tenancy/tenant-prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { SegmentsService } from '../../customers/segments.service';
 import { AppException } from '../../common/filters/app.exception';
-import { signPayload, verifyPayload } from '../signed-token.util';
+import { MarketingMailerService } from '../../common/mail/marketing-mailer.service';
+import { bareAddress } from '../../common/mail/email-domain.util';
+import { verifyPayload } from '../signed-token.util';
 import { CreateEmailCampaignDto } from './dto/create-email-campaign.dto';
+import { suppressedAddresses } from './email-suppression.util';
+import {
+  EMAIL_CAMPAIGN_ERROR_CODES,
+  type SenderIdentity,
+  type UnsubscribePayload,
+  renderMarketingBodies,
+  senderIdentity,
+  unsubscribeLinks,
+  unsubscribeSecret,
+} from './marketing-email.util';
+
+export { EMAIL_CAMPAIGN_ERROR_CODES } from './marketing-email.util';
+
+/** Fills the builder's placeholders; anything the server can't fill truthfully is left out. */
+function personalize(
+  body: string,
+  customerName: string | undefined,
+  businessName: string,
+): string {
+  return body
+    .replace(/{{\s*customerName\s*}}/g, customerName?.trim() || 'there')
+    .replace(/{{\s*businessName\s*}}/g, businessName)
+    .replace(/{{\s*couponCode\s*}}/g, '');
+}
 import { EmailEventType, Prisma } from '@prisma/client';
 
-interface UnsubscribePayload {
-  email: string;
-  businessId: string;
-  campaignId: string;
-}
-
 /**
- * Marketing bulk email (BE-083) — mirrors `marketing/campaigns.service.ts`'s real segment-fan-out
- * pattern, but sends via Resend directly (same shape as the transactional
- * `messaging/channels/email.service.ts`) instead of the WhatsApp/SMS send-gate, since email
- * marketing has its own quota-free suppression-list model rather than the messaging quota.
+ * Email & Campaign Marketing (BE-083, seam C14). Sends through `MarketingMailerService`, which only
+ * ever uses the separate marketing sender domain, never the transactional one. Every email carries
+ * the business's postal address, an unsubscribe link and RFC 8058 one-click unsubscribe headers,
+ * and nothing goes to an address on the business's suppression list.
  */
 @Injectable()
 export class EmailCampaignsService {
@@ -28,10 +48,56 @@ export class EmailCampaignsService {
     private readonly tenantPrisma: TenantPrismaService,
     private readonly segments: SegmentsService,
     private readonly config: ConfigService,
+    private readonly mailer: MarketingMailerService,
+    private readonly prisma: PrismaService,
   ) {}
 
+  /** Whether marketing email can send right now, for the campaign builder to show before a send. */
+  senderStatus() {
+    const status = this.mailer.status();
+    let unsubscribeReady = true;
+    try {
+      unsubscribeSecret(this.config);
+    } catch {
+      unsubscribeReady = false;
+    }
+    return {
+      ready: status.configured && unsubscribeReady,
+      sendingDomain: status.marketingDomain,
+      separatedFromTransactional: status.separated,
+      problem:
+        status.problem ??
+        (unsubscribeReady
+          ? null
+          : 'Marketing email is switched off until unsubscribe links can be signed.'),
+    };
+  }
+
   async create(businessId: string, dto: CreateEmailCampaignDto) {
+    // Fail before anything is written: a campaign row with 0 sent and no reason helps nobody.
+    this.mailer.assertReady();
+    unsubscribeSecret(this.config);
+    const identity = await senderIdentity(this.prisma, businessId);
+
     const { members } = await this.segments.getSegment(dto.segment);
+    // One email per address, however many customer records share it.
+    const addresses = new Map<string, string>();
+    for (const member of members) {
+      const address = bareAddress(member.email);
+      if (address && !addresses.has(address))
+        addresses.set(address, member.name);
+    }
+    const suppressed = await suppressedAddresses(this.prisma, businessId, [
+      ...addresses.keys(),
+    ]);
+    const eligible = [...addresses.keys()].filter((a) => !suppressed.has(a));
+    if (eligible.length === 0) {
+      throw new AppException(
+        EMAIL_CAMPAIGN_ERROR_CODES.EMPTY_AUDIENCE,
+        'Nobody in this audience can be emailed: they have no email address, or they unsubscribed.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
 
     const campaign = await this.tenantPrisma.client.emailCampaign.create({
       data: {
@@ -41,20 +107,17 @@ export class EmailCampaignsService {
       } as Prisma.EmailCampaignUncheckedCreateInput,
     });
 
-    const eligible: { email: string }[] = [];
-    for (const member of members) {
-      if (!member.email) continue;
-      const suppressed = await this.isSuppressed(businessId, member.email);
-      if (!suppressed) eligible.push({ email: member.email });
-    }
-
     let sentCount = 0;
-    for (const recipient of eligible) {
+    for (const email of eligible) {
       const sent = await this.sendOne(
         businessId,
         campaign.id,
-        dto,
-        recipient.email,
+        {
+          ...dto,
+          body: personalize(dto.body, addresses.get(email), identity.name),
+        },
+        email,
+        identity,
       );
       if (sent) sentCount += 1;
     }
@@ -78,7 +141,7 @@ export class EmailCampaignsService {
     });
     if (!campaign) {
       throw new AppException(
-        'EMAIL_CAMPAIGN_NOT_FOUND',
+        EMAIL_CAMPAIGN_ERROR_CODES.NOT_FOUND,
         'Email campaign not found',
         HttpStatus.NOT_FOUND,
       );
@@ -102,56 +165,81 @@ export class EmailCampaignsService {
   }
 
   async listHealth(businessId: string) {
-    const [subscribedCustomers, unsubscribed] = await Promise.all([
+    const [subscribedCustomers, unsubscribed, bounced] = await Promise.all([
       this.tenantPrisma.client.customer.count({
-        where: { businessId, email: { not: null }, optedOut: false },
+        where: {
+          businessId,
+          email: { not: null },
+          optedOut: false,
+          consentMarketing: true,
+        },
       }),
       this.tenantPrisma.client.emailEvent.count({
         where: { type: EmailEventType.unsub, emailCampaign: { businessId } },
       }),
+      // Bounces are recorded by the email webhook (see WebhookEventsProcessor.handleEmailEvent).
+      this.tenantPrisma.client.emailEvent.count({
+        where: { type: EmailEventType.bounce, emailCampaign: { businessId } },
+      }),
     ]);
-    // Bounces are recorded by the email webhook (see WebhookEventsProcessor.handleEmailEvent).
-    const bounced = await this.tenantPrisma.client.emailEvent.count({
-      where: { type: EmailEventType.bounce, emailCampaign: { businessId } },
-    });
     return { subscribed: subscribedCustomers, unsubscribed, bounced };
   }
 
-  /** Verifies a signed unsubscribe link and records the suppression. Public — no auth available at this point. */
-  async unsubscribe(token: string): Promise<{ ok: boolean }> {
-    const payload = verifyPayload<UnsubscribePayload>(
-      token,
-      this.unsubscribeSecret(),
-    );
-    if (!payload) {
+  /**
+   * Verifies a signed unsubscribe link and suppresses the address for every future marketing
+   * email from that business, on every channel. Public — no auth available at this point — so it
+   * uses the raw client with the business id taken only from the verified token.
+   */
+  async unsubscribe(token: string | undefined): Promise<{ ok: boolean }> {
+    let secret: string;
+    try {
+      secret = unsubscribeSecret(this.config);
+    } catch {
+      secret = '';
+    }
+    const payload =
+      secret && token ? verifyPayload<UnsubscribePayload>(token, secret) : null;
+    const email = bareAddress(payload?.email);
+    if (!payload || !email || typeof payload.businessId !== 'string') {
       throw new AppException(
-        'INVALID_UNSUBSCRIBE_TOKEN',
+        EMAIL_CAMPAIGN_ERROR_CODES.INVALID_UNSUBSCRIBE_TOKEN,
         'This unsubscribe link is invalid or has expired.',
         HttpStatus.BAD_REQUEST,
       );
     }
-    await this.tenantPrisma.client.emailEvent.create({
-      data: {
-        emailCampaignId: payload.campaignId,
-        recipient: payload.email,
-        type: EmailEventType.unsub,
-      },
-    });
-    return { ok: true };
-  }
 
-  private async isSuppressed(
-    businessId: string,
-    email: string,
-  ): Promise<boolean> {
-    const priorUnsub = await this.tenantPrisma.client.emailEvent.findFirst({
-      where: {
-        type: EmailEventType.unsub,
-        recipient: email,
-        emailCampaign: { businessId },
-      },
+    const campaign = payload.campaignId
+      ? await this.prisma.emailCampaign.findFirst({
+          where: { id: payload.campaignId, businessId: payload.businessId },
+          select: { id: true },
+        })
+      : null;
+    // Opting out the matching customers is what carries the unsubscribe to every other campaign
+    // and channel (send gate, WhatsApp/SMS campaigns falling back to email).
+    await this.prisma.customer.updateMany({
+      where: { businessId: payload.businessId, email },
+      data: { optedOut: true },
     });
-    return !!priorUnsub;
+    if (campaign) {
+      const already = await this.prisma.emailEvent.findFirst({
+        where: {
+          emailCampaignId: campaign.id,
+          recipient: email,
+          type: EmailEventType.unsub,
+        },
+        select: { id: true },
+      });
+      if (!already) {
+        await this.prisma.emailEvent.create({
+          data: {
+            emailCampaignId: campaign.id,
+            recipient: email,
+            type: EmailEventType.unsub,
+          },
+        });
+      }
+    }
+    return { ok: true };
   }
 
   private async sendOne(
@@ -159,43 +247,35 @@ export class EmailCampaignsService {
     campaignId: string,
     dto: CreateEmailCampaignDto,
     email: string,
+    identity: SenderIdentity,
   ): Promise<boolean> {
-    const unsubscribeToken = signPayload<UnsubscribePayload>(
-      { email, businessId, campaignId },
-      this.unsubscribeSecret(),
+    const links = unsubscribeLinks(this.config, {
+      email,
+      businessId,
+      campaignId,
+    });
+    const { text, html } = renderMarketingBodies(
+      dto.body,
+      identity,
+      links.pageUrl,
     );
-    const frontendUrl =
-      this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
-    const unsubscribeLink = `${frontendUrl}/unsubscribe?token=${unsubscribeToken}`;
-    const textBody = `${dto.body}\n\n---\nUnsubscribe: ${unsubscribeLink}`;
-    // An HTML part is required for the provider's open/click tracking (pixel + link rewriting).
-    const htmlBody = `<div>${escapeHtml(dto.body).replace(/\r?\n/g, '<br>')}</div><hr><p style="font-size:12px;color:#666"><a href="${escapeHtml(unsubscribeLink)}">Unsubscribe</a></p>`;
 
     try {
-      const response = await axios.post<{ id?: string }>(
-        'https://api.resend.com/emails',
-        {
-          from: this.config.get<string>('EMAIL_FROM_ADDRESS'),
-          to: email,
-          subject: dto.subject,
-          text: textBody,
-          html: htmlBody,
-        },
-        {
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${this.config.get<string>('EMAIL_PROVIDER_KEY') ?? ''}`,
-          },
-        },
-      );
+      const providerRef = await this.mailer.send({
+        to: email,
+        fromName: identity.name,
+        replyTo: identity.replyTo,
+        subject: dto.subject,
+        text,
+        html,
+        oneClickUnsubscribeUrl: links.oneClickUrl,
+      });
       await this.tenantPrisma.client.emailEvent.create({
         data: {
           emailCampaignId: campaignId,
           recipient: email,
           type: EmailEventType.sent,
-          providerRef:
-            typeof response.data?.id === 'string' ? response.data.id : null,
+          providerRef,
         },
       });
       return true;
@@ -206,17 +286,4 @@ export class EmailCampaignsService {
       return false;
     }
   }
-
-  private unsubscribeSecret(): string {
-    return this.config.get<string>('EMAIL_UNSUBSCRIBE_SECRET') ?? '';
-  }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
