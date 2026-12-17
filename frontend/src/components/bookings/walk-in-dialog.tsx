@@ -10,7 +10,14 @@ import { createWalkInAppointment, type LiveAppointment } from "@/lib/bookings-ap
 import { searchCustomers, fetchCustomer, fetchDebtors } from "@/lib/customers-api";
 import { joinQueue } from "@/lib/queue-api";
 import { formatHour } from "@/lib/profit";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDate, formatTime } from "@/lib/format";
+import {
+  createAppointmentSeries,
+  previewAppointmentSeries,
+  seriesConflictsFrom,
+  type SeriesConflict,
+  type SeriesFrequency,
+} from "@/lib/appointment-series-api";
 import { ApiError } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
@@ -49,6 +56,9 @@ function WalkInBody({ onClose, date, existingAppointments }: { onClose: () => vo
   const [staffId, setStaffId] = useState("");
   const [hour, setHour] = useState(WORKING_HOURS[0]);
   const [depositAmount, setDepositAmount] = useState("");
+  const [repeat, setRepeat] = useState<"none" | SeriesFrequency>("none");
+  const [repeatCount, setRepeatCount] = useState(6);
+  const [seriesConflicts, setSeriesConflicts] = useState<SeriesConflict[] | null>(null);
 
   const { data: services = [] } = useQuery({ queryKey: ["products", "service"], queryFn: () => fetchProducts({ kind: "service", active: true }) });
   const { data: staff = [] } = useQuery({ queryKey: ["staff"], queryFn: fetchStaff });
@@ -106,6 +116,42 @@ function WalkInBody({ onClose, date, existingAppointments }: { onClose: () => vo
     },
   });
 
+  const seriesInput = (skipConflicts: boolean) => ({
+    serviceId: service!.id,
+    staffId: staffId || undefined,
+    startsAt: dateHourToIso(date, hour),
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    frequency: repeat as SeriesFrequency,
+    count: repeatCount,
+    skipConflicts,
+  });
+
+  const previewQuery = useQuery({
+    queryKey: ["appointment-series-preview", service?.id, staffId, date, hour, repeat, repeatCount],
+    queryFn: () => previewAppointmentSeries(seriesInput(false)),
+    enabled: repeat !== "none" && !!service && customerName.trim() !== "" && customerPhone.trim() !== "" && repeatCount >= 2,
+    staleTime: 15_000,
+  });
+
+  const seriesMutation = useMutation({
+    mutationFn: (skipConflicts: boolean) => createAppointmentSeries(seriesInput(skipConflicts)),
+    onSuccess: (result) => {
+      const skipped = result.skipped.length;
+      toast.success(`Booked ${result.booked} repeating appointments${skipped ? `, skipped ${skipped} taken date${skipped === 1 ? "" : "s"}` : ""}.`);
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      onClose();
+    },
+    onError: (err) => {
+      const conflicts = seriesConflictsFrom(err);
+      if (conflicts) {
+        setSeriesConflicts(conflicts);
+        return;
+      }
+      toast.error(err instanceof ApiError ? err.message : "Couldn't book the repeating appointments — please try again.");
+    },
+  });
+
   const queueMutation = useMutation({
     mutationFn: () => joinQueue({ customerName: customerName.trim() || "Guest", serviceId: service?.id }),
     onSuccess: (token) => {
@@ -119,6 +165,10 @@ function WalkInBody({ onClose, date, existingAppointments }: { onClose: () => vo
   const conflict = staffId ? appointmentOccupying(existingAppointments, staffId, hour) : undefined;
   const depositSatisfied = requiredDeposit <= 0 || Number(depositAmount) >= requiredDeposit;
   const canCreate = customerName.trim() !== "" && customerPhone.trim() !== "" && !!service && !conflict && depositSatisfied;
+  const repeating = repeat !== "none";
+  const canRepeat = requiredDeposit <= 0;
+  const canCreateSeries = customerName.trim() !== "" && customerPhone.trim() !== "" && !!service && canRepeat && repeatCount >= 2 && repeatCount <= 104;
+  const previewConflicts = previewQuery.data?.occurrences.filter((o) => o.conflict) ?? [];
 
   return (
     <div className="flex flex-col gap-[13px]">
@@ -195,10 +245,67 @@ function WalkInBody({ onClose, date, existingAppointments }: { onClose: () => vo
         </label>
       )}
 
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="block">
+          <span style={fieldLabel}>REPEAT</span>
+          <select
+            value={repeat}
+            onChange={(e) => { setRepeat(e.target.value as typeof repeat); setSeriesConflicts(null); }}
+            disabled={!canRepeat}
+            style={fieldStyle}
+            aria-label="Repeat"
+          >
+            <option value="none">Does not repeat</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Every week</option>
+            <option value="monthly">Every month</option>
+          </select>
+        </label>
+        {repeating && (
+          <label className="block">
+            <span style={fieldLabel}>HOW MANY TIMES</span>
+            <input
+              type="number"
+              min={2}
+              max={104}
+              value={repeatCount}
+              onChange={(e) => { setRepeatCount(Math.max(0, Math.floor(Number(e.target.value) || 0))); setSeriesConflicts(null); }}
+              style={fieldStyle}
+              aria-label="How many times"
+            />
+          </label>
+        )}
+      </div>
+      {!canRepeat && <p className="m-0 text-[11px]" style={{ color: "var(--app-text-faintest)" }}>Services that need a deposit can&apos;t repeat, since each visit takes its own deposit.</p>}
+      {repeating && previewQuery.data && (
+        <p className="m-0 text-[12px]" style={{ color: previewConflicts.length ? "var(--app-danger-strong)" : "var(--app-text-faintest)" }}>
+          {previewConflicts.length
+            ? `${previewConflicts.length} of ${previewQuery.data.occurrences.length} dates are already taken: ${previewConflicts.slice(0, 4).map((o) => `${formatDate(o.startsAt)} ${formatTime(o.startsAt)}`).join(", ")}${previewConflicts.length > 4 ? "…" : ""}`
+            : `${previewQuery.data.occurrences.length} visits, last on ${formatDate(previewQuery.data.occurrences[previewQuery.data.occurrences.length - 1].startsAt)}. All dates are free.`}
+        </p>
+      )}
+      {seriesConflicts && (
+        <div className="rounded-[12px] p-[13px] text-[12px]" style={{ border: "1px solid var(--app-danger-strong)" }}>
+          <div className="font-extrabold" style={{ color: "var(--app-danger-strong)" }}>Nothing was booked: {seriesConflicts.length} date{seriesConflicts.length === 1 ? " is" : "s are"} taken.</div>
+          <ul className="m-0 mt-1 ps-4" style={{ color: "var(--app-text-muted)" }}>
+            {seriesConflicts.slice(0, 6).map((c) => <li key={c.startsAt}>{formatDate(c.startsAt)} {formatTime(c.startsAt)}</li>)}
+          </ul>
+          <button type="button" onClick={() => seriesMutation.mutate(true)} disabled={seriesMutation.isPending} className="mt-2" style={{ ...cancelBtn, flex: "none", width: "100%" }}>
+            Book only the free dates
+          </button>
+        </div>
+      )}
+
       <div className="flex gap-2.5 border-t pt-3.5" style={{ borderColor: "var(--app-surface-2)" }}>
+        {repeating ? (
+          <button type="button" onClick={() => seriesMutation.mutate(false)} disabled={!canCreateSeries || seriesMutation.isPending} style={{ ...primaryBtn, opacity: !canCreateSeries || seriesMutation.isPending ? 0.6 : 1 }}>
+            {seriesMutation.isPending ? "Booking…" : `Book ${repeatCount} visits`}
+          </button>
+        ) : (
         <button type="button" onClick={() => createMutation.mutate()} disabled={!canCreate || createMutation.isPending} style={{ ...primaryBtn, opacity: !canCreate || createMutation.isPending ? 0.6 : 1 }}>
           {createMutation.isPending ? "Booking…" : "Start Now"}
         </button>
+        )}
         <button type="button" onClick={() => queueMutation.mutate()} disabled={!customerName.trim() || queueMutation.isPending} style={{ ...cancelBtn, opacity: !customerName.trim() || queueMutation.isPending ? 0.6 : 1 }}>
           {queueMutation.isPending ? "Adding…" : "Add to Queue"}
         </button>

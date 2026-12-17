@@ -16,6 +16,33 @@ export interface SlotLockTx {
   };
 }
 
+/** Combines the single and multi exclusion params into one Prisma `id` filter. */
+function excludeIdsFilter(params: {
+  excludeAppointmentId?: string;
+  excludeAppointmentIds?: string[];
+}): { id?: { notIn: string[] } } {
+  const ids = [
+    ...(params.excludeAppointmentId ? [params.excludeAppointmentId] : []),
+    ...(params.excludeAppointmentIds ?? []),
+  ];
+  return ids.length > 0 ? { id: { notIn: ids } } : {};
+}
+
+/**
+ * Takes the tenant-wide booking mutex. Call it as the FIRST statement of a transaction that reads
+ * anything before `assertSlotAvailable`: under MySQL REPEATABLE READ the snapshot is fixed by the
+ * first consistent read, so a read before the lock would miss a writer that committed while this
+ * transaction waited. Re-taking the lock later in the same transaction is a no-op.
+ */
+export async function lockBusinessBookings(
+  tx: Pick<SlotLockTx, '$executeRaw'>,
+  businessId: string,
+): Promise<void> {
+  const businessLock = `${businessId}:booking-write`;
+  await tx.$executeRaw`INSERT INTO slot_locks (lock_key) VALUES (${businessLock}) ON DUPLICATE KEY UPDATE lock_key = lock_key`;
+  await tx.$executeRaw`SELECT lock_key FROM slot_locks WHERE lock_key = ${businessLock} FOR UPDATE`;
+}
+
 /**
  * Serializes concurrent bookings/reschedules for the same staff-or-service + time slot with a
  * MySQL row lock (`SELECT ... FOR UPDATE` on a dedicated `slot_locks` row, upserted first via
@@ -35,6 +62,8 @@ export async function assertSlotAvailable(
     startsAt: Date;
     endsAt: Date;
     excludeAppointmentId?: string;
+    /** Recurring series edits move several occurrences at once; none may conflict with another. */
+    excludeAppointmentIds?: string[];
   },
 ): Promise<void> {
   // Exact-start locks alone miss overlapping starts and a business-wide daily cap across
@@ -49,9 +78,7 @@ export async function assertSlotAvailable(
 
   const conflict = await tx.appointment.findFirst({
     where: {
-      ...(params.excludeAppointmentId
-        ? { id: { not: params.excludeAppointmentId } }
-        : {}),
+      ...excludeIdsFilter(params),
       businessId: params.businessId,
       ...(params.staffId ? { staffUserId: params.staffId } : {}),
       status: { notIn: [AppointmentStatus.cancelled] },
