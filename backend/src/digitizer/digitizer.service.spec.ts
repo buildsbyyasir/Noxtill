@@ -177,7 +177,17 @@ describe('Digitizer document workspace', () => {
       .spyOn(pipeline, 'schedule')
       .mockImplementation(() => undefined);
     view = new DigitizerViewService(prisma, assessment, pipeline);
-    importer = new DigitizerImportService(prisma, assessment, view);
+    const importPolicies = new PoliciesService(
+      prisma,
+      cls as unknown as ClsService,
+      {} as CapabilitiesService,
+    );
+    importer = new DigitizerImportService(
+      prisma,
+      assessment,
+      view,
+      importPolicies,
+    );
     service = new DigitizerService(
       prisma,
       s3 as unknown as S3Service,
@@ -830,6 +840,32 @@ describe('Digitizer document workspace', () => {
   // ───────────────────────── import ─────────────────────────
 
   describe('import', () => {
+    it('refuses to import rows into a module the committer cannot add to by hand', async () => {
+      const doc = await stage(
+        'customer_list',
+        extraction([
+          row('customer', { name: 'Staff Scan', phone: '0333-4441299' }),
+        ]),
+      );
+      cls.set(CLS_KEY_ROLE, 'staff');
+      try {
+        await expect(
+          importer.commit(businessId, userId, doc.id),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({
+            code: 'DIGITIZER_DESTINATION_NOT_ALLOWED',
+          }),
+        });
+      } finally {
+        cls.set(CLS_KEY_ROLE, 'owner');
+      }
+      const after = await view.detail(businessId, doc.id);
+      expect(after.rows[0].result).toBeNull();
+      // The claim is released, so the owner can still import it.
+      const done = await importer.commit(businessId, userId, doc.id);
+      expect(done.job.created).toBe(1);
+    });
+
     it('writes exactly the ready rows, stores the outcome on every row, and holds the rest in review', async () => {
       const doc = await stage(
         'customer_list',

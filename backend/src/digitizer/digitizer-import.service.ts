@@ -2,6 +2,11 @@ import { randomUUID } from 'crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ImportStatus, Prisma, StockMovementKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PoliciesService } from '../common/policies/policies.service';
+import {
+  CAPABILITIES,
+  Capability,
+} from '../common/capabilities/capabilities.constants';
 import { AppException } from '../common/filters/app.exception';
 import { DigitizerAssessmentService } from './digitizer-assessment.service';
 import { DigitizerViewService } from './digitizer-view.service';
@@ -38,6 +43,21 @@ function value(row: AssessedRow, field: string): string | null {
 }
 
 /**
+ * What the person committing must be allowed to do in the module each row lands in. A scan can
+ * only write what its committer could have typed in by hand (S2.4): a staff member can scan, but
+ * cannot add expenses, opening balances or catalog prices through the Digitizer.
+ */
+export const DESTINATION_CAPABILITY: Record<DigitizerDestination, Capability> =
+  {
+    customer: CAPABILITIES.CUSTOMERS_MANAGE,
+    product: CAPABILITIES.PRICING_MANAGE,
+    expense: CAPABILITIES.EXPENSES_MANAGE,
+    supplier: CAPABILITIES.PURCHASES_MANAGE,
+    credit_opening_balance: CAPABILITIES.CREDIT_MANAGE,
+    inventory: CAPABILITIES.STOCK_COUNTS_APPLY,
+  };
+
+/**
  * The only step in the Digitizer that writes to other modules. It writes exactly the rows the
  * import preview promised — ready rows only — records what happened to every one of them on the
  * row itself, and never re-imports a row that already succeeded, so a partial import can be
@@ -49,6 +69,7 @@ export class DigitizerImportService {
     private readonly prisma: PrismaService,
     private readonly assessment: DigitizerAssessmentService,
     private readonly view: DigitizerViewService,
+    private readonly policies: PoliciesService,
   ) {}
 
   async commit(
@@ -132,6 +153,19 @@ export class DigitizerImportService {
           ? 'Every remaining row is blocked — resolve them in Review before importing.'
           : 'There is nothing left to import in this document.',
         HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    const refused: string[] = [];
+    for (const destination of new Set(todo.map((r) => r.destination))) {
+      if (!(await this.policies.actorCan(DESTINATION_CAPABILITY[destination])))
+        refused.push(destination.replace(/_/g, ' '));
+    }
+    if (refused.length > 0) {
+      throw new AppException(
+        DIGITIZER_ERROR_CODES.DESTINATION_NOT_ALLOWED,
+        `Your role cannot add ${refused.join(', ')} records, so nothing was imported. Skip those rows or ask the owner or a manager to import them.`,
+        HttpStatus.FORBIDDEN,
       );
     }
 
