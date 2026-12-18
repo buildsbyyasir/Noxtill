@@ -355,7 +355,7 @@ export function TrackingAttributionScreen() {
                   {data.line.phoneNumber}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Chip tone="green">{data.line.provider}</Chip>
+                  <Chip tone="green">Noxtill line</Chip>
                   <Chip tone="neutral">Shared business line</Chip>
                 </div>
                 <div className="mt-3 text-[11.5px] text-[#667085]">
@@ -366,7 +366,7 @@ export function TrackingAttributionScreen() {
               </>
             ) : (
               <div className="text-[12px] text-[#667085]">
-                No Twilio voice line is provisioned for this business.
+                No Noxtill phone line is set up for this business.
               </div>
             )}
             <Link

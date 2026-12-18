@@ -37,6 +37,30 @@ export const SOCIAL_PLATFORM_LABELS: Record<SocialPlatform, string> = {
   line: "LINE",
 };
 
+/**
+ * What Noxtill really does on each network once it is connected, mirroring the backend connectors
+ * (`backend/src/social/connectors`). Comments: the network's API (or Meta's webhook) delivers
+ * comments into the Social inbox. Messages: direct messages arrive too. Analytics: account-level
+ * figures can be pulled. Snapchat has no public organic API for any of these, so it only publishes.
+ */
+export const SOCIAL_CAPABILITIES: Record<SocialPlatform, { comments: boolean; messages: boolean; analytics: boolean }> = {
+  facebook: { comments: true, messages: true, analytics: true },
+  instagram: { comments: true, messages: true, analytics: true },
+  threads: { comments: true, messages: false, analytics: true },
+  twitter: { comments: true, messages: false, analytics: true },
+  linkedin: { comments: true, messages: false, analytics: true },
+  tiktok: { comments: true, messages: false, analytics: true },
+  youtube: { comments: true, messages: false, analytics: true },
+  pinterest: { comments: true, messages: false, analytics: true },
+  tumblr: { comments: true, messages: false, analytics: true },
+  reddit: { comments: true, messages: true, analytics: true },
+  discord: { comments: true, messages: false, analytics: true },
+  telegram: { comments: false, messages: true, analytics: true },
+  line: { comments: false, messages: false, analytics: true },
+  wechat: { comments: false, messages: false, analytics: true },
+  snapchat: { comments: false, messages: false, analytics: false },
+};
+
 /** telegram/discord/wechat/line are token-based (no OAuth redirect) — connect() returns `requiresToken: true` for these. */
 export const TOKEN_BASED_PLATFORMS: SocialPlatform[] = [
   "telegram",

@@ -392,7 +392,7 @@ export function SeoTechnicalView() {
           ) : (
             <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-xs" style={{ color: "var(--app-text-muted)" }}>
               <li><strong>Structured data (schema):</strong> not tracked — the site audit doesn&rsquo;t read JSON-LD or microdata.</li>
-              <li><strong>Core Web Vitals:</strong> not tracked — no PageSpeed / Chrome UX Report connection.</li>
+              <li><strong>Core Web Vitals:</strong> not tracked yet — no page speed data is connected.</li>
               <li><strong>Hreflang, mobile rendering:</strong> not tracked — the audit fetches HTML without rendering or reading alternate-language links.</li>
               <li><strong>Re-index requests:</strong> not available — no Search Console connection.</li>
             </ul>

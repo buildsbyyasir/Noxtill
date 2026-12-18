@@ -117,7 +117,7 @@ export class VoiceTrackingNumbersService {
       id: number.id,
       phoneNumber: number.phoneNumber,
       label: number.label,
-      provider: 'Twilio',
+      provider: 'Noxtill',
       provisionedVia: number.provisionedVia,
       source: number.source,
       channel: number.channel,
@@ -188,7 +188,7 @@ export class VoiceTrackingNumbersService {
       if (!match) {
         throw new AppException(
           VOICE_ERROR_CODES.TRACKING_NUMBER_NOT_OWNED,
-          'That number is not in the connected Twilio account, so ownership cannot be verified.',
+          'That number is not one of this account’s Noxtill numbers, so ownership cannot be verified.',
           HttpStatus.BAD_REQUEST,
         );
       }

@@ -888,19 +888,27 @@ export class FinanceBankingService {
     });
     if (!accounts.length) return null;
     const byCode = new Map(accounts.map((a) => [a.code, a]));
-    const prompt = [
-      'Categorise one bank transaction for a small business into exactly one account from the chart of accounts below.',
-      `Transaction: ${amt > 0 ? 'money in' : 'money out'} of ${Math.abs(amt).toFixed(2)} on ${ymd(line.date)}.`,
-      `Description: ${line.description}`,
-      line.payee ? `Payee: ${line.payee}` : '',
-      line.reference ? `Reference: ${line.reference}` : '',
-      'Accounts (code | name | type):',
-      accounts.map((a) => `${a.code} | ${a.name} | ${a.type}`).join('\n'),
-      'Reply with ONLY a JSON object: {"accountCode": "<one code from the list>", "confidence": <0-100, how sure you are>}.',
+    // Bank descriptions, payees and references come from outside the business: pass them as data.
+    const instructions = [
+      'Categorise the bank transaction in the transaction block for a small business into exactly one account from the accounts block (the chart of accounts).',
+      'Reply with ONLY a JSON object: {"accountCode": "<one code from the accounts block>", "confidence": <0-100, how sure you are>}.',
       'Use a low confidence when the description is vague; never invent a code.',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    ].join('\n');
+    const data = {
+      transaction: {
+        direction: amt > 0 ? 'money in' : 'money out',
+        amount: Math.abs(amt).toFixed(2),
+        date: ymd(line.date),
+        description: line.description,
+        ...(line.payee ? { payee: line.payee } : {}),
+        ...(line.reference ? { reference: line.reference } : {}),
+      },
+      accounts: accounts.map((a) => ({
+        code: a.code,
+        name: a.name,
+        type: a.type,
+      })),
+    };
     const isAnswer = (v: unknown) => {
       const o = v as { accountCode?: unknown; confidence?: unknown } | null;
       return (
@@ -911,14 +919,12 @@ export class FinanceBankingService {
     };
     let raw: string;
     try {
-      raw = await this.aiInfra.complete(
+      raw = await this.aiInfra.completeWithData(
         rootId,
-        prompt,
-        0,
         'finance_categorise',
-        120,
-        undefined,
-        expectJson(isAnswer),
+        instructions,
+        data,
+        { temperature: 0, maxTokens: 120, validate: expectJson(isAnswer) },
       );
     } catch (error) {
       this.logger.warn(

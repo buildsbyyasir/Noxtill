@@ -57,3 +57,15 @@ export function unsubscribeEmail(token: string): Promise<{ ok: boolean }> {
     { skipAuth: true },
   );
 }
+
+export interface EmailSenderStatus {
+  ready: boolean;
+  sendingDomain: string | null;
+  separatedFromTransactional: boolean;
+  problem: string | null;
+}
+
+/** GET /integrations/email/sender-status — is marketing email ready, from its own domain (seam C14)? */
+export function fetchEmailSenderStatus(): Promise<EmailSenderStatus> {
+  return apiFetch<EmailSenderStatus>("/integrations/email/sender-status");
+}

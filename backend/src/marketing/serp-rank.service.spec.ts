@@ -17,7 +17,7 @@ describe('SerpRankService', () => {
       response: {
         code: 'SERP_PROVIDER_NOT_CONFIGURED',
         message:
-          'Rank provider is not configured. Configure SERPAPI_KEY on the server to check keyword positions.',
+          'Rank checks are not set up on this server yet, so keyword positions cannot be checked.',
       },
       status: 503,
     });

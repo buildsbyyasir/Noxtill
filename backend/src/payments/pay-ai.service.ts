@@ -18,16 +18,21 @@ export class PayAiService {
     facts: string[],
     fallback: string,
   ): Promise<{ text: string; source: 'AI' | 'Facts template' }> {
-    const prompt = [
+    // Facts can hold customer names and notes, so they reach the model only as quoted data.
+    const instructions = [
       `You write a short, polite message for a business. Purpose: ${purpose}.`,
-      'Use ONLY these facts; do not add amounts, dates, promises, discounts or reasons that are not listed.',
+      'Use ONLY the facts in the facts block; do not add amounts, dates, promises, discounts or reasons that are not listed.',
       'Never ask for card numbers, CVV or passwords. Keep it under 70 words. Output only the message text.',
-      'Facts:',
-      ...facts.map((f) => `- ${f}`),
     ].join('\n');
     try {
       const text = (
-        await this.ai.complete(businessId, prompt, 0.2, 'payments_draft')
+        await this.ai.completeWithData(
+          businessId,
+          'payments_draft',
+          instructions,
+          { facts },
+          { temperature: 0.2 },
+        )
       ).trim();
       if (text) return { text, source: 'AI' };
     } catch (e) {
@@ -46,16 +51,20 @@ export class PayAiService {
       'We are responding to this dispute with the following records from our system:',
       ...facts.map((f) => `• ${f}`),
     ].join('\n');
-    const prompt = [
+    const instructions = [
       'Draft a factual chargeback dispute response for the card issuer.',
-      'Use ONLY the evidence facts below. Do not claim any document, delivery, signature or conversation that is not listed.',
+      'Use ONLY the evidence facts in the evidence block. Do not claim any document, delivery, signature or conversation that is not listed.',
       'If evidence is missing, do not mention it as present. Plain text, under 180 words.',
-      'Evidence facts:',
-      ...facts.map((f) => `- ${f}`),
     ].join('\n');
     try {
       const text = (
-        await this.ai.complete(businessId, prompt, 0.1, 'payments_draft')
+        await this.ai.completeWithData(
+          businessId,
+          'payments_draft',
+          instructions,
+          { evidence: facts },
+          { temperature: 0.1 },
+        )
       ).trim();
       if (text) return { text, source: 'AI' };
     } catch (e) {

@@ -75,6 +75,7 @@ export class MessageWorkerProcessor extends WorkerHost {
       templateParams: this.templates
         .variableOrder(message.templateKey, message.locale)
         .map((name) => payload[name] ?? ''),
+      category: message.category,
     });
 
     await this.prisma.message.update({

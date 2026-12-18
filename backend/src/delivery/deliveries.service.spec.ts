@@ -680,6 +680,7 @@ describe('DeliveriesService (UPD-BE-065/067)', () => {
         service.stream(businessId).pipe(toArray()),
       );
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock, not a real method
       expect(pubsubWithSubscribe.subscribe).toHaveBeenCalledWith(
         deliveryChannel(businessId),
       );

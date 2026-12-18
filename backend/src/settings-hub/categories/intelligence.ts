@@ -677,6 +677,47 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
               off: { text: 'Confirm eligible bookings', tone: 'green' },
             }),
             policyRow(d, {
+              key: 'voice-ai-without-recording',
+              policy: 'voice.aiConversationWithoutRecording',
+              kind: 'toggle',
+              label: 'AI keeps helping when the caller declines recording',
+              description:
+                'When a caller presses 2, does not answer the recording question, or no recording policy is published for their country, the AI receptionist keeps the conversation going with live speech recognition. No call audio is stored. Every caller still hears the AI disclosure first. Off sends those callers to your team instead.',
+              risk: 'Medium',
+              requires: CAPABILITIES.VOICE_MANAGE,
+              link: {
+                label: 'Call compliance',
+                href: '/receptionist/settings',
+              },
+              on: { text: 'AI answers without recording', tone: 'green' },
+              off: { text: 'Transfer to the team', tone: 'amber' },
+            }),
+            policyRow(d, {
+              key: 'voice-booking-confirmation',
+              policy: 'voice.sendBookingConfirmation',
+              kind: 'toggle',
+              label: 'Confirm phone bookings by WhatsApp',
+              description:
+                'After the AI books an appointment, the caller gets a confirmation on WhatsApp, or on SMS or email when WhatsApp is not connected. Requested bookings that need staff review are not confirmed until staff approves them.',
+              risk: 'Low',
+              requires: CAPABILITIES.VOICE_MANAGE,
+              link: { label: 'Messaging channels', href: '/integrations' },
+              on: { text: 'Confirmation sent', tone: 'green' },
+              off: { text: 'No confirmation', tone: 'amber' },
+            }),
+            policyRow(d, {
+              key: 'voice-international-transfers',
+              policy: 'voice.allowInternationalTransfers',
+              kind: 'toggle',
+              label: 'Allow transfers to other countries',
+              description:
+                'Off by default. Calls are only forwarded or transferred to numbers in your own country, and never to premium-rate numbers, so a stolen login cannot run up international call charges. Turn on only if your team takes calls abroad.',
+              risk: 'High',
+              requires: CAPABILITIES.VOICE_MANAGE,
+              on: { text: 'International allowed', tone: 'amber' },
+              off: { text: 'Own country only', tone: 'green' },
+            }),
+            policyRow(d, {
               key: 'voice-meeting-guest-limit',
               policy: 'voice.meetingGuestLimit',
               kind: 'number',
@@ -707,7 +748,7 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
               kind: 'number',
               label: 'Caller hold-queue wait limit',
               description:
-                'When set, calls that request a person and cannot connect enter Twilio’s real hold queue. At this many seconds, the configured overflow action runs. Empty keeps the current immediate follow-up behavior.',
+                'When set, calls that request a person and cannot connect enter the real hold queue. At this many seconds, the configured overflow action runs. Empty keeps the current immediate follow-up behavior.',
               risk: 'Medium',
               requires: CAPABILITIES.VOICE_MANAGE,
               format: (n) => `${n} seconds`,

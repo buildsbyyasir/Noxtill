@@ -25,7 +25,7 @@ describe('CompetitiveOpportunitiesService (UPD-BE-054)', () => {
   let prisma: PrismaService;
   let service: CompetitiveOpportunitiesService;
   let businessId: string;
-  const aiInfra = { complete: jest.fn() };
+  const aiInfra = { completeWithData: jest.fn() };
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -65,7 +65,7 @@ describe('CompetitiveOpportunitiesService (UPD-BE-054)', () => {
   });
 
   afterEach(() => {
-    aiInfra.complete.mockReset();
+    aiInfra.completeWithData.mockReset();
   });
 
   afterAll(async () => {
@@ -141,14 +141,21 @@ describe('CompetitiveOpportunitiesService (UPD-BE-054)', () => {
 
   describe('generateForBusiness() / list() / listRecommendations() / dismiss()', () => {
     it('writes real opportunity rows with AI-phrased recommendations when the AI call succeeds', async () => {
-      aiInfra.complete.mockImplementation((_biz: string, prompt: string) => {
-        const gapCount = (prompt.match(/^\d+\. \[/gm) || []).length;
-        return Promise.resolve(
-          JSON.stringify(
-            Array.from({ length: gapCount }, (_, i) => `Do action ${i + 1}.`),
-          ),
-        );
-      });
+      aiInfra.completeWithData.mockImplementation(
+        (
+          _biz: string,
+          _kind: string,
+          _prompt: string,
+          data: { gaps: unknown[] },
+        ) => {
+          const gapCount = data.gaps.length;
+          return Promise.resolve(
+            JSON.stringify(
+              Array.from({ length: gapCount }, (_, i) => `Do action ${i + 1}.`),
+            ),
+          );
+        },
+      );
 
       const count = await service.generateForBusiness(businessId);
       expect(count).toBeGreaterThan(0);
@@ -164,7 +171,7 @@ describe('CompetitiveOpportunitiesService (UPD-BE-054)', () => {
     });
 
     it('leaves recommendation null (not a duplicated evidence string) when the AI call fails', async () => {
-      aiInfra.complete.mockRejectedValue(
+      aiInfra.completeWithData.mockRejectedValue(
         new Error('ANTHROPIC_API_KEY is not configured'),
       );
 
@@ -182,7 +189,7 @@ describe('CompetitiveOpportunitiesService (UPD-BE-054)', () => {
       const [toDismiss] = await service.list(businessId);
       await service.dismiss(businessId, toDismiss.id);
 
-      aiInfra.complete.mockResolvedValue('not valid json');
+      aiInfra.completeWithData.mockResolvedValue('not valid json');
       await service.generateForBusiness(businessId);
 
       const rows = await service.list(businessId);

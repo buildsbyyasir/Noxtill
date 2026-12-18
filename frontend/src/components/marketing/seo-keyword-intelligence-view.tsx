@@ -218,7 +218,7 @@ export function SeoKeywordIntelligenceView() {
             value={checkedForOverlap === 0 ? "—" : String(cannibalized)}
             detail={
               checkedForOverlap === 0
-                ? "No provider snapshots yet"
+                ? "No rank snapshots yet"
                 : `${checkedForOverlap} checked · ${uncheckedForOverlap} unchecked`
             }
             icon={AlertTriangle}

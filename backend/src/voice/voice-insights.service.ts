@@ -558,23 +558,22 @@ export class VoiceInsightsService {
       );
     }
 
-    const conversation = turns
-      .map(
-        (t) =>
-          `${t.speaker === 'caller' ? 'Caller' : 'Receptionist'}: ${t.text}`,
-      )
-      .join('\n');
-    const raw = await this.aiInfra.complete(
+    // The caller's words reach the model only as quoted data (prompt-injection defence).
+    const raw = await this.aiInfra.completeWithData(
       businessId,
-      [
-        "Summarise this phone call between a business's automated receptionist and a caller in two or three plain sentences.",
-        "Use ONLY what is written in the transcript below. Do not add names, prices, times, promises or reasons that are not stated. If the caller's request was unclear, say that it was unclear.",
-        'Reply with the summary text only.',
-        '',
-        conversation,
-      ].join('\n'),
-      0,
       'call_summary',
+      [
+        "Summarise the phone call in the transcript block, between a business's automated receptionist and a caller, in two or three plain sentences.",
+        "Use ONLY what is written in the transcript. Do not add names, prices, times, promises or reasons that are not stated. If the caller's request was unclear, say that it was unclear.",
+        'Reply with the summary text only.',
+      ].join('\n'),
+      {
+        transcript: turns.map((t) => ({
+          speaker: t.speaker === 'caller' ? 'caller' : 'receptionist',
+          text: t.text,
+        })),
+      },
+      { temperature: 0 },
     );
     const summary = raw.trim();
     if (!summary) {

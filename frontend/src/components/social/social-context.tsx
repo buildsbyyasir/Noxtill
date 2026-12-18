@@ -24,6 +24,7 @@ import {
   type SocialPlatform,
   SOCIAL_PLATFORMS,
   SOCIAL_PLATFORM_LABELS,
+  SOCIAL_CAPABILITIES,
 } from "@/lib/social-accounts-api";
 import {
   fetchSocialInbox,
@@ -482,14 +483,23 @@ export function SocialProvider({ children }: { children: ReactNode }) {
 
   // Synchronize Accounts: strictly real database connections per platform
   const accounts: AccountItem[] = useMemo(() => {
-    const STANDARD_PLATFORMS: { pf: SocialPlatform; label: string; init: string; color: string; bg: string }[] = [
-      { pf: "instagram", label: "Instagram", init: "IG", color: "#C11574", bg: "#FDF2FA" },
-      { pf: "facebook", label: "Facebook", init: "FB", color: "#3538CD", bg: "#EEF4FF" },
-      { pf: "tiktok", label: "TikTok", init: "TT", color: "#101828", bg: "#F2F4F7" },
-      { pf: "linkedin", label: "LinkedIn", init: "LI", color: "#175CD3", bg: "#EFF8FF" },
-      { pf: "twitter", label: "X (Twitter)", init: "X", color: "#475467", bg: "#F2F4F7" },
-      { pf: "youtube", label: "YouTube", init: "YT", color: "#B42318", bg: "#FEF3F2" },
-    ];
+    // Every network Noxtill connects to is listed by name, so a connected Pinterest or Telegram
+    // account shows up here too, not only the six best known.
+    const BRAND: Partial<Record<SocialPlatform, { init: string; color: string; bg: string }>> = {
+      instagram: { init: "IG", color: "#C11574", bg: "#FDF2FA" },
+      facebook: { init: "FB", color: "#3538CD", bg: "#EEF4FF" },
+      tiktok: { init: "TT", color: "#101828", bg: "#F2F4F7" },
+      linkedin: { init: "LI", color: "#175CD3", bg: "#EFF8FF" },
+      twitter: { init: "X", color: "#475467", bg: "#F2F4F7" },
+      youtube: { init: "YT", color: "#B42318", bg: "#FEF3F2" },
+    };
+    const STANDARD_PLATFORMS = SOCIAL_PLATFORMS.map((pf) => ({
+      pf,
+      label: SOCIAL_PLATFORM_LABELS[pf],
+      init: BRAND[pf]?.init ?? SOCIAL_PLATFORM_LABELS[pf].slice(0, 2).toUpperCase(),
+      color: BRAND[pf]?.color ?? "#475467",
+      bg: BRAND[pf]?.bg ?? "#F2F4F7",
+    }));
 
     return STANDARD_PLATFORMS.map((pDef) => {
       const match = realAccounts.find((a) => a.platform === pDef.pf);
@@ -504,10 +514,10 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           st: isConn ? "Connected" : isNeeds ? "Needs reconnect" : "Not connected",
           sync: match.updatedAt ? new Date(match.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—",
           pub: isConn,
-          com: isConn,
-          msg: isConn,
-          ana: isConn,
-          mon: isConn,
+          com: isConn && SOCIAL_CAPABILITIES[pDef.pf].comments,
+          msg: isConn && SOCIAL_CAPABILITIES[pDef.pf].messages,
+          ana: isConn && SOCIAL_CAPABILITIES[pDef.pf].analytics,
+          mon: false,
           init: pDef.init,
           bg: isConn ? "#E8F7EE" : pDef.bg,
           fg: isConn ? "#0E8442" : pDef.color,
@@ -952,7 +962,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       media: "Centralized asset library with dimensions, AI tags, and usage statistics.",
       analytics: "Cross-platform performance, reach breakdown, engagement and funnel conversion.",
       competitors: "Market intelligence, competitor watchlists, and brand listening mentions.",
-      settings: "Social automation policies, safety rules, and provider configurations.",
+      settings: "Social automation policies, safety rules, and Noxtill AI settings.",
     };
     return map[activeScreen] || "Autonomous social media management across all your connected channels.";
   }, [activeScreen]);

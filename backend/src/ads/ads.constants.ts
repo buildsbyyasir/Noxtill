@@ -13,6 +13,23 @@ export const AD_PROVIDERS: IntegrationProvider[] = [
   IntegrationProvider.reddit_ads,
 ];
 
+/** The name a business owner knows each ad network by, for messages they read. */
+export const AD_NETWORK_LABELS: Record<string, string> = {
+  google_ads: 'Google Ads',
+  meta_ads: 'Meta Ads',
+  tiktok_ads: 'TikTok Ads',
+  linkedin_ads: 'LinkedIn Ads',
+  pinterest_ads: 'Pinterest Ads',
+  snapchat_ads: 'Snapchat Ads',
+  microsoft_ads: 'Microsoft Ads',
+  amazon_ads: 'Amazon Ads',
+  reddit_ads: 'Reddit Ads',
+};
+
+export function adNetworkLabel(provider: string): string {
+  return AD_NETWORK_LABELS[provider] ?? 'the ad network';
+}
+
 export const AD_ERROR_CODES = {
   UNKNOWN_PROVIDER: 'AD_UNKNOWN_PROVIDER',
   CAMPAIGN_NOT_FOUND: 'AD_CAMPAIGN_NOT_FOUND',
@@ -20,6 +37,7 @@ export const AD_ERROR_CODES = {
   AUDIENCE_NOT_FOUND: 'AD_AUDIENCE_NOT_FOUND',
   REVIEW_NOT_FOUND: 'AD_SOURCE_REVIEW_NOT_FOUND',
   UNKNOWN_SEGMENT: 'AD_UNKNOWN_SEGMENT',
+  PROVIDER_UPDATE_FAILED: 'AD_PROVIDER_UPDATE_FAILED',
 } as const;
 
 /** Real campaign stats shape (`AdCampaign.stats`) — `results` is the field `MarketingOverviewService` already reads; the rest are additive, not a breaking change to that existing shape. */

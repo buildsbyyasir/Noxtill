@@ -115,28 +115,28 @@ export class CompetitiveOpportunitiesService {
     businessId: string,
     facts: GapFact[],
   ): Promise<string[]> {
-    const factLines = facts
-      .map((f, i) => `${i + 1}. [${f.kind}] ${f.evidence}`)
-      .join('\n');
-
+    // Gap evidence quotes competitor pages and listings, so it reaches the model only as data.
     const prompt = [
       'You write one short, actionable recommendation per numbered visibility gap a system has already detected.',
-      'Here are the numbered gaps:',
-      factLines,
+      'The gaps block holds the numbered gaps.',
       'For each numbered gap, write exactly one short, plain-language sentence (max ~25 words) recommending a concrete next action.',
       'Use ONLY the facts already given — never introduce a new number, date, or figure of your own.',
       'Reply with ONLY a JSON array of strings, one per gap, in the same order. No other text.',
       'Example shape: ["Recommendation for gap 1.", "Recommendation for gap 2."]',
     ].join('\n');
 
-    const raw = await this.aiInfra.complete(
+    const raw = await this.aiInfra.completeWithData(
       businessId,
-      prompt,
-      0,
       'competitive_recommendation',
-      undefined,
-      undefined,
-      expectJson((v) => Array.isArray(v)),
+      prompt,
+      {
+        gaps: facts.map((f, i) => ({
+          number: i + 1,
+          kind: f.kind,
+          evidence: f.evidence,
+        })),
+      },
+      { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
     );
     const parsed = this.parseArray(raw, facts.length);
     if (!parsed) {

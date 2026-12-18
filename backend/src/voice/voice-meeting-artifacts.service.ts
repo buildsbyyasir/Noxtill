@@ -289,19 +289,19 @@ export class VoiceMeetingArtifactsService {
         },
       });
 
-      const summaryResult = await this.ai.completeDetailed(
+      // Meeting speech reaches the model only as quoted data (prompt-injection defence).
+      const summaryResult = await this.ai.completeWithDataDetailed(
         businessId,
+        'voice_meeting_summary',
         [
-          'Prepare a concise, factual meeting summary and an optional customer follow-up message using only the transcript below.',
+          'Prepare a concise, factual meeting summary and an optional customer follow-up message using only the transcript in the transcript block.',
           'Return only a JSON object with string fields "summary" and "followUpDraft". If no customer follow-up is appropriate, use an empty string.',
           'Do not infer facts, sentiment, intent, commitments, or outcomes not explicitly supported by the transcript.',
           'Do not include phone numbers, email addresses, payment-card data, or sensitive identity details.',
           'The follow-up is an unsent draft for human review. Never say it was sent or create a booking/task.',
-          `Transcript:\n${transcript}`,
         ].join('\n\n'),
-        0,
-        'voice_meeting_summary',
-        900,
+        { transcript },
+        { temperature: 0, maxTokens: 900 },
       );
       const summaryInput = summaryResult.text;
       const generated = this.parseSummary(summaryInput);

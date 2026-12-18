@@ -165,7 +165,7 @@ describe('VoiceTrackingService (MySQL)', () => {
 
     expect(result.windowDays).toBe(30);
     expect(result.line).toMatchObject({
-      provider: 'Twilio',
+      provider: 'Noxtill',
       scope: 'Shared business voice line; not campaign-specific',
     });
     expect(result.metrics).toMatchObject({

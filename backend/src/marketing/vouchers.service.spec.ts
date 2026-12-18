@@ -2,7 +2,7 @@ import { ClsService } from 'nestjs-cls';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { CLS_KEY_BUSINESS_ID } from '../common/tenancy/tenant.constants';
-import { VouchersService, VoucherTxClient } from './vouchers.service';
+import { VouchersService } from './vouchers.service';
 import { SendGateService } from '../messaging/send-gate.service';
 import { AppException } from '../common/filters/app.exception';
 
@@ -142,25 +142,13 @@ describe('VouchersService (UPD-BE-030)', () => {
 
   it('rejects an unknown code, a cancelled voucher, and an expired voucher', async () => {
     await expect(
-      service.validateAndApply(
-        businessId,
-        'NOT-REAL',
-        10,
-        100,
-        prisma as unknown as VoucherTxClient,
-      ),
+      service.validateAndApply(businessId, 'NOT-REAL', 10, 100, prisma),
     ).rejects.toBeInstanceOf(AppException);
 
     const cancelled = await service.issue(businessId, { value: 10 });
     await service.cancel(cancelled.id);
     await expect(
-      service.validateAndApply(
-        businessId,
-        cancelled.code,
-        5,
-        100,
-        prisma as unknown as VoucherTxClient,
-      ),
+      service.validateAndApply(businessId, cancelled.code, 5, 100, prisma),
     ).rejects.toBeInstanceOf(AppException);
 
     const expired = await service.issue(businessId, {
@@ -168,13 +156,7 @@ describe('VouchersService (UPD-BE-030)', () => {
       expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
     });
     await expect(
-      service.validateAndApply(
-        businessId,
-        expired.code,
-        5,
-        100,
-        prisma as unknown as VoucherTxClient,
-      ),
+      service.validateAndApply(businessId, expired.code, 5, 100, prisma),
     ).rejects.toBeInstanceOf(AppException);
   });
 

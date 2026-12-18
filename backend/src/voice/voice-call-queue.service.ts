@@ -54,9 +54,9 @@ export class VoiceCallQueueService {
       reason: !maxWaitSeconds
         ? 'Set a caller hold-queue wait limit in Settings → AI & Governance.'
         : !hasTwilio
-          ? 'Twilio Voice credentials are not configured on this server.'
+          ? 'Calling is not set up on this server.'
           : !backendUrl
-            ? 'A public backend URL is required for Twilio queue callbacks.'
+            ? 'A public backend URL is required for queue status updates.'
             : !holdMusicUrl || !/^https:\/\//i.test(holdMusicUrl)
               ? 'A public HTTPS VOICE_HOLD_MUSIC_URL is required before callers can be placed on hold.'
               : null,

@@ -15,6 +15,11 @@ export interface ChannelSendParams {
    * window), in the order the registry copy lists its `{{variables}}`. Other channels ignore it.
    */
   templateParams?: string[];
+  /**
+   * Marketing vs utility (transactional). Email marketing leaves through the separate marketing
+   * sender with an unsubscribe link (seam C14); utility mail uses the transactional sender.
+   */
+  category?: 'utility' | 'marketing';
 }
 
 /** Common contract every channel adapter (WhatsApp/SMS/Email) implements — spec §3.1. */

@@ -495,7 +495,7 @@ function ContentTab() {
             ))}
           </>
         )}
-        <Footnote>Read through Instagram Business Discovery, which only works for public business or creator accounts. Their engagement and reach are not available.</Footnote>
+        <Footnote>Read from Instagram, which only works for public business or creator accounts. Their engagement and reach are not available.</Footnote>
       </Card>
       <Card overflow>
         <CardHead title="Ads they are running" sub="Meta Ad Library" />

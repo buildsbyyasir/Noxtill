@@ -61,7 +61,7 @@ export function fetchVoicePreview(voiceId: string): Promise<{ audioBase64: strin
 
 /** Real Twilio `<Say>` voice names — not exhaustive, but every one of these is a real, valid Twilio voice. */
 export const TWILIO_VOICE_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Twilio default" },
+  { value: "", label: "Standard voice" },
   { value: "Polly.Joanna", label: "Joanna (US English, female)" },
   { value: "Polly.Matthew", label: "Matthew (US English, male)" },
   { value: "Polly.Amy", label: "Amy (British English, female)" },

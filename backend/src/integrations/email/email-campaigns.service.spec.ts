@@ -10,6 +10,7 @@ import { EmailCampaignsService } from './email-campaigns.service';
 import { signPayload } from '../signed-token.util';
 import { AppException } from '../../common/filters/app.exception';
 import { WebhookEventsProcessor } from '../../webhooks/webhook-events.processor';
+import { MarketingMailerService } from '../../common/mail/marketing-mailer.service';
 import type { WhatsappWindowService } from '../../whatsapp/whatsapp-window.service';
 import type { InboxAutomationService } from '../../unified-inbox/inbox-automation.service';
 import type { Job } from 'bullmq';
@@ -31,34 +32,45 @@ describe('EmailCampaignsService (BE-083)', () => {
   let prisma: PrismaService;
   let service: EmailCampaignsService;
   let businessId: string;
-  const config = new ConfigService({
+  const baseConfig = {
     EMAIL_PROVIDER_KEY: 'pm-token',
     EMAIL_FROM_ADDRESS: 'hello@noxtill.app',
+    MARKETING_EMAIL_FROM_ADDRESS: 'news@mail.noxtill.app',
     FRONTEND_URL: 'http://localhost:3000',
-    EMAIL_UNSUBSCRIBE_SECRET: 'test-unsub-secret',
-  });
+    BACKEND_URL: 'http://localhost:5000/api/v1',
+    EMAIL_UNSUBSCRIBE_SECRET: 'test-unsub-secret-0123456789',
+  };
+  const config = new ConfigService(baseConfig);
+  let tenantPrisma: TenantPrismaService;
+  const build = (cfg: ConfigService) =>
+    new EmailCampaignsService(
+      tenantPrisma,
+      new SegmentsService(tenantPrisma, {
+        complete: jest.fn(),
+      } as unknown as AiInfraService),
+      cfg,
+      new MarketingMailerService(cfg),
+      prisma,
+    );
 
   beforeAll(async () => {
     prisma = new PrismaService();
     await prisma.$connect();
 
     const cls = new FakeClsService();
-    const tenantPrisma = new TenantPrismaService(
+    tenantPrisma = new TenantPrismaService(
       prisma,
       cls as unknown as ClsService,
     );
-    service = new EmailCampaignsService(
-      tenantPrisma,
-      new SegmentsService(tenantPrisma, {
-        complete: jest.fn(),
-      } as unknown as AiInfraService),
-      config,
-    );
+    service = build(config);
 
     const business = await prisma.business.create({
       data: {
         name: 'Email Campaigns Test Biz',
         slug: `email-campaigns-test-${Date.now()}`,
+        address: '4539 N 22nd St',
+        city: 'Phoenix',
+        country: 'US',
       },
     });
     businessId = business.id;
@@ -86,6 +98,7 @@ describe('EmailCampaignsService (BE-083)', () => {
       where: { emailCampaign: { businessId } },
     });
     await prisma.emailCampaign.deleteMany({ where: { businessId } });
+    await prisma.segment.deleteMany({ where: { businessId } });
     await prisma.customer.deleteMany({ where: { businessId } });
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=0');
@@ -143,13 +156,15 @@ describe('EmailCampaignsService (BE-083)', () => {
       },
     });
 
-    const campaign = await service.create(businessId, {
-      subject: 'New blast',
-      body: 'Body',
-      segment: 'all',
+    await expect(
+      service.create(businessId, {
+        subject: 'New blast',
+        body: 'Body',
+        segment: 'all',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'EMAIL_CAMPAIGN_EMPTY_AUDIENCE' },
     });
-
-    expect(campaign.sentCount).toBe(0);
     // eslint-disable-next-line @typescript-eslint/unbound-method -- jest.Mocked method reference, not a real `this`-bound call
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
@@ -231,7 +246,7 @@ describe('EmailCampaignsService (BE-083)', () => {
     });
     const token = signPayload(
       { email: 'unsub-me@example.com', businessId, campaignId: campaign.id },
-      'test-unsub-secret',
+      'test-unsub-secret-0123456789',
     );
 
     const result = await service.unsubscribe(token);
@@ -251,5 +266,293 @@ describe('EmailCampaignsService (BE-083)', () => {
     await expect(service.unsubscribe('forged.token')).rejects.toBeInstanceOf(
       AppException,
     );
+  });
+
+  describe('deliverability separation and unsubscribe (seam C14, gate 18)', () => {
+    const sentPayload = (call = 0) =>
+      mockedAxios.post.mock.calls[call][1] as {
+        from: string;
+        to: string;
+        text: string;
+        html: string;
+        reply_to?: string;
+        headers: Record<string, string>;
+      };
+    const freshAddress = (tag: string) =>
+      `${tag}-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.com`;
+    let segmentId: string;
+    let probe: string;
+
+    beforeEach(async () => {
+      // Each test gets a one-person audience so earlier tests' suppressions don't leak in.
+      probe = freshAddress('probe');
+      const customer = await prisma.customer.create({
+        data: {
+          businessId,
+          name: 'Probe Person',
+          phone: `+1603${Date.now()}${Math.round(Math.random() * 1000)}`,
+          email: probe,
+        },
+      });
+      const segment = await prisma.segment.create({
+        data: {
+          businessId,
+          name: `probe-${customer.id}`,
+          rules: {
+            combinator: 'AND',
+            conditions: [{ field: 'email', operator: 'eq', value: probe }],
+          } as never,
+        },
+      });
+      segmentId = segment.id;
+    });
+
+    it('sends from the marketing domain, never the transactional one, with one-click unsubscribe headers and the postal address', async () => {
+      mockedAxios.post.mockResolvedValue({ data: { id: 'mk-1' } });
+      const campaign = await service.create(businessId, {
+        subject: 'Separated',
+        body: 'Hello',
+        segment: segmentId,
+      });
+      expect(campaign.sentCount).toBe(1);
+      const payload = sentPayload();
+      expect(payload.to).toBe(probe);
+      expect(payload.from).toBe(
+        'Email Campaigns Test Biz <news@mail.noxtill.app>',
+      );
+      expect(payload.from).not.toContain('hello@noxtill.app');
+      expect(payload.headers['List-Unsubscribe']).toMatch(
+        /^<http:\/\/localhost:5000\/api\/v1\/integrations\/email\/unsubscribe\?token=.+>$/,
+      );
+      expect(payload.headers['List-Unsubscribe-Post']).toBe(
+        'List-Unsubscribe=One-Click',
+      );
+      expect(payload.text).toContain('4539 N 22nd St, Phoenix, US');
+      expect(payload.html).toContain('4539 N 22nd St, Phoenix, US');
+    });
+
+    it('fills {{customerName}} and {{businessName}} and never sends a raw placeholder', async () => {
+      mockedAxios.post.mockResolvedValue({ data: { id: 'mk-p' } });
+      await service.create(businessId, {
+        subject: 'Hello',
+        body: 'Hi {{customerName}}, from {{ businessName }} {{couponCode}}',
+        segment: segmentId,
+      });
+      const payload = sentPayload();
+      expect(payload.text).toContain(
+        'Hi Probe Person, from Email Campaigns Test Biz',
+      );
+      expect(payload.text).not.toContain('{{');
+    });
+
+    it('refuses to send, and writes no campaign, when no marketing sender is configured', async () => {
+      const { MARKETING_EMAIL_FROM_ADDRESS: _omit, ...rest } = baseConfig;
+      void _omit;
+      const unconfigured = build(new ConfigService(rest));
+      const before = await prisma.emailCampaign.count({
+        where: { businessId },
+      });
+      await expect(
+        unconfigured.create(businessId, {
+          subject: 's',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'MARKETING_EMAIL_NOT_CONFIGURED' },
+      });
+      expect(await prisma.emailCampaign.count({ where: { businessId } })).toBe(
+        before,
+      );
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('refuses to send marketing from the transactional domain (must-not #7)', async () => {
+      const sameDomain = build(
+        new ConfigService({
+          ...baseConfig,
+          MARKETING_EMAIL_FROM_ADDRESS: 'promo@noxtill.app',
+        }),
+      );
+      await expect(
+        sameDomain.create(businessId, {
+          subject: 's',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'MARKETING_EMAIL_NOT_SEPARATED' },
+      });
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('refuses to send when the unsubscribe signing secret is too short to be safe', async () => {
+      const weak = build(
+        new ConfigService({ ...baseConfig, EMAIL_UNSUBSCRIBE_SECRET: '' }),
+      );
+      await expect(
+        weak.create(businessId, {
+          subject: 's',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'MARKETING_EMAIL_UNSUBSCRIBE_NOT_CONFIGURED' },
+      });
+      await expect(weak.unsubscribe('anything.here')).rejects.toBeInstanceOf(
+        AppException,
+      );
+    });
+
+    it('refuses to send without the business postal address', async () => {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { address: null },
+      });
+      try {
+        await expect(
+          service.create(businessId, {
+            subject: 's',
+            body: 'b',
+            segment: segmentId,
+          }),
+        ).rejects.toMatchObject({
+          response: { code: 'MARKETING_EMAIL_POSTAL_ADDRESS_REQUIRED' },
+        });
+      } finally {
+        await prisma.business.update({
+          where: { id: businessId },
+          data: { address: '4539 N 22nd St' },
+        });
+      }
+    });
+
+    it('an unsubscribe from one campaign suppresses every later campaign and opts the customer out everywhere', async () => {
+      mockedAxios.post.mockResolvedValue({ data: { id: 'mk-2' } });
+      const first = await service.create(businessId, {
+        subject: 'One',
+        body: 'b',
+        segment: segmentId,
+      });
+      const header = sentPayload().headers['List-Unsubscribe'];
+      const token = decodeURIComponent(/token=([^>]+)>/.exec(header)![1]);
+      await service.unsubscribe(token);
+      await service.unsubscribe(token); // idempotent
+
+      expect(
+        await prisma.emailEvent.count({
+          where: { emailCampaignId: first.id, type: 'unsub', recipient: probe },
+        }),
+      ).toBe(1);
+      const customer = await prisma.customer.findFirst({
+        where: { businessId, email: probe },
+      });
+      expect(customer?.optedOut).toBe(true);
+
+      mockedAxios.post.mockClear();
+      await expect(
+        service.create(businessId, {
+          subject: 'Two',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'EMAIL_CAMPAIGN_EMPTY_AUDIENCE' },
+      });
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('honours marketing consent withdrawn in the customer portal', async () => {
+      await prisma.customer.updateMany({
+        where: { businessId, email: probe },
+        data: { consentMarketing: false },
+      });
+      await expect(
+        service.create(businessId, {
+          subject: 's',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'EMAIL_CAMPAIGN_EMPTY_AUDIENCE' },
+      });
+    });
+
+    it('suppresses an address that hard-bounced or complained', async () => {
+      mockedAxios.post.mockResolvedValue({ data: { id: `bounce-${probe}` } });
+      await service.create(businessId, {
+        subject: 's',
+        body: 'b',
+        segment: segmentId,
+      });
+      const processor = new WebhookEventsProcessor(
+        prisma,
+        {} as unknown as WhatsappWindowService,
+        {} as unknown as InboxAutomationService,
+      );
+      await processor.process({
+        name: 'email-event',
+        data: { type: 'email.bounced', data: { email_id: `bounce-${probe}` } },
+      } as unknown as Job);
+      await expect(
+        service.create(businessId, {
+          subject: 's',
+          body: 'b',
+          segment: segmentId,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'EMAIL_CAMPAIGN_EMPTY_AUDIENCE' },
+      });
+    });
+
+    it('treats a spam complaint as an unsubscribe', async () => {
+      mockedAxios.post.mockResolvedValue({
+        data: { id: `complaint-${probe}` },
+      });
+      const campaign = await service.create(businessId, {
+        subject: 's',
+        body: 'b',
+        segment: segmentId,
+      });
+      const processor = new WebhookEventsProcessor(
+        prisma,
+        {} as unknown as WhatsappWindowService,
+        {} as unknown as InboxAutomationService,
+      );
+      await processor.process({
+        name: 'email-event',
+        data: {
+          type: 'email.complained',
+          data: { email_id: `complaint-${probe}` },
+        },
+      } as unknown as Job);
+      expect((await service.funnel(businessId, campaign.id)).unsubscribed).toBe(
+        1,
+      );
+    });
+
+    it('a token for another business cannot unsubscribe this business’s customer', async () => {
+      const token = signPayload(
+        { email: probe, businessId: 'some-other-business' },
+        'test-unsub-secret-0123456789',
+      );
+      await service.unsubscribe(token);
+      const customer = await prisma.customer.findFirst({
+        where: { businessId, email: probe },
+      });
+      expect(customer?.optedOut).toBe(false);
+    });
+
+    it('senderStatus() reports the separate marketing domain', () => {
+      expect(service.senderStatus()).toEqual({
+        ready: true,
+        sendingDomain: 'mail.noxtill.app',
+        separatedFromTransactional: true,
+        problem: null,
+      });
+    });
   });
 });

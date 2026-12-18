@@ -413,7 +413,7 @@ export class AutomationCommandCenterService {
       this.tenantPrisma.client.aiCallLog.aggregate({
         where: {
           businessId,
-          kind: 'workflow_agent',
+          kind: { in: ['workflow_agent', 'workflow_ai_draft'] },
           createdAt: { gte: monthStart },
         },
         _sum: { estimatedCostUsd: true },

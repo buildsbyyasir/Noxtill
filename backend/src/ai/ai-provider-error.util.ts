@@ -7,7 +7,10 @@ export interface AiProviderFailure {
   message: string;
 }
 
-/** Operator-facing reasons only: never persist a raw provider body or credential. */
+/**
+ * Business-facing reasons only: the message names Noxtill, never the model vendor, and never carries
+ * a raw provider body or credential. The code says which failure it was, for logs and the admin side.
+ */
 export function describeAiProviderFailure(error: unknown): AiProviderFailure {
   if (error instanceof AppException) {
     const body = error.getResponse();
@@ -39,14 +42,14 @@ export function describeAiProviderFailure(error: unknown): AiProviderFailure {
       return {
         code: 'AI_PROVIDER_INSUFFICIENT_CREDIT',
         message:
-          'The AI provider account has insufficient credit. Ask the platform administrator to add credit before retrying.',
+          'Noxtill AI is temporarily unavailable. Please try again later, or contact Noxtill support if this keeps happening.',
       };
     }
     if (status === 401 || status === 403) {
       return {
         code: 'AI_PROVIDER_ACCESS_DENIED',
         message:
-          'The AI provider rejected server access. Ask the platform administrator to check the API key and permissions.',
+          'Noxtill AI is temporarily unavailable. Please try again later, or contact Noxtill support if this keeps happening.',
       };
     }
     if (
@@ -59,26 +62,26 @@ export function describeAiProviderFailure(error: unknown): AiProviderFailure {
       return {
         code: 'AI_PROVIDER_MODEL_UNAVAILABLE',
         message:
-          'The configured AI model is not available to this provider account. Ask the platform administrator to check model access.',
+          'Noxtill AI is temporarily unavailable. Please try again later, or contact Noxtill support if this keeps happening.',
       };
     }
     if (status === 429) {
       return {
         code: 'AI_PROVIDER_RATE_LIMITED',
         message:
-          'The AI provider rate limit was reached. Wait before retrying.',
+          'Noxtill AI is busy right now. Please wait a moment and try again.',
       };
     }
   }
   if (isAiNotConfiguredError(error)) {
     return {
       code: 'AI_PROVIDER_NOT_CONFIGURED',
-      message: 'The AI reply provider is not configured on this server.',
+      message:
+        'Noxtill AI is not set up on this server yet. Contact Noxtill support.',
     };
   }
   return {
     code: 'AI_PROVIDER_REQUEST_FAILED',
-    message:
-      'The AI provider could not complete this request. Check provider configuration, model access, and available credit.',
+    message: 'Noxtill AI could not complete this request. Please try again.',
   };
 }

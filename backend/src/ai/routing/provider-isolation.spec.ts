@@ -20,8 +20,11 @@ import { PRICES, SERVICES, TIERS } from './ai-routing.config';
  */
 const SRC = path.join(__dirname, '..', '..');
 
-/** Spec §4 realtime audio talks to the OpenAI Realtime API directly (sub-second latency). */
+/** Spec §4 realtime audio talks to the live voice API (Gemini Live, or OpenAI Realtime as the
+ * fallback) directly, for sub-second latency. */
 const ALLOW = [
+  'voice/voice-gemini-live.adapter.ts',
+  'voice/voice-live-provider.util.ts',
   'voice/voice-realtime.gateway.ts',
   'voice/voice-realtime.protocol.ts',
   'voice/voice-realtime.service.ts',
@@ -109,5 +112,32 @@ describe('AI provider isolation (routing spec §8)', () => {
   it('an unregistered kind throws before any provider is contacted', () => {
     expect(() => resolveRoute('complete')).toThrow(/not registered/);
     expect(() => resolveRoute('made_up_kind')).toThrow(/not registered/);
+  });
+
+  /**
+   * Master plan rule 8: no route defaults to the most expensive model. Hard is for the reasoning
+   * features the spec names; a call site joins it only by being added here on purpose, so a short
+   * draft or a one-line summary can't drift onto the top tier by being folded into a Hard name.
+   */
+  it('only the deliberate reasoning kinds run on the Hard tier', () => {
+    const hardKinds = Object.keys(KIND_TO_AI_OPERATION)
+      .filter((kind) => resolveRoute(kind).route === 'hard')
+      .sort();
+    expect(hardKinds).toEqual(
+      [
+        'ai_insights',
+        'assistant_chat',
+        'bi_insights',
+        'branch_advice',
+        'competitive_recommendation',
+        'marketing_reallocation',
+        'profit_insight',
+        'seo_link_building_outreach',
+        'what_if',
+        'workflow_agent',
+      ].sort(),
+    );
+    expect(resolveRoute('projects_insight').route).toBe('easy');
+    expect(resolveRoute('workflow_ai_draft').route).toBe('easy');
   });
 });

@@ -185,31 +185,29 @@ export class ProfitService {
       suggestedPrice: number;
     }[],
   ): Promise<string[]> {
-    const factLines = candidates
-      .map(
-        (c, i) =>
-          `${i + 1}. "${c.name}", currently ${c.currentMargin.toFixed(1)}% margin, suggested new price ${c.suggestedPrice}`,
-      )
-      .join('\n');
-
-    const prompt = [
+    // Product names are typed by staff or imported, so they reach the model only as quoted data.
+    const instructions = [
       'You write short, one-sentence retail pricing suggestions from real numbers a system has already computed.',
-      'Here are the numbered candidates:',
-      factLines,
+      'The candidates block holds the numbered candidates.',
       'For each numbered candidate, write exactly one short sentence (max ~20 words) suggesting the new price,',
       'explaining briefly why (low margin).',
       'Use ONLY the numbers already given — never introduce a new number or price of your own.',
       'Reply with ONLY a JSON array of strings, one per candidate, in the same order. No other text.',
     ].join('\n');
 
-    const raw = await this.aiInfra.complete(
+    const raw = await this.aiInfra.completeWithData(
       businessId,
-      prompt,
-      0,
       'profit_insight',
-      undefined,
-      undefined,
-      expectJson((v) => Array.isArray(v)),
+      instructions,
+      {
+        candidates: candidates.map((c, i) => ({
+          number: i + 1,
+          product: c.name,
+          currentMarginPercent: c.currentMargin.toFixed(1),
+          suggestedNewPrice: c.suggestedPrice,
+        })),
+      },
+      { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
     );
     const jsonStart = raw.indexOf('[');
     const jsonEnd = raw.lastIndexOf(']');
@@ -637,31 +635,29 @@ export class ProfitService {
       suggestedPrice: number;
     }[],
   ): Promise<string[]> {
-    const factLines = candidates
-      .map(
-        (c, i) =>
-          `${i + 1}. "${c.nameA}" + "${c.nameB}", bought together ${c.togetherCount} times, suggested bundle price ${c.suggestedPrice}`,
-      )
-      .join('\n');
-
-    const prompt = [
+    const instructions = [
       'You write short, upbeat one-sentence retail bundle pitches from real numbers a system has already computed.',
-      'Here are the numbered candidates:',
-      factLines,
+      'The candidates block holds the numbered candidates.',
       'For each numbered candidate, write exactly one short sentence (max ~20 words) suggesting the bundle,',
       'mentioning the suggested price already given.',
       'Use ONLY the numbers already given — never introduce a new number or price of your own.',
       'Reply with ONLY a JSON array of strings, one per candidate, in the same order. No other text.',
     ].join('\n');
 
-    const raw = await this.aiInfra.complete(
+    const raw = await this.aiInfra.completeWithData(
       businessId,
-      prompt,
-      0,
       'profit_insight',
-      undefined,
-      undefined,
-      expectJson((v) => Array.isArray(v)),
+      instructions,
+      {
+        candidates: candidates.map((c, i) => ({
+          number: i + 1,
+          productA: c.nameA,
+          productB: c.nameB,
+          boughtTogetherCount: c.togetherCount,
+          suggestedBundlePrice: c.suggestedPrice,
+        })),
+      },
+      { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
     );
     const jsonStart = raw.indexOf('[');
     const jsonEnd = raw.lastIndexOf(']');

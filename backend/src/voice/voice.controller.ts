@@ -1768,7 +1768,9 @@ export class VoiceController {
       body.From,
       body.To,
     );
-    res.type('text/xml').send(xml);
+    res
+      .type('text/xml')
+      .send(await this.realtimeVoice.maybeConnect(xml, body.CallSid));
   }
 
   @Public()
@@ -1807,6 +1809,24 @@ export class VoiceController {
       body.CallSid,
       body.RecordingUrl,
       ivrNodeId,
+    );
+    res.type('text/xml').send(xml);
+  }
+
+  /** Live speech-recognition turn for a call the caller did not agree to record (text only, no audio). */
+  @Public()
+  @Post('voice/webhook/speech-turn')
+  @HttpCode(200)
+  async speechTurn(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Headers('x-twilio-signature') signature?: string,
+  ) {
+    this.verifySignature(req, signature);
+    const body = req.body as { CallSid?: string; SpeechResult?: string };
+    const xml = await this.voiceCall.handleSpeechTurn(
+      body.CallSid ?? '',
+      typeof body.SpeechResult === 'string' ? body.SpeechResult : '',
     );
     res.type('text/xml').send(xml);
   }

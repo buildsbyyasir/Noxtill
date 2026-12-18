@@ -80,7 +80,7 @@ export function CompareScreen() {
                 <Th>Theirs</Th>
                 <Th align="right">Their price</Th>
                 <Th align="right">Difference</Th>
-                <Th edge>Seen</Th>
+                <Th edge>Seen, and where</Th>
               </>
             }
           >
@@ -96,7 +96,16 @@ export function CompareScreen() {
                   <td className="p-3 text-right text-[12.5px] font-extrabold" style={{ color }}>
                     {both ? `${r.diff! > 0 ? "+" : r.diff! < 0 ? "−" : ""}${data.money(Math.abs(r.diff!))} (${Math.round(r.diffPct!)}%)` : "—"}
                   </td>
-                  <td className="px-[17px] py-3 text-[11.5px] text-[#98A2B3]">{r.seen ? relTime(r.seen, data.now) : "—"}</td>
+                  <td className="px-[17px] py-3 text-[11.5px] text-[#98A2B3]">
+                    {r.seen ? (
+                      <>
+                        {relTime(r.seen, data.now)}
+                        <span className="block">{r.source ?? "Source not recorded"}</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
               );
             })}

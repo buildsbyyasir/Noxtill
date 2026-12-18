@@ -26,7 +26,7 @@ describe('SEO settings and the rules they control (MySQL)', () => {
   let tenant: TenantPrismaService;
   let businessId: string;
   let keywordId: string;
-  const complete = jest.fn();
+  const completeWithData = jest.fn();
   const stamp = Date.now();
 
   beforeAll(async () => {
@@ -109,7 +109,7 @@ describe('SEO settings and the rules they control (MySQL)', () => {
   });
 
   it('applies the thresholds and the AI-drafts switch in the SEO services', async () => {
-    const ai = { complete } as unknown as AiInfraService;
+    const ai = { completeWithData } as unknown as AiInfraService;
     const content = new SeoContentService(tenant, ai);
     const onPage = new SeoOnPageService(tenant, ai);
 
@@ -130,7 +130,7 @@ describe('SEO settings and the rules they control (MySQL)', () => {
     await expect(
       content.generateBrief(businessId, 'owner', keywordId),
     ).rejects.toMatchObject({ response: { code: 'SEO_AI_DRAFTS_OFF' } });
-    expect(complete).not.toHaveBeenCalled();
+    expect(completeWithData).not.toHaveBeenCalled();
     const summary = await new SeoSettingsService(tenant, {
       get: () => undefined,
     } as unknown as ConfigService).summary(businessId);

@@ -464,27 +464,32 @@ export class SeoLinkBuildingService {
     const allowedTargets = targetPages.length
       ? targetPages.map((page) => page.url)
       : [opportunity.targetUrl];
-    const prompt = [
-      'Draft a respectful link-acquisition outreach note and one relevant outreach angle.',
+    // Prospect titles and URLs come from other websites: pass everything as quoted data.
+    const instructions = [
+      'Draft a respectful link-acquisition outreach note and one relevant outreach angle for the opportunity in the opportunity block.',
       'Use only the supplied merchant-entered evidence. Do not invent relationships, credentials, traffic, authority, audience size, prior contact, successful placement, or facts about the recipient.',
       'Do not promise payment or a link exchange. Do not claim the recipient has a broken link unless the supplied evidence says so.',
-      'Select targetUrl only from the exact supplied target page URLs. If none is clearly relevant, return an empty string.',
+      'Select targetUrl only from the exact URLs in the target_pages block. If none is clearly relevant, return an empty string.',
       'Return only JSON: {"angle":"...","draft":"...","targetUrl":"..."}.',
-      `Opportunity type: ${opportunity.kind}`,
-      `Prospect title: ${opportunity.title}`,
-      `Prospect URL: ${opportunity.prospectUrl}`,
-      `Target page URLs: ${JSON.stringify(allowedTargets)}`,
-      `Discovery evidence: ${opportunity.evidenceNote}`,
-      `Relevance evidence: ${opportunity.relevanceNote}`,
-      `Quality evidence: ${opportunity.qualityNote}`,
-      `Risk evidence: ${opportunity.riskNote}`,
     ].join('\n');
     const parsed = objectValue(
-      await this.ai.complete(
+      await this.ai.completeWithData(
         businessId,
-        prompt,
-        0.35,
         'seo_link_building_outreach',
+        instructions,
+        {
+          opportunity: {
+            type: opportunity.kind,
+            prospectTitle: opportunity.title,
+            prospectUrl: opportunity.prospectUrl,
+            discoveryEvidence: opportunity.evidenceNote,
+            relevanceEvidence: opportunity.relevanceNote,
+            qualityEvidence: opportunity.qualityNote,
+            riskEvidence: opportunity.riskNote,
+          },
+          target_pages: allowedTargets,
+        },
+        { temperature: 0.35 },
       ),
     );
     const angle =
@@ -496,7 +501,7 @@ export class SeoLinkBuildingService {
     if (!angle || !draft || !suggestedTarget) {
       throw new AppException(
         SEO_LINK_BUILDING_ERRORS.AI_INVALID,
-        'The AI provider returned an incomplete draft. Try again or write one manually.',
+        'Noxtill AI returned an incomplete draft. Try again or write one manually.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -504,7 +509,7 @@ export class SeoLinkBuildingService {
     if (!allowedTargets.map(normalizeUrl).includes(normalizedSuggestion)) {
       throw new AppException(
         SEO_LINK_BUILDING_ERRORS.AI_INVALID,
-        'The AI provider selected a target page that was not supplied. Try again or select a page manually.',
+        'Noxtill AI selected a target page that was not supplied. Try again or select a page manually.',
         HttpStatus.BAD_GATEWAY,
       );
     }

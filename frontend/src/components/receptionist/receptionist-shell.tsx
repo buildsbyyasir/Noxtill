@@ -259,7 +259,7 @@ export function ReceptionistShell({ children }: { children: ReactNode }) {
           label: "Voice",
           value: rx.settings?.voiceId
             ? rx.settings.voiceId.replace("Polly.", "")
-            : "Twilio default",
+            : "Standard voice",
         },
         {
           label: "Transfer number",
@@ -286,7 +286,7 @@ export function ReceptionistShell({ children }: { children: ReactNode }) {
       bullets: [
         "It answers, takes a booking through the booking engine, takes a message, or transfers to a person",
         "It can read the records you allow — prices, stock, hours, and a matched caller's own order or balance — but has no way to change refunds, credit, stock, prices or permissions",
-        "Every call identifies the assistant as automated; a published regional policy and caller consent are required before audio is recorded",
+        "It follows your own prompt and never claims to be a person when a caller sincerely asks; a published regional policy and caller consent are required before audio is recorded",
         "A missed call is recorded as missed — never counted as handled",
       ],
       note: "Noxtill reports what the call log proves, including the calls that went badly.",

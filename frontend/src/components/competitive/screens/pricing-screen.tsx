@@ -90,7 +90,7 @@ export function PricingScreen() {
                       </span>
                       <span className="text-[12.5px] font-bold text-[#101828]">{e.competitorName}</span>
                       <span className="text-[12px] text-[#667085]">{p.label}</span>
-                      <span className="ml-auto text-[11px] text-[#98A2B3]">{shortDate(e.at)}</span>
+                      <span className="ml-auto text-[11px] text-[#98A2B3]">{shortDate(e.at)} · {e.source}</span>
                     </div>
                     <div className="mt-[5px] text-[12px] text-[#475467]">
                       {p.from != null ? data.money(p.from) : "Newly listed"} → <strong className="text-[#101828]">{p.to != null ? data.money(p.to) : "no price published"}</strong>

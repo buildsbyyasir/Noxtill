@@ -52,7 +52,6 @@ export function AccountsScreen() {
             { l: "Comments", ok: a.com },
             { l: "Messages", ok: a.msg },
             { l: "Analytics", ok: a.ana },
-            { l: "Monitoring", ok: a.mon },
           ];
 
           return (
@@ -124,7 +123,7 @@ export function AccountsScreen() {
         if (!needsReconnectAccount) return null;
         return (
           <div style={{ background: "#FFFBF2", border: "1px solid #FDE3B3", borderRadius: 12, padding: "12px 14px", fontSize: 12, color: "#93370D", lineHeight: 1.55 }}>
-            {needsReconnectAccount.pf} publishing is unavailable until the access token is renewed. Comments and analytics still sync — anything that cannot run is shown as unavailable rather than failing silently.
+            {needsReconnectAccount.pf} needs to be reconnected. Until it is, nothing posts there and no new comments, messages or figures come in from it.
           </div>
         );
       })()}

@@ -59,7 +59,7 @@ describe('CommerceListingBuilderService (MySQL)', () => {
     recordActivity = jest.fn().mockResolvedValue(undefined);
     service = new CommerceListingBuilderService(
       tenantPrisma,
-      { complete } as unknown as AiInfraService,
+      { completeWithData: complete } as unknown as AiInfraService,
       { record: recordActivity } as unknown as ActivityService,
     );
 

@@ -31,7 +31,10 @@ describe('KeywordsService (BE-063 extension)', () => {
   let businessId: string;
   const rankProcessor = { checkOne: jest.fn() };
   const aiInfra = {
-    complete: jest.fn<Promise<string>, [string, string, number?, string?]>(),
+    completeWithData: jest.fn<
+      Promise<string>,
+      [string, string, string, Record<string, unknown>, unknown?]
+    >(),
   };
   const masterListing = {
     find: jest.fn().mockResolvedValue({ categories: ['Cafe'] }),
@@ -147,7 +150,7 @@ describe('KeywordsService (BE-063 extension)', () => {
     });
     const providerError = new AppException(
       MARKETING_ERROR_CODES.SERP_PROVIDER_NOT_CONFIGURED,
-      'Rank provider is not configured.',
+      'Rank checks are not set up on this server yet.',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
     rankProcessor.checkOne.mockRejectedValueOnce(providerError);
@@ -204,7 +207,7 @@ describe('KeywordsService (BE-063 extension)', () => {
 
   describe('AI keyword suggestions (UPD-BE-128)', () => {
     it('suggest() grounds the prompt in the real business name/categories and parses a JSON array', async () => {
-      aiInfra.complete.mockResolvedValue(
+      aiInfra.completeWithData.mockResolvedValue(
         '["best coffee near me", "cafe with wifi"]',
       );
 
@@ -213,20 +216,22 @@ describe('KeywordsService (BE-063 extension)', () => {
         'best coffee near me',
         'cafe with wifi',
       ]);
-      const [, prompt, , kind] = aiInfra.complete.mock.calls[0];
-      expect(prompt).toContain('Keywords Test Biz');
-      expect(prompt).toContain('Cafe');
+      const [, kind, instructions, data] =
+        aiInfra.completeWithData.mock.calls[0];
+      expect(JSON.stringify(data)).toContain('Keywords Test Biz');
+      expect(JSON.stringify(data)).toContain('Cafe');
+      expect(instructions).not.toContain('Keywords Test Biz');
       expect(kind).toBe('keyword_suggestions');
     });
 
     it('suggest() returns an empty list (not fabricated data) when the AI response cannot be parsed', async () => {
-      aiInfra.complete.mockResolvedValue('not json at all');
+      aiInfra.completeWithData.mockResolvedValue('not json at all');
       const result = await service.suggest(businessId, {});
       expect(result.suggestions).toEqual([]);
     });
 
     it('suggest() surfaces AI_UNAVAILABLE on provider failure', async () => {
-      aiInfra.complete.mockRejectedValue(new Error('provider down'));
+      aiInfra.completeWithData.mockRejectedValue(new Error('provider down'));
       await expect(service.suggest(businessId, {})).rejects.toBeInstanceOf(
         AppException,
       );

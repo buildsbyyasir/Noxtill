@@ -163,13 +163,13 @@ export class VoiceSupervisorService {
       queues: queueStats.queues,
       limitations: {
         waitingCalls:
-          'Only callers placed in the configured Twilio <Enqueue> queue are counted. The estimate is based on this queue’s recent measured Twilio waits.',
+          'Only callers placed in the configured hold queue are counted. The estimate is based on this queue’s recent measured waits.',
         aiErrors:
           'Counts non-test calls started in the last 24 hours with a saved transcription or AI-reply failure. It does not include failures without recorded call metadata.',
         language:
           'Not tracked: call language is not persisted on the call record.',
         whisperAndBarge:
-          'Whisper and barge are available only while an internal voice agent is connected through a shared Twilio conference. External-number transfers are not coachable. Joining a call still rings the supervisor phone; it is not a silent tap.',
+          'Whisper and barge are available only while an internal voice agent is connected through a shared conference. External-number transfers are not coachable. Joining a call still rings the supervisor phone; it is not a silent tap.',
         monitoring:
           'Join muted rings the supervisor phone and moves the caller into a conference; it is not a silent tap and the AI turn-based loop stops. Take over joins unmuted.',
         identity:

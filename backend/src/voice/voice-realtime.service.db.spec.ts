@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
@@ -201,8 +202,27 @@ describe('Voice realtime sessions, tools and usage (MySQL)', () => {
   });
 
   it('requires consent, a call-bound token and one-use admission before opening a provider session', async () => {
+    // With unrecorded AI conversations turned off, a caller who declined recording never reaches
+    // the live voice.
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { policies: { 'voice.aiConversationWithoutRecording': false } },
+    });
     const declined = await pendingCall('declined');
     expect(declined.xml).not.toContain('<Stream');
+    // With them on (the default), the caller talks live, but nothing is recorded.
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { policies: {} },
+    });
+    const unrecorded = await pendingCall('declined');
+    expect(unrecorded.xml).toContain('<Stream');
+    const unrecordedSession = await service.acceptStart(unrecorded.start);
+    const twilioPost = jest.spyOn(axios, 'post');
+    await service.beginRecording(unrecordedSession.session.id);
+    expect(twilioPost).not.toHaveBeenCalled();
+    twilioPost.mockRestore();
+    await service.finish(unrecordedSession.session.id, { interruptions: 0 });
     const { start, xml } = await pendingCall();
     expect(xml).toContain(
       'wss://voice.example.com/api/v1/voice/webhook/media-stream',

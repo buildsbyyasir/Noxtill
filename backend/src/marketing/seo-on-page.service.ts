@@ -9,7 +9,12 @@ import { AiInfraService } from '../ai/ai-infra.service';
 import { AppException } from '../common/filters/app.exception';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import type { SeoAuditPage } from './seo-site-audit.util';
-import { assertSeoAiDraftsAllowed, seoAiComplete } from './seo-rules.util';
+import {
+  assertSeoAiDraftsAllowed,
+  seoAiComplete,
+  hasRankingPromise,
+  stripRankingPromises,
+} from './seo-rules.util';
 
 export const SEO_ON_PAGE_ERROR_CODES = {
   NO_CRAWL: 'SEO_ON_PAGE_NO_CRAWL',
@@ -435,21 +440,33 @@ export class SeoOnPageService {
       where: { id: businessId },
       select: { name: true },
     });
-    const prompt = [
+    const instructions = [
       'You are improving one web page’s on-page SEO metadata.',
-      'Use ONLY the facts below. Do not invent products, prices, locations, awards, guarantees, reviews or any claim not stated here.',
+      'Use ONLY the facts in the page block. Do not invent products, prices, locations, awards, guarantees, reviews or any claim not stated there.',
       'If a fact is missing, write neutral wording rather than guessing.',
+      'Never promise or predict search rankings, positions, page one, or traffic, in the metadata or the rationale.',
       'Title: at most 60 characters. Meta description: at most 155 characters. H1: at most 70 characters.',
       'Return only JSON: {"title":"...","metaDescription":"...","h1":"...","rationale":"one or two sentences"}',
-      `Business name: ${business?.name ?? 'not supplied'}`,
-      `Page URL: ${page.url}`,
-      `Current title: ${page.title ?? '(none)'}`,
-      `Current meta description: ${page.description ?? '(none)'}`,
-      `Current H1: ${page.h1 ?? (page.h1Count ? '(present, text not recorded)' : '(none)')}`,
-      `Primary keyword chosen by the merchant: ${page.primaryKeyword ?? 'not set'}`,
-      `Open issues found by the crawler: ${page.issues.join(', ') || 'none'}`,
     ].join('\n');
-    const raw = await seoAiComplete(this.ai, businessId, prompt, 0.2);
+    const raw = await seoAiComplete(
+      this.ai,
+      businessId,
+      instructions,
+      {
+        page: {
+          businessName: business?.name ?? 'not supplied',
+          url: page.url,
+          currentTitle: page.title ?? '(none)',
+          currentMetaDescription: page.description ?? '(none)',
+          currentH1:
+            page.h1 ??
+            (page.h1Count ? '(present, text not recorded)' : '(none)'),
+          primaryKeywordChosenByMerchant: page.primaryKeyword ?? 'not set',
+          openCrawlerIssues: page.issues,
+        },
+      },
+      0.2,
+    );
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(
@@ -458,12 +475,17 @@ export class SeoOnPageService {
     } catch {
       throw new AppException(
         SEO_ON_PAGE_ERROR_CODES.AI_INVALID,
-        'The AI provider returned a response that could not be read. Please try again.',
+        'Noxtill AI returned a response that could not be read. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
-    const text = (key: string, max: number) =>
-      typeof parsed[key] === 'string' ? parsed[key].slice(0, max) : null;
+    const text = (key: string, max: number) => {
+      const value =
+        typeof parsed[key] === 'string' ? parsed[key].slice(0, max) : null;
+      if (!value || !hasRankingPromise(value)) return value;
+      const cleaned = stripRankingPromises(value).text.trim();
+      return cleaned || null;
+    };
     return this.create(
       businessId,
       actorUserId,

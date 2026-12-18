@@ -138,6 +138,7 @@ describe('ActivityService (UPD-BE-002)', () => {
     // EMPTY completes immediately with no live events, so every emission seen here came from the
     // real DB history, oldest-first — includes every event recorded by earlier tests in this file.
     expect(seen).toEqual(['Sale #1 — 50', 'Booking A', 'Booking B']);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock, not a real method
     expect(pubsubWithSubscribe.subscribe).toHaveBeenCalledWith(
       activityChannel(businessId),
     );
