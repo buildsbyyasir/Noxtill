@@ -512,9 +512,6 @@ export const COMMERCE_AGENT_TOOLS: AgentToolDef[] = (
   ] satisfies AgentToolDef[]
 ).map((tool) => ({
   ...tool,
-  // C13: the Commerce agent runs reads only. A write tool stays listed so the owner can see it,
-  // but the agent cannot execute it; people make those changes on the named screen.
-  executable: tool.riskClass === 'READ_ONLY' ? tool.executable : false,
   requiredModules: COMMERCE_AGENT_SOURCE_MODULES[tool.key] ?? [],
 }));
 

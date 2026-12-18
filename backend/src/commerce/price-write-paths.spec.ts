@@ -154,13 +154,33 @@ describe('C13: no AI or automated path can change a price', () => {
     );
   });
 
-  it('has no commerce agent tool that changes a price, and runs reads only', () => {
+  it('has no commerce agent tool that changes a price, and only reviewed write tools run', () => {
     expect(
       COMMERCE_AGENT_TOOLS.filter((tool) => /price/i.test(tool.key)),
     ).toEqual([]);
+    // The owner chose (18 Dec 2026) to let the Commerce agent make drafts again. These write
+    // tools were reviewed for C13: each makes a draft or a claim record, or (award_rfq_quote) a
+    // draft purchase order after a second person approves. None writes a price. Writes stay off
+    // by default (observe level) and the commerce pause stops them all. Adding an executable write
+    // tool means reviewing it and adding it here.
+    const reviewedExecutableWriteTools = [
+      'award_rfq_quote',
+      'create_experiment',
+      'create_listing_draft',
+      'create_rfq',
+      'create_supplier_claim_draft',
+      'submit_supplier_claim',
+    ];
     expect(
       COMMERCE_AGENT_TOOLS.filter(
         (tool) => tool.executable && tool.riskClass !== 'READ_ONLY',
+      )
+        .map((tool) => tool.key)
+        .sort(),
+    ).toEqual(reviewedExecutableWriteTools);
+    expect(
+      COMMERCE_AGENT_TOOLS.filter(
+        (tool) => tool.executable && tool.riskClass === 'HIGH_RISK_WRITE',
       ),
     ).toEqual([]);
   });
