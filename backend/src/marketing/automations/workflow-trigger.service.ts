@@ -2041,7 +2041,7 @@ export class WorkflowTriggerService {
         try {
           const response = await this.aiInfra.createMessage(
             businessId,
-            'workflow_agent',
+            'workflow_ai_draft',
             {
               system: WORKFLOW_AI_DRAFT_SYSTEM_PROMPT,
               messages: [

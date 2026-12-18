@@ -77,6 +77,7 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
   inbox_translate: 'inboxReplies',
   inbox_summary: 'inboxReplies',
   workflow_agent: 'workflowAgents',
+  workflow_ai_draft: 'workflowAgents',
 };
 
 /**

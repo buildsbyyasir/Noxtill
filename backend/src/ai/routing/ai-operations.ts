@@ -144,8 +144,12 @@ export const KIND_TO_AI_OPERATION: Record<
   voice_copilot: 'helpdesk.kb_answer',
   digitizer_assistant: 'helpdesk.kb_answer',
   branch_advice: 'profit.insight',
-  projects_insight: 'bi.diagnosis',
+  // A one-sentence risk line from a few counted facts: easy work, not Business Intelligence.
+  projects_insight: 'projects.task_breakdown',
+  // The multi-step tool-using workflow agent is the marketing agent run (hard).
   workflow_agent: 'marketing.agent_run',
+  // A workflow step that drafts one short message from a template is copywriting (easy).
+  workflow_ai_draft: 'marketing.campaign_copy',
   report_builder: 'assistant.help',
   // Spec §4 vision service
   digitizer_scan: 'service.vision',

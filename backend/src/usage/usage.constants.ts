@@ -1027,6 +1027,12 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     label: 'AI node execution',
     band: 'small',
   },
+  workflow_ai_draft: {
+    code: 'automations.ai_draft',
+    module: 'Automations',
+    label: 'AI message draft in a workflow',
+    band: 'small',
+  },
   report_builder: {
     code: 'reports.ai_builder',
     module: 'Reports',
