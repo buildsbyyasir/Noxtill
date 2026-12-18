@@ -29,6 +29,7 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "nav.quotations": "Quotations",
     "nav.returns": "Returns & Refunds",
     "nav.invoices": "Invoices",
+    "nav.recurringInvoices": "Recurring Invoices",
     "nav.receipts": "Receipts",
     "nav.exceptions": "Exception Center",
     "nav.products": "Products",

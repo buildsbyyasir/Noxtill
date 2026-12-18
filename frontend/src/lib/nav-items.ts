@@ -220,6 +220,7 @@ export const NAV_ITEMS: NavItem[] = [
       { key: "drafts", labelKey: "nav.drafts", href: "/orders/drafts", icon: FileEdit },
       { key: "quotations", labelKey: "nav.quotations", href: "/orders/quotations", icon: FileText },
       { key: "invoices", labelKey: "nav.invoices", href: "/orders/invoices", icon: FileSpreadsheet },
+      { key: "recurring", labelKey: "nav.recurringInvoices", href: "/orders/recurring", icon: Repeat },
       { key: "returns", labelKey: "nav.returns", href: "/orders/returns", icon: Undo2 },
       { key: "receipts", labelKey: "nav.receipts", href: "/orders/receipts", icon: Receipt },
       { key: "tables", labelKey: "nav.tables", href: "/orders/tables", icon: Grid3x3 },
