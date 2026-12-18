@@ -564,7 +564,7 @@ function SectionBody({
             rows={[
               { label: "Top recommendation", value: doc.nextAction.title },
               { label: "Evidence", value: doc.evidence },
-              { label: "Reading model", value: doc.model ?? "Not read yet", tone: doc.model ? undefined : "muted" },
+              { label: "Read by", value: doc.model ? "Noxtill AI" : "Not read yet", tone: doc.model ? undefined : "muted" },
               { label: "Type confidence", value: doc.kindConfidence ?? "Not reported" },
               { label: "Row confidence", value: doc.counts.rows ? doc.confidenceSummary : "—" },
               { label: "Fields left blank", value: plural(c.unreadable, "field") },

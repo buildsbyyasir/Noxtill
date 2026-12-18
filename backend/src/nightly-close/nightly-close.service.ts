@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { vendorNeutral } from '../ai/vendor-neutral.util';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { LocaleService } from '../common/localization/locale.service';
@@ -17,6 +18,9 @@ import {
 } from './nightly-close-sections.constants';
 import { UpdateNightlyCloseDto } from './dto/update-nightly-close.dto';
 import { localDateString } from './nightly-close-schedule.util';
+
+/** Shown to the owner whenever a delivery failed for a reason that names an outside service. */
+const DELIVERY_FAILED_TEXT = 'Noxtill could not deliver this message.';
 
 /** One channel's outcome for one night: `messageId` links to the Message row the provider worker
  * later marks sent / delivered / failed, so history shows real delivery, not just "queued". */
@@ -358,6 +362,9 @@ export class NightlyCloseService {
             : undefined;
           return {
             ...r,
+            error: r.error
+              ? vendorNeutral(r.error, DELIVERY_FAILED_TEXT)
+              : r.error,
             providerStatus: providerStatus ?? null,
             status:
               providerStatus === 'failed' ? ('failed' as const) : r.status,
@@ -378,11 +385,11 @@ export class NightlyCloseService {
           bookingsTomorrow: data.appointmentsTomorrowCount,
           creditRecovered: data.creditPaymentsTodayTotal,
           deliveryStatus: delivered,
-          deliveryError:
-            log.error ??
-            (delivered === 'failed' && log.status === 'sent'
-              ? 'The provider could not deliver the message'
-              : null),
+          deliveryError: log.error
+            ? vendorNeutral(log.error, DELIVERY_FAILED_TEXT)
+            : delivered === 'failed' && log.status === 'sent'
+              ? DELIVERY_FAILED_TEXT
+              : null,
           channel: log.channel,
           channelResults: channelResults.length > 0 ? channelResults : null,
         };

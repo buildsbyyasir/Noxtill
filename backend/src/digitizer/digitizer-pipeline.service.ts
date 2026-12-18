@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { vendorNeutral } from '../ai/vendor-neutral.util';
 import { ImportStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { S3Service } from '../common/storage/s3.service';
@@ -208,10 +209,13 @@ export class DigitizerPipelineService {
     stages: StageTiming[],
   ): Promise<void> {
     const failedAt = stages[stages.length - 1];
-    const message = this.reasonOf(error);
+    const raw = this.reasonOf(error);
     this.logger.warn(
-      `Digitizer document ${batch.id} failed at ${failedAt?.stage ?? 'start'}: ${message}`,
+      `Digitizer document ${batch.id} failed at ${failedAt?.stage ?? 'start'}: ${raw}`,
     );
+    // The owner sees only a Noxtill reason; the raw one (which can name an outside service) stays
+    // in the server log above.
+    const message = vendorNeutral(raw, 'Noxtill could not read this document.');
     try {
       const fresh = (await this.prisma.importBatch.findUnique({
         where: { id: batch.id },

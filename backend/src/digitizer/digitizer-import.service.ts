@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { vendorNeutral } from '../ai/vendor-neutral.util';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ImportStatus, Prisma, StockMovementKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -184,7 +185,10 @@ export class DigitizerImportService {
           } catch (error) {
             results.set(row.id, {
               status: 'failed',
-              error: (error as Error).message.slice(0, 300),
+              error: vendorNeutral(
+                (error as Error).message,
+                'Noxtill could not save this row.',
+              ).slice(0, 300),
               at,
               jobId,
             });

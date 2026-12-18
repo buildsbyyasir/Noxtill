@@ -1,3 +1,4 @@
+import { vendorNeutral } from '../../ai/vendor-neutral.util';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { MetersService } from '../../usage/meters.service';
 import { UsageLimitException } from '../../usage/usage.exception';
@@ -1251,9 +1252,17 @@ export class WorkflowTriggerService {
     status: WorkflowRunStatus,
     runResult: Prisma.InputJsonValue | undefined,
     attemptResult: Prisma.InputJsonValue | undefined,
-    error: string | null,
+    rawError: string | null,
   ) {
     const finishedAt = new Date();
+    // Run history is owner-facing and Noxtill is white-labelled: a raw error that names an outside
+    // service is kept in the server log only.
+    const error = rawError
+      ? vendorNeutral(rawError, 'This automation step could not be completed.')
+      : rawError;
+    if (rawError && error !== rawError) {
+      this.logger.warn(`Workflow run ${runId} failed: ${rawError}`);
+    }
     try {
       return await this.prisma.$transaction(async (tx) => {
         const finished = await tx.workflowRun.update({

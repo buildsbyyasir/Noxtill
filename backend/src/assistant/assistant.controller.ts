@@ -1,3 +1,4 @@
+import { vendorNeutral } from '../ai/vendor-neutral.util';
 import {
   BadRequestException,
   Body,
@@ -88,7 +89,12 @@ export class AssistantController {
       res.write(`event: done\ndata: ${JSON.stringify(result)}\n\n`);
     } catch (error) {
       res.write(
-        `event: error\ndata: ${JSON.stringify({ message: (error as Error).message })}\n\n`,
+        `event: error\ndata: ${JSON.stringify({
+          message: vendorNeutral(
+            (error as Error).message,
+            'The AI assistant is not available right now — please try again later.',
+          ),
+        })}\n\n`,
       );
     } finally {
       res.end();
