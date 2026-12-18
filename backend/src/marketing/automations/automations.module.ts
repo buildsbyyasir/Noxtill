@@ -43,12 +43,12 @@ import { WORKFLOW_RETENTION_QUEUE } from './workflows.constants';
     AiModule,
   ],
   controllers: [
-    // Before WorkflowsController so its fixed path isn't captured by `workflows/:id`.
+    // Before WorkflowsController so their fixed paths (endpoints, variables) aren't captured by `workflows/:id`.
     AutomationCommandCenterController,
     WorkflowEndpointsController,
     WorkflowHookReceiverController,
-    WorkflowsController,
     WorkflowVariablesController,
+    WorkflowsController,
     WorkflowDeadLettersController,
   ],
   providers: [
