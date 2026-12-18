@@ -49,7 +49,7 @@ export function AiAgentControlsFields({
           <option value="realtime">Live audio with interruption</option>
         </select>
         <span className="mt-1 block text-[10px] font-normal">
-          Live audio uses OpenAI Realtime. Server setup and a successful live
+          Live audio talks with callers in real time. A successful live
           call are required to verify it.
         </span>
       </label>

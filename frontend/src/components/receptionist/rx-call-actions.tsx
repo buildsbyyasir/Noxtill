@@ -27,8 +27,8 @@ export function useCallActions() {
       tone: "amber",
       icon: "phone-forwarded",
       body: warm
-        ? "The person you call will hear a private caller-context briefing before Twilio connects them. The caller stays on the line during that briefing."
-        : "Twilio will call the destination and connect it to the caller without a private context briefing.",
+        ? "The person you call will hear a private caller-context briefing before they are connected. The caller stays on the line during that briefing."
+        : "Noxtill will call the destination and connect it to the caller without a private context briefing.",
       rows: [
         { label: "Caller", value: `${callerName(c)} · ${c.fromNumber}` },
         { label: "Rings", value: rx.settings?.transferNumber ?? "Your server's transfer number" },
@@ -79,9 +79,9 @@ export function useCallActions() {
       ),
       bulletsTitle: "What happens",
       bullets: [
-        "Both options use the configured transfer number and are executed by Twilio.",
+        "Both options use the configured transfer number.",
         "Warm transfer plays the latest saved caller context privately to the called party before connection.",
-        "The live-call legs show Pending until Twilio's final transfer callback confirms the result.",
+        "The live-call legs show Pending until the phone network confirms the result.",
       ],
       secondary: "Close",
     });
@@ -182,7 +182,7 @@ export function useCallActions() {
       icon: mode === "listen" ? "audio-lines" : "user-round",
       body:
         mode === "listen"
-          ? "Noxtill rings YOUR phone and bridges it into a Twilio conference with the caller, muted. This is not a silent background tap; moving the caller into the conference stops the AI's turn-based call loop."
+          ? "Noxtill rings YOUR phone and bridges it into a conference with the caller, muted. This is not a silent background tap; moving the caller into the conference stops the AI's turn-based call loop."
           : "Noxtill rings YOUR phone and joins you to the live call, unmuted. You speak with the caller directly and the AI stops handling the call.",
       rows: [
         { label: "Caller", value: `${callerName(c)} · ${c.fromNumber}` },

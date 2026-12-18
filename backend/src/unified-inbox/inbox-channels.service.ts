@@ -1,7 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { INBOX_CHANNELS, InboxChannelDef, channelDef } from './inbox.constants';
+import { EntitlementsService } from '../usage/entitlements.service';
+import {
+  INBOX_CHANNELS,
+  InboxChannelDef,
+  channelDef,
+  channelInPlan,
+  inboxEmailAddress,
+} from './inbox.constants';
 
 /** Platforms whose social webhook is verified with the Facebook app secret (see `social-webhook.controller.ts`). */
 const META_FAMILY = ['facebook', 'instagram', 'threads'];
@@ -36,19 +43,38 @@ export class InboxChannelsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    /** The plan's channel limit (Starter: WhatsApp only). Optional only for unit specs. */
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
+
+  /** The business's plan key, read from the entitlement layer; null when no layer is wired. */
+  async planKey(businessId: string): Promise<string | null> {
+    if (!this.entitlements) return null;
+    return (await this.entitlements.resolve(businessId)).planKey;
+  }
+
+  /** Whether the business's plan includes this inbox channel. Checked on every send and receive. */
+  async inPlan(businessId: string, key: string): Promise<boolean> {
+    return channelInPlan(await this.planKey(businessId), key);
+  }
 
   private env(key: string) {
     return !!this.config.get<string>(key);
   }
 
   async states(businessId: string): Promise<Map<string, ChannelState>> {
-    const [integration, accounts] = await Promise.all([
+    const [integration, accounts, business, planKey] = await Promise.all([
       this.prisma.integration.findUnique({
         where: { businessId_provider: { businessId, provider: 'whatsapp' } },
       }),
       this.prisma.socialAccount.findMany({ where: { businessId } }),
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { slug: true },
+      }),
+      this.planKey(businessId),
     ]);
+    const inboundDomain = this.config.get<string>('EMAIL_INBOUND_DOMAIN');
     const map = new Map<string, ChannelState>();
     const keys = [
       ...new Set([
@@ -154,10 +180,16 @@ export class InboxChannelsService {
               ok: false,
               how: 'No email provider is set up on this server, so email cannot be sent.',
             };
-        receive = {
-          ok: false,
-          how: 'Noxtill does not receive email, so email conversations only start from here.',
-        };
+        receive =
+          inboundDomain && this.env('EMAIL_WEBHOOK_SECRET') && business
+            ? {
+                ok: true,
+                how: `Customers can write to ${inboxEmailAddress(business.slug, inboundDomain)}, and replies to emails you send come back here.`,
+              }
+            : {
+                ok: false,
+                how: 'Incoming email is not set up on this server (EMAIL_INBOUND_DOMAIN and EMAIL_WEBHOOK_SECRET), so email conversations only start from here.',
+              };
       } else if (def.transport === 'social') {
         const acc = accounts.find((a) => a.platform === key);
         href = '/social/accounts';
@@ -202,6 +234,15 @@ export class InboxChannelsService {
         receive = { ok: false, how: def.note };
         send = { ok: false, how: def.note };
         forced = 'Not available';
+      }
+
+      if (!channelInPlan(planKey, key) && def.transport !== 'none') {
+        const why = `${def.short} is not included in your plan, which includes WhatsApp in the inbox. Growth and above add SMS, email, Facebook and Instagram.`;
+        receive = { ok: false, how: why };
+        send = { ok: false, how: why };
+        forced = 'Not in your plan';
+        cta = 'Upgrade';
+        href = '/settings/usage';
       }
 
       const st =

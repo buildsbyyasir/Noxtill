@@ -18,7 +18,10 @@ import { VoiceCallService } from './voice-call.service';
 import { VoiceHumanAgentDispatchService } from './voice-human-agent-dispatch.service';
 import { VoiceCallQueueService } from './voice-call-queue.service';
 import { VoiceProviderWebhookEventsService } from './voice-provider-webhook-events.service';
-import { AUTOMATED_ASSISTANT_DISCLOSURE_TEXT } from './voice.constants';
+import {
+  AUTOMATED_ASSISTANT_DISCLOSURE_TEXT,
+  MAX_CALL_TURNS,
+} from './voice.constants';
 import {
   AppointmentSource,
   PhoneCallStatus,
@@ -443,7 +446,8 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
         const blocked = await prisma.phoneCall.findUniqueOrThrow({
           where: { callSid: blockedSid },
         });
-        expect(xml).toContain('automated assistant is unavailable');
+        expect(xml).toContain('I will connect you with the team.');
+        expect(xml).not.toContain('automated');
         expect(xml).toContain('<Hangup/>');
         expect(xml).not.toContain('<Gather');
         expect(blocked).toMatchObject({
@@ -653,7 +657,9 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
         '+14155550101',
         '+15559990000',
       );
-      expect(xml).toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
+      // The business's greeting only: no platform identity line, even from the policy pack.
+      expect(xml).toContain('Thank you for calling Voice Call Test Biz.');
+      expect(xml).not.toContain('automated assistant');
       expect(xml).toContain('Press 1 to agree');
       expect(xml).toContain('<Gather');
       expect(xml).not.toContain('<Record');
@@ -676,7 +682,7 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
       );
       expect(xml).not.toContain('<Gather');
       expect(xml).not.toContain('<Record');
-      expect(xml).toContain('You are speaking with an automated assistant');
+      expect(xml).not.toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
       expect(xml).toContain('Recording is not configured for your region');
       expect(xml).toContain('No message was recorded');
       const call = await prisma.phoneCall.findUniqueOrThrow({
@@ -1268,7 +1274,7 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
           callSid,
           'https://api.twilio.com/recordings/RE-provider-failure',
         );
-        expect(xml).toContain('automated assistant is unavailable');
+        expect(xml).toContain('can&apos;t help with that right now');
         expect(xml).toContain('<Hangup/>');
         expect(xml).not.toContain('<Record');
         expect(xml).not.toContain('sk-test-private-value');
@@ -1953,10 +1959,9 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
       aiInfra.complete.mockResolvedValue(
         JSON.stringify({ reply: 'Sure, one more thing.', intent: 'continue' }),
       );
-      // Drive the transcript past MAX_CALL_TURNS (8) by recording repeatedly — each call adds one
-      // caller turn then (below the cap) one assistant turn, so the 5th call is the one whose
-      // caller-turn push crosses the length>=8 check.
-      for (let i = 0; i < 5; i++) {
+      // Drive past MAX_CALL_TURNS caller turns by recording repeatedly — each call adds one caller
+      // turn, so call MAX_CALL_TURNS + 1 is the one that crosses the cap.
+      for (let i = 0; i < MAX_CALL_TURNS + 1; i++) {
         await service.handleRecording(
           'CA-settings-holdmsg',
           `https://api.twilio.com/recordings/RE-loop-${i}`,
@@ -2067,8 +2072,12 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
         string,
         string,
       ];
+      // The catalogue line opens the matched context; the live-calendar line follows it.
       expect(prompt).toContain(
-        JSON.stringify('Service "Haircut": price 25, duration 30 min.'),
+        JSON.stringify('Service "Haircut": price 25, duration 30 min.').slice(
+          0,
+          -1,
+        ),
       );
 
       const call = await prisma.phoneCall.findUnique({

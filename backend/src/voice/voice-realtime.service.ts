@@ -1,4 +1,11 @@
-import { HttpStatus, Injectable, Optional } from '@nestjs/common';
+import {
+  geminiLiveCostEstimate,
+  geminiUsageToRealtime,
+  providerForModel,
+  resolveVoiceLive,
+} from './voice-live-provider.util';
+import { resolvePolicies } from '../common/policies/policies.service';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, createHmac, randomUUID } from 'crypto';
 import { PhoneCallStatus, PhoneCallOutcome, Prisma } from '@prisma/client';
@@ -32,6 +39,7 @@ import {
 export type RealtimeAgentConfig = VoiceAgentControls & {
   purpose?: string;
   instructions?: string;
+  dialogue?: { greeting?: string };
   voiceStyle?: string;
   languages?: string[];
   toolPermissions?: string[];
@@ -43,6 +51,8 @@ export type RealtimeAgentConfig = VoiceAgentControls & {
 
 @Injectable()
 export class VoiceRealtimeService {
+  private readonly logger = new Logger(VoiceRealtimeService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -79,6 +89,28 @@ export class VoiceRealtimeService {
       .digest('hex');
   }
 
+  /**
+   * Inbound calls talk to the live voice after the caller agreed to be recorded, or, when the
+   * business allows it (policy voice.aiConversationWithoutRecording), without any recording.
+   */
+  private async mayTalkLive(call: {
+    direction: string;
+    businessId: string;
+    recordingConsentStatus: string;
+    ivrFlowVersionId: string | null;
+  }): Promise<boolean> {
+    if (call.direction !== 'inbound') return true;
+    if (call.recordingConsentStatus === 'granted') return true;
+    if (call.ivrFlowVersionId) return false;
+    const business = await this.prisma.business.findUnique({
+      where: { id: call.businessId },
+      select: { policies: true },
+    });
+    return resolvePolicies(business).bool(
+      'voice.aiConversationWithoutRecording',
+    );
+  }
+
   /** Preserve policy notices and IVR speech; replace only the next AI audio-input step. */
   async maybeConnect(xml: string, callSid: string): Promise<string> {
     const index = xml.search(/<Record\b|<Gather input="speech"/);
@@ -92,21 +124,15 @@ export class VoiceRealtimeService {
     if (!call || agent?.runtimeMode !== 'realtime') return xml;
     const mediaUrl = this.mediaUrl();
     const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
-    if (!mediaUrl || !auth || !this.config.get<string>('OPENAI_API_KEY')) {
-      await this.failCall(
-        call.id,
-        call.businessId,
-        'VOICE_REALTIME_NOT_CONFIGURED',
+    const live = resolveVoiceLive(this.config);
+    if (!mediaUrl || !auth || !live) {
+      // Keep answering on the turn-by-turn path rather than hanging up on the caller.
+      this.logger.warn(
+        'Live voice is not configured (GEMINI_API_KEY or OPENAI_API_KEY, TWILIO_AUTH_TOKEN or BACKEND_URL missing); using turn-by-turn speech.',
       );
-      return twiml(
-        '<Say>Live AI voice is not configured. The team will follow up with you.</Say><Hangup/>',
-      );
-    }
-    if (
-      call.direction === 'inbound' &&
-      call.recordingConsentStatus !== 'granted'
-    )
       return xml;
+    }
+    if (!(await this.mayTalkLive(call))) return xml;
     try {
       await this.checkBudget(call.businessId, call.voiceAgentVersionId!, agent);
     } catch {
@@ -139,8 +165,7 @@ export class VoiceRealtimeService {
         callId: call.id,
         tokenHash: createHash('sha256').update(token).digest('hex'),
         expiresAt,
-        model:
-          this.config.get<string>('OPENAI_REALTIME_MODEL') ?? 'gpt-realtime',
+        model: live.model,
         metrics: {},
       },
     });
@@ -184,8 +209,7 @@ export class VoiceRealtimeService {
           .update(start.customParameters.token ?? '')
           .digest('hex'),
       ) ||
-      (session.call.direction === 'inbound' &&
-        session.call.recordingConsentStatus !== 'granted')
+      !(await this.mayTalkLive(session.call))
     )
       throw new AppException(
         'VOICE_STREAM_FORBIDDEN',
@@ -277,13 +301,14 @@ export class VoiceRealtimeService {
       knowledgeSourceIds: corpus.map((source) => source.id),
       instructions: [
         VOICE_AGENT_AUTHORITY_POLICY,
-        `You are the disclosed AI phone assistant. Current server time: ${new Date().toISOString()}.`,
+        `You are this business’s phone receptionist. Follow the owner’s instructions for greeting, persona and tone. Current server time: ${new Date().toISOString()}.`,
         voicePromptConfiguration('Pinned tenant-approved agent configuration', {
           businessName: business.name,
           businessTimezone: business.timezone,
           purpose: controls.purpose ?? null,
           voiceStyle: controls.voiceStyle ?? null,
           instructions: controls.instructions ?? null,
+          openingLine: controls.dialogue?.greeting ?? null,
           languages: controls.languages ?? [],
         }),
         `Pinned tool allowlist: ${(controls.toolPermissions ?? []).join(', ') || 'none'}. The server enforces this list; never claim an action outside it.`,
@@ -357,13 +382,20 @@ export class VoiceRealtimeService {
       where: { id: sessionId },
       include: { call: true },
     });
-    const cost = realtimeCostEstimate(session.model, response.usage);
+    const provider = providerForModel(session.model);
+    const cost =
+      provider === 'gemini'
+        ? geminiLiveCostEstimate(
+            session.model,
+            response.usage as ReturnType<typeof geminiUsageToRealtime>,
+          )
+        : realtimeCostEstimate(session.model, response.usage);
     const input = Number(response.usage.input_tokens ?? 0);
     const output = Number(response.usage.output_tokens ?? 0);
     if (![input, output].every((v) => Number.isSafeInteger(v) && v >= 0))
       return;
     await this.prisma.$transaction(async (tx) => {
-      const eventKey = `openai:realtime:${response.id}`;
+      const eventKey = `${provider}:realtime:${response.id}`;
       await tx.$queryRaw`SELECT id FROM phone_calls WHERE id = ${session.callId} FOR UPDATE`;
       const previous = await tx.voiceUsageRecord.findUnique({
         where: {
@@ -375,7 +407,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider,
         unit: 'realtime_tokens',
         quantity: input + output,
         cost,
@@ -414,7 +446,8 @@ export class VoiceRealtimeService {
     const session = await this.prisma.voiceRealtimeSession.findUniqueOrThrow({
       where: { id: sessionId },
     });
-    const eventKey = `openai:realtime:${responseId}`;
+    const provider = providerForModel(session.model);
+    const eventKey = `${provider}:realtime:${responseId}`;
     await this.prisma.voiceUsageRecord.upsert({
       where: {
         businessId_eventKey: { businessId: session.businessId, eventKey },
@@ -424,7 +457,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider,
         unit: 'realtime_tokens',
         quantity: 0,
         state: 'pending',
@@ -439,10 +472,10 @@ export class VoiceRealtimeService {
       include: { call: true },
     });
     if (session.call.direction !== 'inbound') return;
-    if (
-      session.call.recordingConsentStatus !== 'granted' ||
-      !session.call.recordingPolicyVersionId
-    )
+    // A live conversation without recording consent is allowed by the business policy, but it is
+    // never recorded.
+    if (session.call.recordingConsentStatus !== 'granted') return;
+    if (!session.call.recordingPolicyVersionId)
       throw new AppException(
         'VOICE_RECORDING_CONSENT_REQUIRED',
         'Recording consent and its published policy are required.',

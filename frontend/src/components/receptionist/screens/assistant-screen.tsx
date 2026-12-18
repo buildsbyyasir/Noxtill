@@ -9,6 +9,7 @@ import { useRxStore } from "../rx-store";
 import { RxGate } from "../rx-gate";
 import { HoldMessageForm, TimeoutForm, VoiceForm } from "../rx-settings-forms";
 import { SharingForm, TransferNumberForm } from "../rx-forms";
+import { ReceptionistPromptCard } from "../receptionist-prompt-card";
 
 export function AssistantScreen() {
   return (
@@ -18,7 +19,7 @@ export function AssistantScreen() {
   );
 }
 
-const voiceLabel = (id: string | null | undefined) => (id ? id.replace("Polly.", "") : "Twilio default");
+const voiceLabel = (id: string | null | undefined) => (id ? id.replace("Polly.", "") : "Standard voice");
 
 function Assistant() {
   const rx = useRx();
@@ -48,30 +49,30 @@ function Assistant() {
 
   const voiceRows: Row[] = [
     {
-      label: "Disclosure",
-      meta: "The AI identifies itself at the start of every call",
-      value: "Fixed",
-      tone: "amber",
+      label: "Greeting",
+      meta: "Your own opening line from your receptionist prompt",
+      value: "Yours",
+      tone: "green",
       open: () =>
         openPanel({
           kicker: "Voice & identity",
-          title: "The automated-assistant disclosure",
-          badge: "Cannot be switched off",
-          badgeTone: "amber",
-          answerLabel: "Spoken on every call",
-          answer: rx.insights?.limits.disclosure ?? "You are speaking with an automated assistant.",
-          bulletsTitle: "Why it is fixed",
-          bullets: ["Every caller is told they are speaking with an automated assistant", "The recording notice is separate: it comes from the published regional policy, and recording starts only after the caller presses 1", "The AI is never configured to imply it is a person"],
-          note: "The business must review its recording policy for each jurisdiction; this disclosure alone is not a legal-compliance guarantee.",
+          title: "How each call opens",
+          badge: "Set in your prompt",
+          badgeTone: "blue",
+          answerLabel: "When you have not written a greeting",
+          answer: "Thank you for calling, followed by your business name.",
+          bulletsTitle: "How it behaves",
+          bullets: ["Write the greeting, persona and tone in the Receptionist prompt on this page", "No extra identity line is added at the start of the call", "If a caller sincerely asks whether they are talking to an AI, it says yes briefly and carries on; your prompt cannot change that", "Recording is separate: it starts only after the caller presses 1"],
+          note: "Some places, for example California and Utah, require an honest answer when a caller asks. Review your obligations for each place you take calls.",
           secondary: "Close",
         }),
     },
     {
       label: "Voice",
-      meta: "Twilio voice for recorded-turn replies; live audio uses its configured runtime",
+      meta: "Voice for recorded-turn replies; live calls use the receptionist's live voice",
       value: voiceLabel(s?.voiceId),
       tone: "neutral",
-      open: edit("Choose the voice", voiceLabel(s?.voiceId), <VoiceForm />, [{ label: "Current voice", value: voiceLabel(s?.voiceId) }], ["Only Twilio's built-in voices are available", "“Polly” voices can be previewed here with the same engine used on a real call", "A change applies from the very next call"], "There is no custom voice cloning."),
+      open: edit("Choose the voice", voiceLabel(s?.voiceId), <VoiceForm />, [{ label: "Current voice", value: voiceLabel(s?.voiceId) }], ["Choose from the built-in voices", "Each voice previews exactly as callers hear it", "A change applies from the very next call"], "There is no custom voice cloning."),
     },
     {
       label: "Response window",
@@ -106,11 +107,11 @@ function Assistant() {
       ),
     },
     {
-      label: "Human impersonation",
-      meta: "The AI always says it is an automated assistant",
+      label: "Claiming to be human",
+      meta: "If a caller sincerely asks, it never says it is a person",
       value: "Blocked",
       tone: "red",
-      open: () => notify("Human impersonation", "The AI opens every call by saying it is automated, and there is no setting that changes that."),
+      open: () => notify("Claiming to be human", "If a caller sincerely asks whether they are talking to an AI, it says yes briefly and goes back to helping. Your prompt cannot change that."),
     },
     {
       label: "Length cap",
@@ -140,7 +141,7 @@ function Assistant() {
   ];
 
   const script: [string, string][] = [
-    ["Disclosure", "Identifies itself as an automated assistant; a separate regional policy notice asks for recording consent."],
+    ["Greeting", "Opens with your own greeting from the receptionist prompt, or thanks the caller for calling your business; a separate regional policy notice asks for recording consent."],
     ["Listen", `Only after the caller consents, records their turn and waits up to ${timeout} s for them to speak.`],
     ["Transcribe", "Turns the recording into text."],
     ["Find records", "Looks up only what matches what was said — a product or service, your hours and address, an FAQ or document, and (if you allow it) the caller's own order or balance."],
@@ -169,6 +170,7 @@ function Assistant() {
 
   return (
     <div className="flex flex-col gap-[18px]">
+      <ReceptionistPromptCard />
       <Notice
         tone="green"
         icon="shield-check"
@@ -193,7 +195,7 @@ function Assistant() {
               <Chip tone={r.tone}>{r.value}</Chip>
             </div>
           ))}
-          <Footnote>The AI opens every call by identifying itself as an automated assistant. It is never configured to imply it is a person.</Footnote>
+          <Footnote>The receptionist follows your prompt. If a caller sincerely asks whether it is an AI, it says so and carries on helping.</Footnote>
         </Card>
 
         <Card overflow>

@@ -262,7 +262,7 @@ describe('VoiceCopilotService (MySQL)', () => {
     expect((providerError as AppException).getResponse()).toMatchObject({
       code: 'VOICE_COPILOT_PROVIDER_UNAVAILABLE',
       message:
-        'The AI provider is not configured on the server. No suggestion was generated.',
+        'Noxtill AI is not set up on this server. No suggestion was generated.',
     });
   });
 });

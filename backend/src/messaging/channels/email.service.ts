@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { inboxReplyToAddress } from '../../unified-inbox/inbox.constants';
 import {
   ChannelSendParams,
   ChannelSendResult,
@@ -42,6 +43,7 @@ export class EmailService implements ChannelSender {
 
     const apiKey = this.config.get<string>('EMAIL_PROVIDER_KEY');
     const fromAddress = this.config.get<string>('EMAIL_FROM_ADDRESS');
+    const inboundDomain = this.config.get<string>('EMAIL_INBOUND_DOMAIN');
 
     const response = await axios.post<{ id: string }>(
       'https://api.resend.com/emails',
@@ -50,6 +52,10 @@ export class EmailService implements ChannelSender {
         to: params.to,
         subject: humanize(params.templateKey),
         text: params.text,
+        // A customer's reply lands in the business's Unified Inbox (S2.1), not the platform mailbox.
+        ...(inboundDomain && params.businessId
+          ? { reply_to: inboxReplyToAddress(params.businessId, inboundDomain) }
+          : {}),
       },
       {
         headers: {

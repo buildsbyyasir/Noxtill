@@ -200,7 +200,7 @@ export function OutboundCampaignRun({ campaign }: { campaign: OutboundCampaign }
 
         {campaign.callerType === "ai_voice" ? (
           <p className="text-[11px] leading-[1.6] text-[#64748B]">
-            The approved, pinned agent version handles each eligible contact one at a time. Consent and suppression are checked again before every call. Calls are not recorded. Twilio must be configured on the server.
+            The approved, pinned agent version handles each eligible contact one at a time. Consent and suppression are checked again before every call. Calls are not recorded. Calling must be set up for this business.
           </p>
         ) : null}
 

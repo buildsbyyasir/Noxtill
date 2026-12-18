@@ -175,7 +175,7 @@ export function RxDataProvider({ children }: { children: ReactNode }) {
           "Couldn't update supervisor control",
         )),
       summarise: async (id) => void (await run(() => summariseCall(id), ["Summary written", "Generated from the transcript alone and saved on the call."], "No summary was generated")),
-      transfer: async (id, mode) => void (await run(() => transferLiveCall(id, mode), ["Transfer started", "Status stays pending until Twilio confirms the destination connected."], "Couldn't transfer the call")),
+      transfer: async (id, mode) => void (await run(() => transferLiveCall(id, mode), ["Transfer started", "Status stays pending until the destination answers."], "Couldn't transfer the call")),
       endCall: async (id) => void (await run(() => endLiveCall(id), ["Ending the call", "The telephony provider has been asked to hang up."], "Couldn't end the call")),
       addNote: (id, body) => run(() => addCallNote(id, body), ["Note added", "Saved on the call and recorded in its audit trail."], "Couldn't save the note"),
       deleteRecording: async (id) =>

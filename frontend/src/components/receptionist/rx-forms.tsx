@@ -30,7 +30,7 @@ export function TransferNumberForm() {
       </label>
       <input id="rx-transfer" inputMode="tel" value={v} onChange={(e) => setV(e.target.value)} placeholder="+15551234567" className={inputCls} />
       <div className={hint}>
-        {valid ? "International format, starting with +. Leave it blank to fall back to the server-wide number, if your host has set one." : "Use international format, e.g. +15551234567 — no spaces or dashes."}
+        {valid ? "International format, starting with +. It must be in your own country unless an owner allows transfers abroad in Settings. Leave it blank to fall back to the server-wide number, if your host has set one." : "Use international format, e.g. +15551234567 — no spaces or dashes."}
       </div>
       <button
         type="button"

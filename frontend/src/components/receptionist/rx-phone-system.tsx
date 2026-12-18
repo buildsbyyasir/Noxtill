@@ -97,7 +97,7 @@ export function PhoneSystemCard() {
           ) : (
             <>
               <p className="mb-2 mt-1 text-[11px] leading-[1.5] text-[#667085]">
-                Enter the id of a Twilio Elastic SIP trunk in the connected account. It is saved only after the provider confirms it; routing is read live.
+                Enter the id of your SIP trunk. It is saved only after Noxtill confirms it; routing is read live.
               </p>
               <form
                 className="flex gap-2"
