@@ -170,6 +170,8 @@ describe('C13: the commerce off switch stops every agent write', () => {
   const writeTools = COMMERCE_AGENT_TOOLS.filter(
     (tool) => tool.riskClass !== 'READ_ONLY',
   );
+  // Allow every write tool, so the pause or the level is what refuses it.
+  const allWriteToolKeys = new Set(writeTools.map((tool) => tool.key));
 
   it.each(AUTONOMY_LEVELS.map((entry) => entry.level))(
     'refuses every write tool at autonomy level %i while paused',
@@ -180,6 +182,8 @@ describe('C13: the commerce off switch stops every agent write', () => {
           { ...tool, executable: true },
           level,
           true,
+          allWriteToolKeys,
+          [],
         );
         expect(gate).not.toBeNull();
       }
@@ -189,7 +193,13 @@ describe('C13: the commerce off switch stops every agent write', () => {
   it('refuses every tool, reads included, at level 0', () => {
     for (const tool of COMMERCE_AGENT_TOOLS) {
       expect(
-        CommerceAgentToolsService.gate({ ...tool, executable: true }, 0, false),
+        CommerceAgentToolsService.gate(
+          { ...tool, executable: true },
+          0,
+          false,
+          allWriteToolKeys,
+          [],
+        ),
       ).not.toBeNull();
     }
   });

@@ -34,7 +34,27 @@ export interface SendGateParams {
    * that window still needs `templateKey` to resolve to a real pre-approved template, so this is
    * an override of the rendered TEXT only, never of `templateKey` itself. */
   customBody?: string;
+  /** Extra strict channel consent for non-marketing sends. Marketing always requires channel consent. */
+  requireChannelConsent?: boolean;
 }
+
+export interface SendPreview {
+  channel: Message['channel'];
+  category: Message['category'];
+  templateKey: string;
+  locale: string;
+  renderedText: string;
+  scheduledFor: Date | null;
+}
+
+type PreparedSend = Pick<
+  SendPreview,
+  'channel' | 'category' | 'locale' | 'scheduledFor'
+> & {
+  payload: Prisma.InputJsonValue;
+  renderedText: string;
+  phone: string | null;
+};
 
 /**
  * The single function every send passes through (spec §3.1). Checks, in
@@ -65,6 +85,107 @@ export class SendGateService {
       if (existing) return this.reuseIdempotentMessage(existing);
     }
 
+    const prepared = await this.prepare(params, business);
+
+    // Usage & Limits (spec §5.5): SMS and email are pass-through services billed at Noxtill
+    // prices against the monthly messaging limit. The estimated price is set aside BEFORE the
+    // message exists, so nothing can be queued past the limit; the worker settles the real price
+    // once the provider accepts it. WhatsApp is counted only — Meta bills the business directly.
+    const messageId = randomUUID();
+    const hold = await this.holdMessagingSpend(
+      params,
+      prepared.locale,
+      prepared.channel,
+      prepared.phone,
+      messageId,
+      prepared.scheduledFor ?? undefined,
+    );
+
+    let message: Message;
+    try {
+      message = await this.tenantPrisma.client.$transaction(async (tx) => {
+        if (prepared.category === 'marketing' && params.customerId) {
+          await this.assertCurrentMarketingConsent(
+            tx as unknown as Prisma.TransactionClient,
+            params.businessId,
+            params.customerId,
+            prepared.channel,
+            params.requireChannelConsent === true,
+          );
+        }
+        const created = await tx.message.create({
+          data: {
+            id: messageId,
+            businessId: params.businessId,
+            customerId: params.customerId,
+            campaignId: params.campaignId,
+            channel: prepared.channel,
+            category: prepared.category,
+            templateKey: params.templateKey,
+            locale: prepared.locale,
+            payload: prepared.payload,
+            status: 'queued',
+            scheduledFor: prepared.scheduledFor ?? undefined,
+            customBody: params.customBody,
+            idempotencyKey: params.idempotencyKey,
+          },
+        });
+        await tx.business.update({
+          where: { id: params.businessId },
+          data: { msgUsed: { increment: 1 } },
+        });
+        return created;
+      });
+    } catch (error) {
+      if (hold) await this.meters?.releaseHold(hold, 'message not created');
+      if (!params.idempotencyKey || !this.isUniqueConstraintError(error)) {
+        throw error;
+      }
+      const existing = await this.findIdempotentMessage(
+        params.businessId,
+        params.idempotencyKey,
+      );
+      if (!existing) throw error;
+      return this.reuseIdempotentMessage(existing);
+    }
+
+    await this.enqueueMessage(message);
+
+    return message;
+  }
+
+  /**
+   * Runs the same current send-gate checks and renders the same registered copy as `send`, but
+   * does not create a Message, consume quota, or enqueue provider work. `quotaOffset` lets a
+   * multi-recipient preview account for the eligible recipients already included in that preview.
+   */
+  async preview(
+    params: SendGateParams,
+    options: { quotaOffset?: number } = {},
+  ): Promise<SendPreview> {
+    const business = await this.tenantPrisma.client.business.findUniqueOrThrow({
+      where: { id: params.businessId },
+    });
+    const prepared = await this.prepare(
+      params,
+      business,
+      options.quotaOffset ?? 0,
+    );
+    return {
+      channel: prepared.channel,
+      category: prepared.category,
+      templateKey: params.templateKey,
+      locale: prepared.locale,
+      renderedText: prepared.renderedText,
+      scheduledFor: prepared.scheduledFor,
+    };
+  }
+
+  private async prepare(
+    params: SendGateParams,
+    business: Prisma.BusinessGetPayload<Prisma.BusinessDefaultArgs>,
+    quotaOffset = 0,
+  ): Promise<PreparedSend> {
     const customer = params.customerId
       ? await this.tenantPrisma.client.customer.findUnique({
           where: { id: params.customerId },
@@ -87,16 +208,25 @@ export class SendGateService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    // A per-channel consent record is required only where the caller asks for it. Marketing still
+    // needs the customer's marketing consent and no opt-out, re-checked under a row lock on send.
+    const requireChannelConsent = params.requireChannelConsent === true;
 
-    // Unsubscribe honoured globally: a customer who opted out, withdrew marketing consent in the
-    // customer portal, or unsubscribed from a marketing email gets no marketing on any channel.
-    if (
-      definition.category === 'marketing' &&
-      (customer?.optedOut || customer?.consentMarketing === false)
-    ) {
+    if (definition.category === 'marketing' && customer?.optedOut) {
       throw new AppException(
         MESSAGE_ERROR_CODES.CUSTOMER_OPTED_OUT,
         'Customer has opted out of marketing messages',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (
+      definition.category === 'marketing' &&
+      customer &&
+      !customer.consentMarketing
+    ) {
+      throw new AppException(
+        MESSAGE_ERROR_CODES.CUSTOMER_MARKETING_CONSENT_REQUIRED,
+        'The customer has not given marketing consent. No message was queued.',
         HttpStatus.FORBIDDEN,
       );
     }
@@ -136,7 +266,7 @@ export class SendGateService {
       }
     }
 
-    if (business.msgUsed >= business.msgQuota) {
+    if (business.msgUsed + quotaOffset >= business.msgQuota) {
       throw new AppException(
         MESSAGE_ERROR_CODES.QUOTA_EXCEEDED,
         `Monthly message quota (${business.msgQuota}) reached`,
@@ -194,9 +324,25 @@ export class SendGateService {
       );
     }
 
+    if (requireChannelConsent) {
+      if (!params.customerId) {
+        throw new AppException(
+          MESSAGE_ERROR_CODES.CUSTOMER_CHANNEL_CONSENT_REQUIRED,
+          'A customer-specific channel consent record is required. No message was queued.',
+          HttpStatus.FORBIDDEN,
+        );
+      }
+      await this.assertChannelConsent(
+        params.businessId,
+        params.customerId,
+        channel,
+      );
+    }
+
     const payload: Prisma.InputJsonValue = {
       ...params.variables,
       __to: contact.phone ?? contact.email ?? '',
+      ...(requireChannelConsent ? { __channelConsentRequired: true } : {}),
     };
 
     // Owner policy: marketing waits out quiet hours (in the business's own timezone) rather than
@@ -214,62 +360,95 @@ export class SendGateService {
       );
       if (allowed.getTime() !== intended.getTime()) scheduledFor = allowed;
     }
-
-    // Usage & Limits (spec §5.5): SMS and email are pass-through services billed at Noxtill
-    // prices against the monthly messaging limit. The estimated price is set aside BEFORE the
-    // message exists, so nothing can be queued past the limit; the worker settles the real price
-    // once the provider accepts it. WhatsApp is counted only — Meta bills the business directly.
-    const messageId = randomUUID();
-    const hold = await this.holdMessagingSpend(
-      params,
-      business.locale,
+    return {
       channel,
-      contact.phone ?? null,
-      messageId,
-      scheduledFor,
-    );
+      category: definition.category,
+      locale: business.locale,
+      payload,
+      renderedText: params.customBody
+        ? substituteTemplateVariables(params.customBody, params.variables)
+        : this.templates.render(
+            params.templateKey,
+            business.locale,
+            params.variables,
+          ).text,
+      scheduledFor: scheduledFor ?? null,
+      phone: contact.phone ?? null,
+    };
+  }
 
-    let message: Message;
-    try {
-      [message] = await this.tenantPrisma.client.$transaction([
-        this.tenantPrisma.client.message.create({
-          data: {
-            id: messageId,
-            businessId: params.businessId,
-            customerId: params.customerId,
-            campaignId: params.campaignId,
-            channel,
-            category: definition.category,
-            templateKey: params.templateKey,
-            locale: business.locale,
-            payload,
-            status: 'queued',
-            scheduledFor,
-            customBody: params.customBody,
-            idempotencyKey: params.idempotencyKey,
-          },
-        }),
-        this.tenantPrisma.client.business.update({
-          where: { id: params.businessId },
-          data: { msgUsed: { increment: 1 } },
-        }),
-      ]);
-    } catch (error) {
-      if (hold) await this.meters?.releaseHold(hold, 'message not created');
-      if (!params.idempotencyKey || !this.isUniqueConstraintError(error)) {
-        throw error;
-      }
-      const existing = await this.findIdempotentMessage(
-        params.businessId,
-        params.idempotencyKey,
+  /** Re-check consent under a customer-row lock immediately before a marketing message is stored. */
+  private async assertCurrentMarketingConsent(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    customerId: string,
+    channel: Message['channel'],
+    requireChannelConsent: boolean,
+  ) {
+    const rows = await tx.$queryRaw<
+      { optedOut: number | boolean; consentMarketing: number | boolean }[]
+    >`
+      SELECT opted_out AS optedOut, consent_marketing AS consentMarketing
+      FROM customers
+      WHERE id = ${customerId} AND business_id = ${businessId}
+      FOR UPDATE
+    `;
+    const customer = rows[0];
+    if (!customer) {
+      throw new AppException(
+        MESSAGE_ERROR_CODES.CUSTOMER_NOT_FOUND,
+        'Customer not found',
+        HttpStatus.NOT_FOUND,
       );
-      if (!existing) throw error;
-      return this.reuseIdempotentMessage(existing);
     }
+    if (customer.optedOut === true || customer.optedOut === 1) {
+      throw new AppException(
+        MESSAGE_ERROR_CODES.CUSTOMER_OPTED_OUT,
+        'Customer has opted out of marketing messages',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (customer.consentMarketing !== true && customer.consentMarketing !== 1) {
+      throw new AppException(
+        MESSAGE_ERROR_CODES.CUSTOMER_MARKETING_CONSENT_REQUIRED,
+        'The customer has not given marketing consent. No message was queued.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (requireChannelConsent) {
+      const consent = await tx.customerChannelConsent.findFirst({
+        where: { businessId, customerId, channel },
+        orderBy: { revision: 'desc' },
+        select: { state: true },
+      });
+      if (consent?.state !== 'granted') {
+        throw new AppException(
+          MESSAGE_ERROR_CODES.CUSTOMER_CHANNEL_CONSENT_REQUIRED,
+          `No current granted ${channel} marketing consent is recorded. No message was queued.`,
+          HttpStatus.FORBIDDEN,
+        );
+      }
+    }
+  }
 
-    await this.enqueueMessage(message);
-
-    return message;
+  private async assertChannelConsent(
+    businessId: string,
+    customerId: string,
+    channel: Message['channel'],
+  ) {
+    const consent =
+      await this.tenantPrisma.client.customerChannelConsent.findFirst({
+        where: { businessId, customerId, channel },
+        orderBy: { revision: 'desc' },
+        select: { state: true },
+      });
+    if (consent?.state !== 'granted') {
+      throw new AppException(
+        MESSAGE_ERROR_CODES.CUSTOMER_CHANNEL_CONSENT_REQUIRED,
+        `No current granted ${channel} marketing consent is recorded. No message was queued.`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
   }
 
   private async holdMessagingSpend(

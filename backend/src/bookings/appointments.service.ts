@@ -1,4 +1,12 @@
-import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { randomBytes } from 'crypto';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
@@ -20,6 +28,13 @@ import { assertBufferAvailable } from './booking-buffer.util';
 import { resolvePolicies } from '../common/policies/policies.service';
 import { assertBookingWindow, assertDayNotFull } from './booking-policy.util';
 import { assertPhoneBookingSlot } from './phone-booking-policy.util';
+import {
+  CUSTOMER_APPOINTMENT_COMPLETED_EVENT_JOB,
+  CUSTOMER_APPOINTMENT_CANCELLED_EVENT_JOB,
+  CUSTOMER_APPOINTMENT_RESCHEDULED_EVENT_JOB,
+  CUSTOMER_NO_SHOW_EVENT_JOB,
+  SPECIALIST_AGENT_CUSTOMER_EVENTS_QUEUE,
+} from '../common/agents/specialist-agent-events.constants';
 import {
   APPOINTMENT_STATUS_TRANSITIONS,
   BOOKING_ERROR_CODES,
@@ -55,6 +70,8 @@ function assertEligibleStaff(
 
 @Injectable()
 export class AppointmentsService {
+  private readonly logger = new Logger(AppointmentsService.name);
+
   constructor(
     private readonly tenantPrisma: TenantPrismaService,
     private readonly reviewRequests: ReviewRequestsService,
@@ -62,6 +79,9 @@ export class AppointmentsService {
     private readonly sendGate: SendGateService,
     private readonly waitlist: WaitlistService,
     private readonly deposits: DepositsService,
+    @Optional()
+    @InjectQueue(SPECIALIST_AGENT_CUSTOMER_EVENTS_QUEUE)
+    private readonly customerAgentEvents?: Queue,
   ) {}
 
   findAll(query: QueryAppointmentsDto) {
@@ -138,6 +158,11 @@ export class AppointmentsService {
         entityType: 'Appointment',
         entityId: updated.id,
       });
+      await this.queueCustomerAppointmentCompletedReview(
+        businessId,
+        updated.id,
+        updated.updatedAt,
+      );
       await this.reviewRequests.scheduleSend(
         businessId,
         updated.customerId,
@@ -160,6 +185,11 @@ export class AppointmentsService {
       }
       // Deposits (UPD-BE-019): forfeits any captured deposit tied to this appointment.
       await this.deposits.forfeitForAppointment(updated.id);
+      await this.queueCustomerNoShowReview(
+        businessId,
+        updated.id,
+        updated.updatedAt,
+      );
     }
 
     if (nextStatus === AppointmentStatus.cancelled) {
@@ -170,9 +200,172 @@ export class AppointmentsService {
         startsAt: updated.startsAt,
         endsAt: updated.endsAt,
       });
+      await this.queueCustomerAppointmentCancelledReview(
+        businessId,
+        updated.id,
+        updated.updatedAt,
+      );
     }
 
     return updated;
+  }
+
+  private async queueCustomerNoShowReview(
+    businessId: string,
+    appointmentId: string,
+    noShowAt: Date,
+  ): Promise<void> {
+    if (!this.customerAgentEvents) return;
+    try {
+      const business = await this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { id: true, policies: true },
+      });
+      if (!business) return;
+      const policies = resolvePolicies(business);
+      if (
+        !policies.bool('agents.customerEnabled') ||
+        !policies.bool('agents.customerNoShowEventReviewEnabled')
+      ) {
+        return;
+      }
+
+      await this.customerAgentEvents.add(
+        CUSTOMER_NO_SHOW_EVENT_JOB,
+        { businessId, appointmentId, noShowAt: noShowAt.toISOString() },
+        {
+          jobId: `customer-no-show-${businessId}-${appointmentId}-${noShowAt.getTime()}`,
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 1_000,
+          removeOnFail: false,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not queue Customer review for no-show appointment ${appointmentId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async queueCustomerAppointmentCompletedReview(
+    businessId: string,
+    appointmentId: string,
+    completedAt: Date,
+  ): Promise<void> {
+    if (!this.customerAgentEvents) return;
+    try {
+      const business = await this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { id: true, policies: true },
+      });
+      if (!business) return;
+      const policies = resolvePolicies(business);
+      if (
+        !policies.bool('agents.customerEnabled') ||
+        !policies.bool('agents.customerAppointmentCompletedEventReviewEnabled')
+      ) {
+        return;
+      }
+
+      await this.customerAgentEvents.add(
+        CUSTOMER_APPOINTMENT_COMPLETED_EVENT_JOB,
+        { businessId, appointmentId, completedAt: completedAt.toISOString() },
+        {
+          jobId: `customer-appointment-completed-${businessId}-${appointmentId}-${completedAt.getTime()}`,
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 1_000,
+          removeOnFail: false,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not queue Customer review for completed appointment ${appointmentId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async queueCustomerAppointmentCancelledReview(
+    businessId: string,
+    appointmentId: string,
+    cancelledAt: Date,
+  ): Promise<void> {
+    if (!this.customerAgentEvents) return;
+    try {
+      const business = await this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { id: true, policies: true },
+      });
+      if (!business) return;
+      const policies = resolvePolicies(business);
+      if (
+        !policies.bool('agents.customerEnabled') ||
+        !policies.bool('agents.customerAppointmentCancelledEventReviewEnabled')
+      ) {
+        return;
+      }
+
+      await this.customerAgentEvents.add(
+        CUSTOMER_APPOINTMENT_CANCELLED_EVENT_JOB,
+        { businessId, appointmentId, cancelledAt: cancelledAt.toISOString() },
+        {
+          jobId: `customer-appointment-cancelled-${businessId}-${appointmentId}-${cancelledAt.getTime()}`,
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 1_000,
+          removeOnFail: false,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not queue Customer review for cancelled appointment ${appointmentId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async queueCustomerAppointmentRescheduledReview(
+    businessId: string,
+    appointmentId: string,
+    rescheduledAt: Date,
+  ): Promise<void> {
+    if (!this.customerAgentEvents) return;
+    try {
+      const business = await this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { id: true, policies: true },
+      });
+      if (!business) return;
+      const policies = resolvePolicies(business);
+      if (
+        !policies.bool('agents.customerEnabled') ||
+        !policies.bool(
+          'agents.customerAppointmentRescheduledEventReviewEnabled',
+        )
+      ) {
+        return;
+      }
+
+      await this.customerAgentEvents.add(
+        CUSTOMER_APPOINTMENT_RESCHEDULED_EVENT_JOB,
+        {
+          businessId,
+          appointmentId,
+          rescheduledAt: rescheduledAt.toISOString(),
+        },
+        {
+          jobId: `customer-appointment-rescheduled-${businessId}-${appointmentId}-${rescheduledAt.getTime()}`,
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 1_000,
+          removeOnFail: false,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not queue Customer review for rescheduled appointment ${appointmentId}: ${(error as Error).message}`,
+      );
+    }
   }
 
   /** Internal, staff-initiated reschedule (e.g. drag-and-drop on the calendar) — distinct from the
@@ -200,7 +393,7 @@ export class AppointmentsService {
       dto.staffUserId !== undefined ? dto.staffUserId : appointment.staffUserId;
     if (service) assertEligibleStaff(service, staffId);
 
-    return this.tenantPrisma.client.$transaction(async (tx) => {
+    const updated = await this.tenantPrisma.client.$transaction(async (tx) => {
       await assertSlotAvailable(tx, {
         businessId,
         staffId,
@@ -229,6 +422,18 @@ export class AppointmentsService {
         },
       });
     });
+
+    const appointmentWasRescheduled =
+      appointment.startsAt.getTime() !== updated.startsAt.getTime() ||
+      appointment.staffUserId !== updated.staffUserId;
+    if (appointmentWasRescheduled && updated.customerId) {
+      await this.queueCustomerAppointmentRescheduledReview(
+        businessId,
+        updated.id,
+        updated.updatedAt,
+      );
+    }
+    return updated;
   }
 
   /** Walk-in booking (internal only — no public counterpart) — customer is already present, so it

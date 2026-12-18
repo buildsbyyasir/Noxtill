@@ -1,4 +1,6 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import {
   CommerceBomStatus,
   CommerceWorkOrderStatus,
@@ -9,6 +11,11 @@ import {
 import { AppException } from '../common/filters/app.exception';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { COMMERCE_PRODUCTION_ERROR_CODES as CODES } from './commerce.constants';
+import { resolvePolicies } from '../common/policies/policies.service';
+import {
+  COMMERCE_PRODUCTION_WORK_ORDER_COMPLETED_EVENT_JOB,
+  SPECIALIST_AGENT_COMMERCE_EVENTS_QUEUE,
+} from '../common/agents/specialist-agent-events.constants';
 import type {
   CompleteCommerceWorkOrderDto,
   CreateCommerceBomDto,
@@ -55,7 +62,51 @@ function isUniqueViolation(error: unknown): boolean {
  */
 @Injectable()
 export class CommerceProductionService {
-  constructor(private readonly tenantPrisma: TenantPrismaService) {}
+  private readonly logger = new Logger(CommerceProductionService.name);
+
+  constructor(
+    private readonly tenantPrisma: TenantPrismaService,
+    @Optional()
+    @InjectQueue(SPECIALIST_AGENT_COMMERCE_EVENTS_QUEUE)
+    private readonly specialistAgentEvents?: Queue,
+  ) {}
+
+  private async queueCompletedWorkOrderReview(
+    businessId: string,
+    workOrderId: string,
+    completedAt: Date,
+  ): Promise<void> {
+    if (!this.specialistAgentEvents) return;
+    try {
+      const business = await this.tenantPrisma.client.business.findUnique({
+        where: { id: businessId },
+        select: { policies: true },
+      });
+      if (
+        !business ||
+        !resolvePolicies(business).bool(
+          'agents.commerceProductionEventReviewEnabled',
+        )
+      ) {
+        return;
+      }
+      await this.specialistAgentEvents.add(
+        COMMERCE_PRODUCTION_WORK_ORDER_COMPLETED_EVENT_JOB,
+        { businessId, workOrderId, completedAt: completedAt.toISOString() },
+        {
+          jobId: `commerce-production-completed-${businessId}-${workOrderId}-${completedAt.getTime()}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1_000 },
+          removeOnComplete: 200,
+          removeOnFail: 500,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not queue Commerce review for completed production work order ${workOrderId}: ${(error as Error).message}`,
+      );
+    }
+  }
 
   private async physicalProduct(businessId: string, id: string) {
     const product = await this.tenantPrisma.client.product.findFirst({
@@ -173,7 +224,7 @@ export class CommerceProductionService {
       );
     }
 
-    return this.tenantPrisma.client.$transaction(async (tx) => {
+    const updated = await this.tenantPrisma.client.$transaction(async (tx) => {
       const latest = await tx.commerceBom.findFirst({
         where: { businessId, productId: dto.productId },
         orderBy: { version: 'desc' },
@@ -223,6 +274,7 @@ export class CommerceProductionService {
       });
       return bom;
     });
+    return updated;
   }
 
   private async findWorkOrder(businessId: string, id: string) {
@@ -348,6 +400,79 @@ export class CommerceProductionService {
             ),
           )
         : null,
+    };
+  }
+
+  /** Safe aggregate projection for the Commerce Agent; deliberately excludes product names and costs. */
+  async agentReview(businessId: string, now = new Date()) {
+    const [bomGroups, workOrderGroups, lateOpenCount] = await Promise.all([
+      this.tenantPrisma.client.commerceBom.groupBy({
+        by: ['status'],
+        where: { businessId },
+        _count: { _all: true },
+      }),
+      this.tenantPrisma.client.commerceWorkOrder.groupBy({
+        by: ['status'],
+        where: { businessId },
+        _count: { _all: true },
+        _sum: { qtyPlanned: true, qtyGood: true, qtyScrap: true },
+      }),
+      this.tenantPrisma.client.commerceWorkOrder.count({
+        where: {
+          businessId,
+          status: { in: OPEN_STATUSES },
+          dueDate: { lt: now },
+        },
+      }),
+    ]);
+    const bomCounts = Object.fromEntries(
+      bomGroups.map((group) => [group.status, group._count._all]),
+    );
+    const workOrdersByStatus = Object.fromEntries(
+      workOrderGroups.map((group) => [
+        group.status,
+        {
+          count: group._count._all,
+          plannedUnits: group._sum.qtyPlanned ?? 0,
+        },
+      ]),
+    );
+    const inProgress = workOrderGroups.find(
+      (group) => group.status === CommerceWorkOrderStatus.in_progress,
+    );
+    const completed = workOrderGroups.find(
+      (group) => group.status === CommerceWorkOrderStatus.completed,
+    );
+    const totalWorkOrders = workOrderGroups.reduce(
+      (sum, group) => sum + group._count._all,
+      0,
+    );
+
+    return {
+      state:
+        totalWorkOrders || bomGroups.length
+          ? 'records_present'
+          : 'no_production_records',
+      source: 'CommerceBom + CommerceWorkOrder',
+      asOf: now.toISOString(),
+      activeBomCount: bomCounts[CommerceBomStatus.active] ?? 0,
+      archivedBomCount: bomCounts[CommerceBomStatus.archived] ?? 0,
+      workOrders: {
+        total: totalWorkOrders,
+        byStatus: workOrdersByStatus,
+        lateOpenCount,
+        inProgressPlannedUnits: inProgress?._sum.qtyPlanned ?? 0,
+        completedOutputUnits: completed
+          ? completed._sum.qtyGood === null
+            ? null
+            : completed._sum.qtyGood + (completed._sum.qtyScrap ?? 0)
+          : null,
+      },
+      limitations: [
+        'Counts and units come from recorded bills of materials and work orders at this time; they do not establish why a run is late or whether production capacity is sufficient.',
+        'This review omits product names, customer or demand-source text, unit costs and cost variance.',
+        'Supplier delivery dates, machine capacity and labor availability are not included in this review.',
+      ],
     };
   }
 
@@ -508,7 +633,7 @@ export class CommerceProductionService {
     }
     const label = `Work order WO-${workOrder.number}`;
 
-    return this.tenantPrisma.client.$transaction(async (tx) => {
+    const updated = await this.tenantPrisma.client.$transaction(async (tx) => {
       let componentCost = 0;
       for (const material of workOrder.materials) {
         const component = await tx.product.findFirst({
@@ -601,6 +726,14 @@ export class CommerceProductionService {
       });
       return updated;
     });
+    if (updated.status === CommerceWorkOrderStatus.completed) {
+      await this.queueCompletedWorkOrderReview(
+        updated.businessId,
+        updated.id,
+        updated.updatedAt,
+      );
+    }
+    return updated;
   }
 
   private async receiveOutput(
@@ -649,7 +782,7 @@ export class CommerceProductionService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    return this.tenantPrisma.client.$transaction(async (tx) => {
+    const updated = await this.tenantPrisma.client.$transaction(async (tx) => {
       if (dto.qtyReleased > 0) {
         await this.receiveOutput(
           tx as unknown as Tx,
@@ -684,6 +817,12 @@ export class CommerceProductionService {
       });
       return updated;
     });
+    await this.queueCompletedWorkOrderReview(
+      updated.businessId,
+      updated.id,
+      updated.updatedAt,
+    );
+    return updated;
   }
 
   async cancel(

@@ -32,6 +32,7 @@ describe('assistant tools that query the tenant DB directly', () => {
   >[0];
   let businessId: string;
   let otherBusinessId: string;
+  let erasedCustomerPhone: string;
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -66,6 +67,18 @@ describe('assistant tools that query the tenant DB directly', () => {
         },
       });
     }
+    erasedCustomerPhone = `erased-${Date.now()}`;
+    const erased = await prisma.customer.create({
+      data: {
+        businessId,
+        phone: erasedCustomerPhone,
+        name: 'Erased Customer',
+        lifetimeSpend: 100000,
+      },
+    });
+    await prisma.creditEntry.create({
+      data: { businessId, customerId: erased.id, kind: 'credit', amount: 500 },
+    });
     await prisma.customer.create({
       data: {
         businessId: otherBusinessId,
@@ -173,6 +186,7 @@ describe('assistant tools that query the tenant DB directly', () => {
       900, 700, 500, 300, 100,
     ]);
     expect(result.some((c) => c.name === 'Other Tenant Whale')).toBe(false);
+    expect(result.some((c) => c.name === 'Erased Customer')).toBe(false);
   });
 
   it('get_low_stock_products lists only active products at/below threshold, emptiest first', async () => {
@@ -196,6 +210,15 @@ describe('assistant tools that query the tenant DB directly', () => {
       {},
     )) as { name: string; balance: number }[];
     expect(result.map((d) => d.balance)).toEqual([150, 80]);
+    expect(result.some((d) => d.name === 'Erased Customer')).toBe(false);
+  });
+
+  it('does not resolve an anonymized customer through the phone lookup tool', async () => {
+    const result = await findAssistantTool('find_customer_by_phone')!.execute(
+      ctx,
+      { phone: erasedCustomerPhone },
+    );
+    expect(result).toEqual({ found: false });
   });
 
   it('get_bookings_on_date counts only booked/confirmed appointments on that exact day', async () => {
