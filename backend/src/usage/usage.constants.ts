@@ -550,6 +550,19 @@ export const PLAN_LIMITS: Record<
       enterprise: null,
     },
   },
+  /// Master plan §9: automation runs per month. Trial is not in that table, so it stays counted
+  /// only (no row here leaves the plan's value unset). Enterprise is negotiated per contract.
+  automation_runs: {
+    kind: 'allowance',
+    resetRule: 'period',
+    byPlan: {
+      starter: 0,
+      growth: 2000,
+      professional: 10000,
+      business: 50000,
+      enterprise: null,
+    },
+  },
   digitizer_pages: {
     kind: 'allowance',
     resetRule: 'period',

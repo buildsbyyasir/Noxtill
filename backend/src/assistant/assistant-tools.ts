@@ -2,11 +2,22 @@ import { AppointmentStatus } from '@prisma/client';
 import { WidgetContext, findWidget } from '../widgets/widget-registry';
 import { AnthropicTool } from '../ai/claude.client';
 import { retrieveHelpPassages } from '../help/help.service';
+import {
+  CAPABILITIES,
+  type Capability,
+} from '../common/capabilities/capabilities.constants';
 import { excludeErasedCustomers } from '../customers/segment-rules.util';
 
 export interface AssistantTool {
   name: string;
   description: string;
+  /**
+   * The capability the acting user must hold for this tool to be offered to the model or run at
+   * all — the same gate the matching screen enforces. The assistant must never be a way round a
+   * role's permissions (S2.3): a staff member asking for this month's profit gets "your role
+   * can't see that", not the number. Unset means any signed-in member of the business may use it.
+   */
+  requires?: Capability;
   inputSchema: Record<string, unknown>;
   execute(ctx: WidgetContext, input: Record<string, unknown>): Promise<unknown>;
 }
@@ -17,10 +28,12 @@ function fromWidget(
   widgetKey: string,
   name: string,
   description: string,
+  requires?: Capability,
 ): AssistantTool {
   return {
     name,
     description,
+    requires,
     inputSchema: EMPTY_SCHEMA,
     async execute(ctx) {
       const widget = findWidget(widgetKey);
@@ -53,6 +66,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     'revenue_today',
     'get_revenue_today',
     "Today's total revenue and order count.",
+    CAPABILITIES.PROFIT_VIEW,
   ),
   fromWidget(
     'orders_today',
@@ -63,16 +77,19 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     'revenue_this_month',
     'get_revenue_this_month',
     'Revenue and gross profit for the current calendar month.',
+    CAPABILITIES.PROFIT_VIEW,
   ),
   fromWidget(
     'expenses_this_month',
     'get_expenses_this_month',
     'Total recorded expenses for the current calendar month. Subtract from gross profit for net profit.',
+    CAPABILITIES.PROFIT_VIEW,
   ),
   fromWidget(
     'top_products_month',
     'get_top_products_month',
     'Top 5 products by revenue this month, each with units sold and revenue.',
+    CAPABILITIES.PROFIT_VIEW,
   ),
   fromWidget(
     'low_stock_count',
@@ -83,6 +100,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     'credit_outstanding',
     'get_credit_outstanding',
     'Total outstanding customer credit balance.',
+    CAPABILITIES.CREDIT_MANAGE,
   ),
   fromWidget(
     'upcoming_appointments',
@@ -108,16 +126,19 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
     'campaign_performance_month',
     'get_campaign_performance',
     'Number of marketing campaigns sent this month and total messages sent.',
+    CAPABILITIES.AUTOMATIONS_MANAGE,
   ),
   fromWidget(
     'staff_leaderboard_month',
     'get_staff_leaderboard',
     'Top 5 staff by total sales this month.',
+    CAPABILITIES.STAFF_MANAGE,
   ),
   fromWidget(
     'message_quota_usage',
     'get_message_quota_usage',
     "This business's messaging quota usage.",
+    CAPABILITIES.MESSAGING_CHANNELS_MANAGE,
   ),
   fromWidget(
     'new_customers_month',
@@ -191,6 +212,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   },
   {
     name: 'get_top_customers',
+    requires: CAPABILITIES.PROFIT_VIEW,
     description:
       'Top 5 customers by lifetime spend, each with their spend and visit count.',
     inputSchema: EMPTY_SCHEMA,
@@ -210,6 +232,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   },
   {
     name: 'get_top_debtors',
+    requires: CAPABILITIES.CREDIT_MANAGE,
     description:
       'Up to 5 customers who owe the business the most, each with their outstanding balance and how many days it has been outstanding.',
     inputSchema: EMPTY_SCHEMA,
@@ -323,8 +346,29 @@ export function findAssistantTool(name: string): AssistantTool | undefined {
   return ASSISTANT_TOOLS.find((t) => t.name === name);
 }
 
-export function toAnthropicTools(): AnthropicTool[] {
-  return ASSISTANT_TOOLS.map((t) => ({
+/** The tools the acting user may use: ungated ones plus those whose capability they hold. */
+export function toolsAllowedFor(
+  can: ReadonlySet<string>,
+  tools: AssistantTool[] = ASSISTANT_TOOLS,
+): AssistantTool[] {
+  return tools.filter((t) => !t.requires || can.has(t.requires));
+}
+
+/** The distinct capabilities any assistant tool is gated on. */
+export function assistantToolCapabilities(): Capability[] {
+  return [
+    ...new Set(
+      ASSISTANT_TOOLS.map((t) => t.requires).filter((c): c is Capability =>
+        Boolean(c),
+      ),
+    ),
+  ];
+}
+
+export function toAnthropicTools(
+  tools: AssistantTool[] = ASSISTANT_TOOLS,
+): AnthropicTool[] {
+  return tools.map((t) => ({
     name: t.name,
     description: t.description,
     input_schema: t.inputSchema,

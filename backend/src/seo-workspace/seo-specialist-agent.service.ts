@@ -1467,7 +1467,7 @@ export class SeoSpecialistAgentService {
                           'Business.policies.seo.aiDraftsEnabled',
                           'SeoAuditSchedule.enabled',
                           'Integration.google_analytics.status',
-                          'SERPAPI_KEY.configured',
+                          'RankChecks.configured',
                         ],
                         observedValues:
                           seoSettings as unknown as Prisma.InputJsonObject,

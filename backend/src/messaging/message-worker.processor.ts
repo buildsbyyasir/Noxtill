@@ -154,6 +154,9 @@ export class MessageWorkerProcessor extends WorkerHost {
       locale: message.locale,
       businessId: message.businessId,
       customerId: message.customerId ?? undefined,
+      templateParams: this.templates
+        .variableOrder(message.templateKey, message.locale)
+        .map((name) => payload[name] ?? ''),
       category: message.category,
     });
 

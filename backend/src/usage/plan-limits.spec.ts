@@ -1,4 +1,5 @@
 import {
+  PLAN_LIMITS,
   FREE_SETUP_PAGES,
   STORAGE_PACK_BYTES,
   billableDigitizerPages,
@@ -8,6 +9,19 @@ import { agentDialTarget } from '../voice/voice-softphone.util';
 
 const BIZ = '11111111-2222-3333-4444-555555555555';
 const GB = 1024 ** 3;
+
+describe('automation run allowance (master plan section 9)', () => {
+  it('matches the plan table and leaves trial counted only', () => {
+    expect(PLAN_LIMITS.automation_runs.byPlan).toEqual({
+      starter: 0,
+      growth: 2000,
+      professional: 10000,
+      business: 50000,
+      enterprise: null,
+    });
+    expect('trial' in PLAN_LIMITS.automation_runs.byPlan).toBe(false);
+  });
+});
 
 describe('billableDigitizerPages (C15: 300 free setup pages)', () => {
   it('spends the free setup pages before the monthly allowance', () => {

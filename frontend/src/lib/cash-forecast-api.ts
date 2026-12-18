@@ -7,6 +7,19 @@ export interface CashForecastDay {
   obligationsDue: number;
   netFlow: number;
   cumulativeNet: number;
+  /** Likely range of the running total (about 8 in 10 outcomes); null when there is too little history to size it. */
+  cumulativeLow: number | null;
+  cumulativeHigh: number | null;
+}
+
+export interface CashForecastUncertainty {
+  coverage: number;
+  dailyNetStdDev: number | null;
+  historyDays: number;
+  activeDays: number;
+  reliable: boolean;
+  /** Plain-language note on what the range means, or why there is none. */
+  basis: string;
 }
 
 export interface CashForecastResult {
@@ -15,6 +28,8 @@ export interface CashForecastResult {
   dailyAvgExpense: number;
   projection: CashForecastDay[];
   shortfallDates: string[];
+  possibleShortfallDates: string[];
+  uncertainty: CashForecastUncertainty;
 }
 
 /** GET /cash-forecast?days= — a relative net-flow projection (real trailing-30-day averages plus real recurring obligations), not an absolute bank balance. */

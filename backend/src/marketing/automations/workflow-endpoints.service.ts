@@ -1,3 +1,4 @@
+import { vendorNeutral } from '../../ai/vendor-neutral.util';
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, WorkflowTriggerKey } from '@prisma/client';
@@ -288,7 +289,9 @@ export class WorkflowEndpointsService {
         data: {
           status: 'failed',
           error:
-            error instanceof Error ? error.message.slice(0, 500) : 'Run failed',
+            error instanceof Error
+              ? vendorNeutral(error.message, 'Run failed').slice(0, 500)
+              : 'Run failed',
         },
       });
       return { deliveryId: delivery.id, status: 'failed', runId: null };

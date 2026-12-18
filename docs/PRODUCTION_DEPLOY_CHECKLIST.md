@@ -214,6 +214,7 @@ Status here is this dev machine's `backend/.env` (names checked, values never pr
 | `META_AD_LIBRARY_ACCESS_TOKEN` | Competitive ads lookup | Optional. |
 | `ADS_LEADS_WEBHOOK_SECRET` | Ad lead-form webhook | If ad lead capture launches. |
 | `META_WA_API_VERSION` | WhatsApp Graph API version override | Optional (has a default). |
+| `NIGHTLY_CLOSE_ONLY_BUSINESS_IDS` | Limits the scheduled Nightly Close to these business ids (comma-separated) | Trial runs only. Seed the test business with `backend/scripts/nightly-close-trial-business.js`. Leave unset in production so every business gets its close. |
 | `AMAZON_ADS_*`, `MICROSOFT_ADS_*` (+ developer token), `LINKEDIN_ADS_*`, `PINTEREST_ADS_*`, `REDDIT_ADS_*`, `SNAPCHAT_ADS_*` | Ad-platform connectors | Each needs a registered developer app (account step, not code). |
 | `QUICKBOOKS_*`, `XERO_*` | Accounting connectors | Same — registered app per provider. |
 | `BING_PLACES_*`, `YELP_*`, `APPLE_BUSINESS_CONNECT_API_KEY` | Business listings connectors | Same. |

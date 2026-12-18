@@ -97,9 +97,6 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
 
 /**
  * EU AI Act transparency requirement (UPD-BE-115) — shown verbatim on the AI Settings screen.
- * The provider list follows `routing/ai-routing.config.ts`.
- */
-/**
  * Owner-facing disclosure. The owner decided (18 Dec 2026) that it names no AI vendor: it speaks of
  * Noxtill AI and the Noxtill Receptionist, and which providers process data is set out on the
  * legal pages instead.

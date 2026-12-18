@@ -156,8 +156,14 @@ export class DigitizerService {
         { stage: 'queued', startedAt: now.toISOString(), finishedAt: null },
       ],
     };
-    // Usage & Limits: digitizer pages have their own meter (never AI credits).
-    await this.meters?.assertAllowance(businessId, 'digitizer_pages');
+    // Usage & Limits: digitizer pages have their own meter (never AI credits). A PDF counts every
+    // page, so a 40-page ledger cannot slip in under a one-page check. The first FREE_SETUP_PAGES
+    // pages a business scans are counted separately by the entitlements service (C15).
+    await this.meters?.assertAllowance(
+      businessId,
+      'digitizer_pages',
+      pageCount,
+    );
     const batch = await this.prisma.importBatch.create({
       data: {
         businessId,

@@ -408,8 +408,10 @@ export class EntitlementsService {
         },
         _sum: { quantity: true },
       }),
+      // A skipped run (conditions not met, or refused at a limit) did no work, so it uses none of
+      // the plan's automation runs; counting it would lock a capped business out for good.
       this.prisma.workflowRun.count({
-        where: { ...inGroup, createdAt: inWindow },
+        where: { ...inGroup, createdAt: inWindow, status: { not: 'skipped' } },
       }),
       this.prisma.importBatch.aggregate({
         where: {

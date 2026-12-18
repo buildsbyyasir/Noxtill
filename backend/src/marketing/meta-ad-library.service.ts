@@ -29,6 +29,13 @@ interface AdLibraryResponse {
  * `ad_delivery_start_time`/`ad_delivery_stop_time` are Meta's own fields — no local caching table
  * is needed to show "first/last seen", the API already returns it per ad.
  */
+/** Public, token-free Meta Ad Library page for one ad. */
+export function publicAdLibraryUrl(adArchiveId: string): string | null {
+  return /^\d+$/.test(adArchiveId)
+    ? `https://www.facebook.com/ads/library/?id=${adArchiveId}`
+    : null;
+}
+
 @Injectable()
 export class MetaAdLibraryService {
   private readonly logger = new Logger(MetaAdLibraryService.name);
@@ -62,7 +69,9 @@ export class MetaAdLibraryService {
       adArchiveId: ad.id,
       pageName: ad.page_name,
       body: ad.ad_creative_bodies?.[0] ?? null,
-      snapshotUrl: ad.ad_snapshot_url ?? null,
+      // Meta's ad_snapshot_url embeds this server's access token, so it must never reach the browser.
+      // The public ad library page for the same ad needs no token.
+      snapshotUrl: publicAdLibraryUrl(ad.id),
       startedAt: ad.ad_delivery_start_time ?? null,
       endedAt: ad.ad_delivery_stop_time ?? null,
     }));
