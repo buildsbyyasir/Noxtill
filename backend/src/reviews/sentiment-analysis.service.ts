@@ -134,10 +134,6 @@ export class SentimentAnalysisService {
       reviewCount: number;
     }>
   > {
-    const numbered = reviews
-      .map((r, i) => `[${i}] (${r.stars}★) "${r.text}"`)
-      .join('\n');
-
     // Private Reviews depth fix — a complaint-ticket message is a different corpus from a public
     // review (privately submitted, skews negative, no public-facing tone), so the prompt names it
     // accurately rather than reusing "reviews" language that would bias the AI's read of them.
@@ -146,9 +142,9 @@ export class SentimentAnalysisService {
         ? 'real private customer feedback messages (submitted privately, not posted publicly)'
         : 'real public customer reviews';
 
-    const prompt = [
-      `Below are ${corpusLabel} for a business, each numbered.`,
-      numbered,
+    // Customer-written text reaches the model only as quoted data (prompt-injection defence).
+    const instructions = [
+      `The entries block holds ${corpusLabel} for a business; each entry's "index" is its number.`,
       `Identify up to ${SENTIMENT_MAX_THEMES} recurring themes across these (e.g. "slow service", "friendly staff", "great prices").`,
       'For each theme, give: a short theme name, its sentiment ("positive", "negative", or "mixed"),',
       'the numeric indices of every entry that mentions it, and one exact quote COPIED WORD-FOR-WORD',
@@ -159,14 +155,18 @@ export class SentimentAnalysisService {
 
     let raw: string;
     try {
-      raw = await this.aiInfra.complete(
+      raw = await this.aiInfra.completeWithData(
         businessId,
-        prompt,
-        0,
         'review_sentiment',
-        undefined,
-        undefined,
-        expectJson((v) => Array.isArray(v)),
+        instructions,
+        {
+          entries: reviews.map((r, index) => ({
+            index,
+            stars: r.stars,
+            text: r.text,
+          })),
+        },
+        { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
       );
     } catch (error) {
       this.logger.warn(

@@ -34,9 +34,9 @@ describe('VoiceMeetingArtifactsService (real MySQL; simulated providers)', () =>
       Promise.resolve(undefined),
     ),
     complete,
-    // The service calls completeDetailed (text + which provider answered); delegate to `complete`
-    // so tests keep controlling the text and asserting the call arguments in one place.
-    completeDetailed: jest.fn(async (...args: unknown[]) => ({
+    // The service calls completeWithDataDetailed (text + which provider answered); delegate to
+    // `complete` so tests keep controlling the text and asserting the call arguments in one place.
+    completeWithDataDetailed: jest.fn(async (...args: unknown[]) => ({
       text: await complete(...args),
       provider: 'openai',
       model: 'test-model',
@@ -301,12 +301,13 @@ describe('VoiceMeetingArtifactsService (real MySQL; simulated providers)', () =>
       businessId,
       'voice_meeting_summary',
     );
+    // The redacted transcript goes in as data, separate from the instructions.
     expect(ai.complete).toHaveBeenCalledWith(
       businessId,
-      expect.stringContaining('[phone number]'),
-      0,
       'voice_meeting_summary',
-      900,
+      expect.not.stringContaining('[phone number]'),
+      { transcript: expect.stringContaining('[phone number]') as string },
+      { temperature: 0, maxTokens: 900 },
     );
     expect(
       await prisma.voiceUsageRecord.findUnique({

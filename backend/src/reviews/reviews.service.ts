@@ -145,19 +145,17 @@ export class ReviewsService {
       );
     }
 
-    const prompt =
-      `A customer left this ${review.stars}-star review: "${review.text ?? ''}". ` +
-      'Write a short, warm, professional business-owner reply IN THE SAME LANGUAGE the review ' +
-      'was written in. No preamble — return only the reply text.';
-
     const businessId = this.cls.get<string>(CLS_KEY_BUSINESS_ID);
     let draft: string;
     try {
-      draft = await this.aiInfra.complete(
+      // Review text is written by the public, so it reaches the model only as quoted data.
+      draft = await this.aiInfra.completeWithData(
         businessId,
-        prompt,
-        0,
         'review_reply',
+        'A customer left the review in the review block. Write a short, warm, professional ' +
+          'business-owner reply IN THE SAME LANGUAGE the review was written in. No preamble — ' +
+          'return only the reply text.',
+        { review: { stars: review.stars, text: review.text ?? '' } },
       );
     } catch (error) {
       if (error instanceof AppException) {

@@ -17,6 +17,7 @@ import type {
 } from './ai-message.types';
 import { AiRouterService, RouteMeta } from './routing/ai-router.service';
 import { costUsd } from './routing/ai-routing.config';
+import { buildDataPrompt, looksLikeInjection } from './untrusted-data';
 import {
   AI_ERROR_CODES,
   IMAGE_GENERATION_COST_USD,
@@ -36,6 +37,16 @@ import { Prisma } from '@prisma/client';
  * (no business exists yet), so there's nothing to rate-limit or cap against
  * — those calls are simply logged with a null businessId.
  */
+export interface CompleteWithDataOptions {
+  temperature?: number;
+  maxTokens?: number;
+  validate?: CreateMessageParams['validate'];
+  voiceBudget?: {
+    voiceAgentVersionId: string;
+    monthlyBudgetUsd?: number | null;
+  };
+}
+
 @Injectable()
 export class AiInfraService {
   private readonly logger = new Logger(AiInfraService.name);
@@ -151,6 +162,71 @@ export class AiInfraService {
         temperature,
         ...(maxTokens ? { maxTokens } : {}),
         ...(validate ? { validate } : {}),
+      },
+      undefined,
+      voiceBudget?.voiceAgentVersionId,
+    );
+    const text = result.content.find((block) => block.type === 'text')?.text;
+    return { text: text ?? '', provider: result.provider, model: result.model };
+  }
+
+  /**
+   * Prompt-injection-safe completion (SIGNAL S1.1): `instructions` (code-authored) go in the
+   * system field; every untrusted value in `data` is JSON-encoded inside a nonce-tagged block in
+   * the user message. Use this, not `complete()`, whenever any input came from a customer, the
+   * public, a scanned document, a webhook or a crawled page.
+   */
+  async completeWithData(
+    businessId: string | undefined,
+    kind: string,
+    instructions: string,
+    data: Record<string, unknown>,
+    options: CompleteWithDataOptions = {},
+  ): Promise<string> {
+    return (
+      await this.completeWithDataDetailed(
+        businessId,
+        kind,
+        instructions,
+        data,
+        options,
+      )
+    ).text;
+  }
+
+  /** `completeWithData()` plus which provider/model actually answered (for audit records). */
+  async completeWithDataDetailed(
+    businessId: string | undefined,
+    kind: string,
+    instructions: string,
+    data: Record<string, unknown>,
+    options: CompleteWithDataOptions = {},
+  ): Promise<{ text: string; provider?: string; model?: string }> {
+    const flagged = Object.entries(data)
+      .filter(([, value]) => looksLikeInjection(value))
+      .map(([label]) => label);
+    if (flagged.length)
+      this.logger.warn(
+        `AI_INJECTION_ATTEMPT business=${businessId ?? 'none'} kind=${kind} fields=${flagged.join(',')} (treated as data)`,
+      );
+    const { voiceBudget } = options;
+    if (businessId && voiceBudget?.monthlyBudgetUsd != null) {
+      await this.enforceVoiceVersionBudget(
+        businessId,
+        voiceBudget.voiceAgentVersionId,
+        voiceBudget.monthlyBudgetUsd,
+      );
+    }
+    const prompt = buildDataPrompt(instructions, data);
+    const result = await this.createMessage(
+      businessId,
+      kind,
+      {
+        system: prompt.system,
+        messages: [{ role: 'user', content: prompt.user }],
+        temperature: options.temperature ?? 0,
+        ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
+        ...(options.validate ? { validate: options.validate } : {}),
       },
       undefined,
       voiceBudget?.voiceAgentVersionId,

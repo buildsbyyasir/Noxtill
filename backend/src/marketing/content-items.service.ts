@@ -125,20 +125,20 @@ export class ContentItemsService {
       );
     }
 
-    const prompt = [
-      "Here is this business's real recent data:",
-      ...evidence,
-      '',
-      'Suggest exactly 3 short content post ideas (one sentence each) a small business could post on social media or email, each grounded in one of the facts above. Do not invent prices, stock levels or claims not shown above.',
-      'Return ONLY a JSON array of 3 strings, nothing else.',
-    ].join('\n');
+    // Product names and review text are written by staff and customers: pass them as data.
+    const instructions =
+      "The business_data block holds this business's real recent data. Suggest exactly 3 short " +
+      'content post ideas (one sentence each) a small business could post on social media or ' +
+      'email, each grounded in one of those facts. Do not invent prices, stock levels or claims ' +
+      'not shown there. Return ONLY a JSON array of 3 strings, nothing else.';
 
     try {
-      const raw = await this.aiInfra.complete(
+      const raw = await this.aiInfra.completeWithData(
         businessId,
-        prompt,
-        0.6,
         'marketing_content_ideas',
+        instructions,
+        { business_data: evidence },
+        { temperature: 0.6 },
       );
       const start = raw.indexOf('[');
       const end = raw.lastIndexOf(']');

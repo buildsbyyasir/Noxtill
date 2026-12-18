@@ -95,23 +95,27 @@ export class HelpService {
       return { answer: HELP_NOT_FOUND_MESSAGE, sources: [] };
     }
 
-    const passageText = passages
-      .map((p, i) => `[${i + 1}] ${p.title} (${p.url})\n${p.body}`)
-      .join('\n\n');
-
-    const prompt = [
-      `Answer the user's question using ONLY the passages below — never invent information not present here.`,
-      `Passages:\n${passageText}`,
-      `Question: "${dto.question}"`,
+    // The question is typed by the user; passages are stored text. Both go in as quoted data.
+    const instructions = [
+      "Answer the user's question in the question block using ONLY the passages in the passages block — never invent information not present there.",
       'Answer in 2-4 short sentences and mention which passage number(s) you used, e.g. "(see [1])".',
       `If none of the passages actually answer the question, reply with EXACTLY: "${HELP_NOT_FOUND_MESSAGE}"`,
     ].join('\n\n');
 
-    const answer = await this.aiInfra.complete(
+    const answer = await this.aiInfra.completeWithData(
       businessId,
-      prompt,
-      0,
       'help_ask',
+      instructions,
+      {
+        passages: passages.map((p, i) => ({
+          number: i + 1,
+          title: p.title,
+          url: p.url,
+          body: p.body,
+        })),
+        question: dto.question,
+      },
+      { temperature: 0 },
     );
 
     const sources = passages.map((p) => ({ title: p.title, url: p.url }));

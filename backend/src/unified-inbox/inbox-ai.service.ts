@@ -17,6 +17,7 @@ import { InboxFactsService } from './inbox-facts.service';
 import { InboxSettingsService } from './inbox-settings.service';
 import { Actor, InboxCoreService } from './inbox-core.service';
 import { InboxSendService } from './inbox-send.service';
+import { buildDataPrompt } from '../ai/untrusted-data';
 
 const DELAY_WORDS = [
   'tomorrow',
@@ -122,10 +123,10 @@ export class InboxAiService {
       orderBy: { createdAt: 'desc' },
       take: 10,
     });
-    const transcript = thread
-      .reverse()
-      .map((m) => `${m.kind === 'in' ? 'Customer' : 'Business'}: ${m.body}`)
-      .join('\n');
+    const transcript = thread.reverse().map((m) => ({
+      from: m.kind === 'in' ? 'customer' : 'business',
+      text: m.body,
+    }));
     const language =
       s.language === 'en'
         ? 'Always reply in English.'
@@ -140,8 +141,13 @@ export class InboxAiService {
       'Use ONLY the facts listed below. Never invent times, prices, stock, amounts, links or promises. If the facts do not answer the question, say a team member will check and get back to them.',
       'Do not agree to payment delays, discounts or refunds — say you will confirm with the team.',
       'Output only the reply text, with no greeting labels, quotes or explanations.',
+      "The business_facts block holds the facts from the business's records; the conversation block holds the last messages. Write the reply to the customer's last message.",
     ].join('\n');
-    const prompt = `Facts from the business's records:\n${lines.map((l) => `- ${l}`).join('\n') || '- (none)'}\n\nConversation so far:\n${transcript}\n\nWrite the reply to the customer's last message.`;
+    // Prompt-injection defence: customer text and record values reach the model only as quoted data.
+    const prompt = buildDataPrompt(system, {
+      business_facts: lines,
+      conversation: transcript,
+    });
 
     let text: string;
     try {
@@ -149,8 +155,8 @@ export class InboxAiService {
         businessId,
         INBOX_AI_KIND.DRAFT,
         {
-          system,
-          messages: [{ role: 'user', content: prompt }],
+          system: prompt.system,
+          messages: [{ role: 'user', content: prompt.user }],
           temperature: 0.2,
           maxTokens: 400,
         },
@@ -344,17 +350,26 @@ export class InboxAiService {
           HttpStatus.BAD_REQUEST,
         );
       target = "the customer's language";
-      instruction = `Translate the reply into the same language as this customer message: """${lastIn.body.slice(0, 500)}"""`;
+      instruction =
+        'Translate the reply into the same language as the customer_message block.';
     }
+    const translatePrompt = buildDataPrompt(
+      'You translate short customer-service replies. Keep names, numbers, prices and order numbers exactly as written. Output only the translated text. ' +
+        instruction +
+        ' The reply to translate is in the reply block.',
+      {
+        ...(s.language !== 'en' && s.language !== 'ur' && lastIn
+          ? { customer_message: lastIn.body.slice(0, 500) }
+          : {}),
+        reply: text,
+      },
+    );
     const out = await this.ai.createMessage(
       conversation.businessId,
       INBOX_AI_KIND.TRANSLATE,
       {
-        system:
-          'You translate short customer-service replies. Keep names, numbers, prices and order numbers exactly as written. Output only the translated text.',
-        messages: [
-          { role: 'user', content: `${instruction}\n\nReply:\n${text}` },
-        ],
+        system: translatePrompt.system,
+        messages: [{ role: 'user', content: translatePrompt.user }],
         temperature: 0,
         maxTokens: 500,
       },
@@ -389,23 +404,26 @@ export class InboxAiService {
       orderBy: { createdAt: 'asc' },
       take: 80,
     });
+    const summaryPrompt = buildDataPrompt(
+      'Summarise the customer conversation in the conversation block for a busy shop owner in exactly three short lines: what the customer wants, what has been done, what is still open. Use only what is in the conversation.',
+      {
+        conversation: thread.map((m) => ({
+          from:
+            m.kind === 'in'
+              ? 'customer'
+              : m.kind === 'note'
+                ? 'team_note'
+                : 'business',
+          text: m.body,
+        })),
+      },
+    );
     const out = await this.ai.createMessage(
       conversation.businessId,
       INBOX_AI_KIND.SUMMARY,
       {
-        system:
-          'Summarise a customer conversation for a busy shop owner in exactly three short lines: what the customer wants, what has been done, what is still open. Use only what is in the conversation.',
-        messages: [
-          {
-            role: 'user',
-            content: thread
-              .map(
-                (m) =>
-                  `${m.kind === 'in' ? 'Customer' : m.kind === 'note' ? 'Team note' : 'Business'}: ${m.body}`,
-              )
-              .join('\n'),
-          },
-        ],
+        system: summaryPrompt.system,
+        messages: [{ role: 'user', content: summaryPrompt.user }],
         temperature: 0,
         maxTokens: 250,
       },

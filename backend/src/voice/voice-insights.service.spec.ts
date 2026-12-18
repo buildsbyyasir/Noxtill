@@ -76,7 +76,7 @@ describe('VoiceInsightsService (real DB)', () => {
   let repeatCallId: string;
   let missedCallId: string;
   let outboundCallId: string;
-  const ai = { complete: jest.fn() };
+  const ai = { completeWithData: jest.fn() };
   const config = { get: jest.fn() };
 
   beforeAll(async () => {
@@ -214,7 +214,7 @@ describe('VoiceInsightsService (real DB)', () => {
   });
 
   beforeEach(() => {
-    ai.complete.mockReset();
+    ai.completeWithData.mockReset();
     config.get.mockReset();
   });
 
@@ -389,7 +389,7 @@ describe('VoiceInsightsService (real DB)', () => {
   });
 
   it('writes a summary from the transcript alone, caches it, and refuses a call with nothing to summarise', async () => {
-    ai.complete.mockResolvedValue(
+    ai.completeWithData.mockResolvedValue(
       '  The caller asked for a callback about a colour treatment.  ',
     );
     const result = await service.generateSummary(businessId, matchedCallId);
@@ -397,11 +397,16 @@ describe('VoiceInsightsService (real DB)', () => {
       'The caller asked for a callback about a colour treatment.',
     );
 
-    const prompt = (ai.complete.mock.calls as [string, string][])[0][1];
-    expect(prompt).toContain(
-      'Caller: Hi, can someone call me about my colour?',
+    const [, , instructions, data] = (
+      ai.completeWithData.mock.calls as [string, string, string, unknown][]
+    )[0];
+    expect(JSON.stringify(data)).toContain(
+      'Hi, can someone call me about my colour?',
     );
-    expect(prompt).toContain('Use ONLY what is written in the transcript');
+    expect(instructions).toContain(
+      'Use ONLY what is written in the transcript',
+    );
+    expect(instructions).not.toContain('can someone call me');
 
     const stored = (await service.insights(businessId)).calls.find(
       (c) => c.id === matchedCallId,
@@ -410,11 +415,11 @@ describe('VoiceInsightsService (real DB)', () => {
       'The caller asked for a callback about a colour treatment.',
     );
 
-    ai.complete.mockClear();
+    ai.completeWithData.mockClear();
     await expect(
       service.generateSummary(businessId, missedCallId),
     ).rejects.toBeInstanceOf(AppException);
-    expect(ai.complete).not.toHaveBeenCalled();
+    expect(ai.completeWithData).not.toHaveBeenCalled();
   });
 
   it('leaves the call without a summary when the AI provider fails — nothing is invented', async () => {
@@ -430,7 +435,7 @@ describe('VoiceInsightsService (real DB)', () => {
         ],
       },
     });
-    ai.complete.mockRejectedValue(new Error('AI unavailable'));
+    ai.completeWithData.mockRejectedValue(new Error('AI unavailable'));
     await expect(service.generateSummary(businessId, fresh.id)).rejects.toThrow(
       'AI unavailable',
     );

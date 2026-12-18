@@ -19,7 +19,7 @@ describe('AiInsightsService (UPD-BE-003)', () => {
   let prisma: PrismaService;
   let service: AiInsightsService;
   let businessId: string;
-  const aiInfra = { complete: jest.fn() };
+  const aiInfra = { completeWithData: jest.fn() };
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -43,7 +43,7 @@ describe('AiInsightsService (UPD-BE-003)', () => {
   });
 
   afterEach(() => {
-    aiInfra.complete.mockReset();
+    aiInfra.completeWithData.mockReset();
   });
 
   afterAll(async () => {
@@ -140,17 +140,24 @@ describe('AiInsightsService (UPD-BE-003)', () => {
 
   describe('generateForBusiness()', () => {
     it('writes real AiInsight rows using the AI-phrased observation when the AI call succeeds', async () => {
-      aiInfra.complete.mockImplementation((_biz: string, prompt: string) => {
-        const factCount = (prompt.match(/^\d+\. \[/gm) || []).length;
-        return Promise.resolve(
-          JSON.stringify(
-            Array.from(
-              { length: factCount },
-              (_, i) => `AI sentence ${i + 1}.`,
+      aiInfra.completeWithData.mockImplementation(
+        (
+          _biz: string,
+          _kind: string,
+          _instructions: string,
+          data: { facts: unknown[] },
+        ) => {
+          const factCount = data.facts.length;
+          return Promise.resolve(
+            JSON.stringify(
+              Array.from(
+                { length: factCount },
+                (_, i) => `AI sentence ${i + 1}.`,
+              ),
             ),
-          ),
-        );
-      });
+          );
+        },
+      );
 
       const count = await service.generateForBusiness(businessId);
       expect(count).toBeGreaterThan(0);
@@ -175,7 +182,7 @@ describe('AiInsightsService (UPD-BE-003)', () => {
 
     it('falls back to the raw source figure as the observation when the AI call fails', async () => {
       await prisma.aiInsight.deleteMany({ where: { businessId } });
-      aiInfra.complete.mockRejectedValue(
+      aiInfra.completeWithData.mockRejectedValue(
         new Error('ANTHROPIC_API_KEY is not configured'),
       );
 
@@ -188,7 +195,7 @@ describe('AiInsightsService (UPD-BE-003)', () => {
 
     it('falls back gracefully when the AI response is not valid JSON', async () => {
       await prisma.aiInsight.deleteMany({ where: { businessId } });
-      aiInfra.complete.mockResolvedValue('this is not json at all');
+      aiInfra.completeWithData.mockResolvedValue('this is not json at all');
 
       const count = await service.generateForBusiness(businessId);
       expect(count).toBeGreaterThan(0);

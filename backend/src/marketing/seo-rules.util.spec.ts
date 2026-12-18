@@ -2,7 +2,9 @@ import { AiNotConfiguredError } from '../ai/routing/ai-router.service';
 import { seoAiComplete } from './seo-rules.util';
 
 describe('seoAiComplete', () => {
-  const ai = (impl: () => Promise<string>) => ({ complete: jest.fn(impl) });
+  const ai = (impl: () => Promise<string>) => ({
+    completeWithData: jest.fn(impl),
+  });
 
   it('returns the provider text', async () => {
     await expect(
@@ -10,6 +12,7 @@ describe('seoAiComplete', () => {
         ai(() => Promise.resolve('ok')),
         'b1',
         'p',
+        {},
         0.2,
       ),
     ).resolves.toBe('ok');
@@ -21,6 +24,7 @@ describe('seoAiComplete', () => {
         ai(() => Promise.reject(new AiNotConfiguredError('seo_content'))),
         'b1',
         'p',
+        {},
         0.2,
       ),
     ).rejects.toMatchObject({
@@ -35,6 +39,7 @@ describe('seoAiComplete', () => {
         ai(() => Promise.reject(new Error('socket hang up'))),
         'b1',
         'p',
+        {},
         0.2,
       ),
     ).rejects.toMatchObject({ response: { code: 'SEO_AI_FAILED' } });

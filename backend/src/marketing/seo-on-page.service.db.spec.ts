@@ -42,7 +42,7 @@ describe('SeoOnPageService (MySQL)', () => {
   let prisma: PrismaService;
   let service: SeoOnPageService;
   let businessId: string;
-  const complete = jest.fn();
+  const completeWithData = jest.fn();
   const stamp = Date.now();
 
   async function crawl(pages: unknown[], finishedAt: Date) {
@@ -65,7 +65,7 @@ describe('SeoOnPageService (MySQL)', () => {
     const cls = new FakeClsService();
     service = new SeoOnPageService(
       new TenantPrismaService(prisma, cls as unknown as ClsService),
-      { complete } as unknown as AiInfraService,
+      { completeWithData } as unknown as AiInfraService,
     );
     businessId = (
       await prisma.business.create({
@@ -288,7 +288,7 @@ describe('SeoOnPageService (MySQL)', () => {
   });
 
   it('turns an AI suggestion into an editable draft, never applying it', async () => {
-    complete.mockResolvedValueOnce(
+    completeWithData.mockResolvedValueOnce(
       '```json\n{"title":"About On Page Co","metaDescription":"Who we are.","h1":"About us","rationale":"Adds brand name."}\n```',
     );
     const draft = await service.suggest(businessId, 'owner', PAGE_B);
@@ -298,10 +298,14 @@ describe('SeoOnPageService (MySQL)', () => {
       proposedTitle: 'About On Page Co',
       proposedH1: 'About us',
     });
-    const calls = complete.mock.calls as unknown as Array<[unknown, string]>;
-    const prompt = calls[0][1];
-    expect(prompt).toContain('Do not invent');
-    expect(prompt).toContain('About us');
+    const calls = completeWithData.mock.calls as unknown as Array<
+      [unknown, string, string, Record<string, unknown>]
+    >;
+    const [, , instructions, data] = calls[0];
+    expect(instructions).toContain('Do not invent');
+    // Crawled page text is data, never part of the instructions.
+    expect(JSON.stringify(data)).toContain('About us');
+    expect(instructions).not.toContain('About us');
 
     const edited = await service.editDraft(businessId, 'owner', draft.id, {
       proposedTitle: 'About us | On Page Co',

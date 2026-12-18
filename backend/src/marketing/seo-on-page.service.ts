@@ -435,21 +435,32 @@ export class SeoOnPageService {
       where: { id: businessId },
       select: { name: true },
     });
-    const prompt = [
+    const instructions = [
       'You are improving one web page’s on-page SEO metadata.',
-      'Use ONLY the facts below. Do not invent products, prices, locations, awards, guarantees, reviews or any claim not stated here.',
+      'Use ONLY the facts in the page block. Do not invent products, prices, locations, awards, guarantees, reviews or any claim not stated there.',
       'If a fact is missing, write neutral wording rather than guessing.',
       'Title: at most 60 characters. Meta description: at most 155 characters. H1: at most 70 characters.',
       'Return only JSON: {"title":"...","metaDescription":"...","h1":"...","rationale":"one or two sentences"}',
-      `Business name: ${business?.name ?? 'not supplied'}`,
-      `Page URL: ${page.url}`,
-      `Current title: ${page.title ?? '(none)'}`,
-      `Current meta description: ${page.description ?? '(none)'}`,
-      `Current H1: ${page.h1 ?? (page.h1Count ? '(present, text not recorded)' : '(none)')}`,
-      `Primary keyword chosen by the merchant: ${page.primaryKeyword ?? 'not set'}`,
-      `Open issues found by the crawler: ${page.issues.join(', ') || 'none'}`,
     ].join('\n');
-    const raw = await seoAiComplete(this.ai, businessId, prompt, 0.2);
+    const raw = await seoAiComplete(
+      this.ai,
+      businessId,
+      instructions,
+      {
+        page: {
+          businessName: business?.name ?? 'not supplied',
+          url: page.url,
+          currentTitle: page.title ?? '(none)',
+          currentMetaDescription: page.description ?? '(none)',
+          currentH1:
+            page.h1 ??
+            (page.h1Count ? '(present, text not recorded)' : '(none)'),
+          primaryKeywordChosenByMerchant: page.primaryKeyword ?? 'not set',
+          openCrawlerIssues: page.issues,
+        },
+      },
+      0.2,
+    );
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(

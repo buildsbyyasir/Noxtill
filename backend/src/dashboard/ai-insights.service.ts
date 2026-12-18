@@ -132,16 +132,10 @@ export class AiInsightsService {
     businessId: string,
     facts: CategoryFact[],
   ): Promise<string[]> {
-    const factLines = facts
-      .map(
-        (f, i) => `${i + 1}. [${f.category}] ${f.sourceFigure} — ${f.context}`,
-      )
-      .join('\n');
-
-    const prompt = [
+    // Fact context can carry customer- or staff-written names, so it goes in as quoted data.
+    const instructions = [
       'You write one-sentence business insights from real figures a system has already computed.',
-      'Here are the numbered facts:',
-      factLines,
+      'The facts block holds the numbered facts.',
       'For each numbered fact, write exactly one short, plain-language sentence (max ~20 words)',
       'that states the observation and, where natural, a brief suggested action.',
       'Use ONLY the numbers already given — never introduce a new number, date, or figure of your own.',
@@ -149,14 +143,19 @@ export class AiInsightsService {
       'Example shape: ["Sentence for fact 1.", "Sentence for fact 2."]',
     ].join('\n');
 
-    const raw = await this.aiInfra.complete(
+    const raw = await this.aiInfra.completeWithData(
       businessId,
-      prompt,
-      0,
       'ai_insights',
-      undefined,
-      undefined,
-      expectJson((v) => Array.isArray(v)),
+      instructions,
+      {
+        facts: facts.map((f, i) => ({
+          number: i + 1,
+          category: f.category,
+          figure: f.sourceFigure,
+          context: f.context,
+        })),
+      },
+      { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
     );
     const parsed = this.parseObservationArray(raw, facts.length);
     if (!parsed) {

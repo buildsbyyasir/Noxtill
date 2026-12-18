@@ -32,7 +32,7 @@ describe('ReviewsService (BE-047)', () => {
   let reviewsService: ReviewsService;
   let businessId: string;
   let customerId: string;
-  const aiInfra = { complete: jest.fn() };
+  const aiInfra = { completeWithData: jest.fn() };
   const sendGate = { send: jest.fn().mockResolvedValue(undefined) };
   const s3 = {
     getSignedDownloadUrl: jest
@@ -73,7 +73,7 @@ describe('ReviewsService (BE-047)', () => {
 
   afterEach(() => {
     sendGate.send.mockClear();
-    aiInfra.complete.mockClear();
+    aiInfra.completeWithData.mockClear();
   });
 
   afterAll(async () => {
@@ -137,7 +137,7 @@ describe('ReviewsService (BE-047)', () => {
   });
 
   it('drafts an AI reply in the same language via the shared AI infra', async () => {
-    aiInfra.complete.mockResolvedValueOnce('¡Muchas gracias!');
+    aiInfra.completeWithData.mockResolvedValueOnce('¡Muchas gracias!');
     const review = await prisma.externalReview.create({
       data: {
         businessId,
@@ -150,16 +150,17 @@ describe('ReviewsService (BE-047)', () => {
 
     const { draft } = await reviewsService.aiDraft(review.id);
     expect(draft).toBe('¡Muchas gracias!');
-    expect(aiInfra.complete).toHaveBeenCalledWith(
+    // The review text goes in as data, never inside the instructions.
+    expect(aiInfra.completeWithData).toHaveBeenCalledWith(
       businessId,
-      expect.stringContaining('Excelente servicio'),
-      0,
       'review_reply',
+      expect.not.stringContaining('Excelente servicio'),
+      { review: { stars: 5, text: 'Excelente servicio' } },
     );
   });
 
   it('surfaces a clean AI_UNAVAILABLE error when the AI infra call fails, instead of a raw 500', async () => {
-    aiInfra.complete.mockRejectedValueOnce(new Error('network boom'));
+    aiInfra.completeWithData.mockRejectedValueOnce(new Error('network boom'));
     const review = await prisma.externalReview.create({
       data: {
         businessId,

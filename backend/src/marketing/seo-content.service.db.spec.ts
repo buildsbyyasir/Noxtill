@@ -36,7 +36,7 @@ describe('SeoContentService (MySQL)', () => {
   let prisma: PrismaService;
   let service: SeoContentService;
   let businessId: string;
-  const complete = jest.fn<Promise<string>, unknown[]>();
+  const completeWithData = jest.fn<Promise<string>, unknown[]>();
   const kw: Record<string, string> = {};
   const stamp = Date.now();
 
@@ -59,7 +59,7 @@ describe('SeoContentService (MySQL)', () => {
     const cls = new FakeClsService();
     service = new SeoContentService(
       new TenantPrismaService(prisma, cls as unknown as ClsService),
-      { complete } as unknown as AiInfraService,
+      { completeWithData } as unknown as AiInfraService,
     );
     businessId = (
       await prisma.business.create({
@@ -132,7 +132,7 @@ describe('SeoContentService (MySQL)', () => {
   });
 
   it('runs brief → draft → approval → published → live, blocks duplicates, and flags refreshes', async () => {
-    complete.mockResolvedValueOnce(
+    completeWithData.mockResolvedValueOnce(
       JSON.stringify({
         topic: 'How to care for ceramic mugs',
         audience: 'Mug owners',
@@ -188,14 +188,16 @@ describe('SeoContentService (MySQL)', () => {
     await service.updateBrief(businessId, 'owner', brief.id, {
       sourceNotes: 'Our mugs are hand-glazed stoneware.',
     });
-    complete.mockResolvedValueOnce(
+    completeWithData.mockResolvedValueOnce(
       '```json\n{"title":"Caring for stoneware mugs","body":"# Care\\nHand-glazed stoneware…"}\n```',
     );
     const drafted = await service.generateDraft(businessId, 'owner', brief.id);
     expect(drafted).toMatchObject({ status: 'drafting', draftSource: 'ai' });
-    const draftPrompt = complete.mock.calls[1][1] as string;
-    expect(draftPrompt).toContain('hand-glazed stoneware');
-    expect(draftPrompt).toContain('Never invent');
+    const draftInstructions = completeWithData.mock.calls[1][2] as string;
+    const draftData = JSON.stringify(completeWithData.mock.calls[1][3]);
+    expect(draftData).toContain('hand-glazed stoneware');
+    expect(draftInstructions).toContain('Never invent');
+    expect(draftInstructions).not.toContain('hand-glazed stoneware');
 
     await service.transition(
       businessId,

@@ -77,8 +77,10 @@ describe('DigitizerVisionService (UPD-BE-060)', () => {
     if (typeof content === 'string') throw new Error('expected content blocks');
     expect(content[0].type).toBe('document');
     expect(content[0].source?.media_type).toBe('application/pdf');
-    const prompt = content[1].text ?? '';
-    expect(prompt).toContain('3 pages');
+    // Instructions (and the scanned-file policy) are in the system prompt, not next to the file.
+    expect(params.system).toContain('3 pages');
+    expect(params.system).toContain('SECURITY POLICY');
+    expect(content[1].text).not.toContain('3 pages');
   });
 
   it('parses real rows, defaults destination per scanner type, and clamps confidence', async () => {
