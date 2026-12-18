@@ -55,7 +55,7 @@ export function fetchHeldSales(): Promise<LiveHeldSale[]> {
 }
 
 export interface HoldSaleInput {
-  items: { productId: string; qty: number }[];
+  items: { productId: string; qty: number; modifierIds?: string[] }[];
   discount?: number;
   customerId?: string;
   customerPhone?: string;
