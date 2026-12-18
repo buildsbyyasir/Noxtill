@@ -837,7 +837,7 @@ describe('VoiceAiAgentsService (MySQL)', () => {
       passed: false,
       errorCode: 'AI_PROVIDER_REQUEST_FAILED',
     });
-    expect(result.errorMessage).toContain('available credit');
+    expect(result.errorMessage).toContain('could not complete this request');
     await expect(
       service.publish(businessId, ownerUserId, Role.owner, created.id),
     ).rejects.toBeInstanceOf(AppException);
