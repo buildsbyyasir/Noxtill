@@ -24,6 +24,7 @@ import {
   ORDER_STATUS_TRANSITIONS,
 } from './orders.constants';
 import { computeOrderTotals, resolveTaxRatePercent } from './order-totals.util';
+import { MenuStockService, menuUnitPrice } from '../menu/menu-stock.service';
 import {
   OrderStatus,
   OrderType,
@@ -70,6 +71,9 @@ export class OrdersService {
     private readonly activity: ActivityService,
     private readonly cashRegister: CashRegisterService,
     private readonly policies: PoliciesService,
+    // LEDGER recipe stock and menu options. Stateless, so specs that build the service by hand
+    // get a working default.
+    private readonly menuStock: MenuStockService = new MenuStockService(),
   ) {}
 
   /** Shared by createSale and createDraft — a draft's cart may also name a customer by phone. */
@@ -138,7 +142,9 @@ export class OrdersService {
             where: { businessId: activeBusinessId },
           });
 
-          const itemsData = dto.items.map((item) => {
+          const menu = await this.menuStock.prepare(tx, dto.items);
+          const itemsData = dto.items.map((item, idx) => {
+            const m = menu[idx];
             const product = productMap.get(item.productId);
             if (!product) {
               throw new AppException(
@@ -149,6 +155,7 @@ export class OrdersService {
             }
             if (
               product.kind === ProductKind.product &&
+              !m.hasRecipe &&
               product.stockQty < item.qty &&
               !policies.bool('sales.allowNegativeStock')
             ) {
@@ -159,17 +166,27 @@ export class OrdersService {
               );
             }
 
-            const price = item.priceOverride ?? Number(product.sellingPrice);
-            const cost = Number(product.costPrice);
+            const listPrice = menuUnitPrice(product.sellingPrice, m.priceDelta);
+            const price = menuUnitPrice(
+              product.sellingPrice,
+              m.priceDelta,
+              item.priceOverride,
+            );
+            const cost = m.unitCost
+              ? Number(m.unitCost.toFixed(2))
+              : Number(product.costPrice);
 
             return {
               productId: product.id,
               name: product.name,
               overridden:
                 item.priceOverride !== undefined &&
-                item.priceOverride !== Number(product.sellingPrice),
+                item.priceOverride !== listPrice,
               price,
               cost,
+              hasRecipe: m.hasRecipe,
+              modifiers: m.modifiers,
+              prepared: m,
               qty: item.qty,
               kind: product.kind,
               taxRatePercent: resolveTaxRatePercent(
@@ -304,11 +321,12 @@ export class OrdersService {
               cost: item.cost,
               qty: item.qty,
               taxRatePercent: item.taxRatePercent,
+              modifiers: item.modifiers ?? undefined,
             })),
           });
 
           for (const item of itemsData) {
-            if (item.kind === ProductKind.product) {
+            if (item.kind === ProductKind.product && !item.hasRecipe) {
               await tx.product.update({
                 where: { id: item.productId },
                 data: { stockQty: { decrement: item.qty } },
@@ -324,6 +342,18 @@ export class OrdersService {
               });
             }
           }
+          // Recipe items: their ingredients leave stock in this same transaction.
+          await this.menuStock.deplete(tx, {
+            businessId: activeBusinessId,
+            orderId: order.id,
+            actorUserId: actorUserId ?? null,
+            allowNegative: policies.bool('sales.allowNegativeStock'),
+            lines: itemsData.map((i) => ({
+              qty: i.qty,
+              prepared: i.prepared,
+              name: i.name,
+            })),
+          });
 
           // A voucher offsets what's actually owed (like partial cash tendered) — the credit/payment
           // record reflects the remaining balance, not the order's full total.
@@ -480,7 +510,9 @@ export class OrdersService {
         where: { businessId: activeBusinessId },
       });
 
-      const itemsData = dto.items.map((item) => {
+      const menu = await this.menuStock.prepare(tx, dto.items);
+      const itemsData = dto.items.map((item, idx) => {
+        const m = menu[idx];
         const product = productMap.get(item.productId);
         if (!product) {
           throw new AppException(
@@ -494,9 +526,19 @@ export class OrdersService {
           name: product.name,
           overridden:
             item.priceOverride !== undefined &&
-            item.priceOverride !== Number(product.sellingPrice),
-          price: item.priceOverride ?? Number(product.sellingPrice),
-          cost: Number(product.costPrice),
+            item.priceOverride !==
+              menuUnitPrice(product.sellingPrice, m.priceDelta),
+          price: menuUnitPrice(
+            product.sellingPrice,
+            m.priceDelta,
+            item.priceOverride,
+          ),
+          cost: m.unitCost
+            ? Number(m.unitCost.toFixed(2))
+            : Number(product.costPrice),
+          hasRecipe: m.hasRecipe,
+          modifiers: m.modifiers,
+          prepared: m,
           qty: item.qty,
           taxRatePercent: resolveTaxRatePercent(
             taxRules.map((r) => ({ ...r, rate: Number(r.rate) })),
@@ -561,6 +603,7 @@ export class OrdersService {
           cost: item.cost,
           qty: item.qty,
           taxRatePercent: item.taxRatePercent,
+          modifiers: item.modifiers ?? undefined,
         })),
       });
 
@@ -608,7 +651,9 @@ export class OrdersService {
         where: { businessId: activeBusinessId },
       });
 
-      const itemsData = dto.items.map((item) => {
+      const menu = await this.menuStock.prepare(tx, dto.items);
+      const itemsData = dto.items.map((item, idx) => {
+        const m = menu[idx];
         const product = productMap.get(item.productId);
         if (!product) {
           throw new AppException(
@@ -619,6 +664,7 @@ export class OrdersService {
         }
         if (
           product.kind === ProductKind.product &&
+          !m.hasRecipe &&
           product.stockQty < item.qty &&
           !policies.bool('sales.allowNegativeStock')
         ) {
@@ -633,9 +679,19 @@ export class OrdersService {
           name: product.name,
           overridden:
             item.priceOverride !== undefined &&
-            item.priceOverride !== Number(product.sellingPrice),
-          price: item.priceOverride ?? Number(product.sellingPrice),
-          cost: Number(product.costPrice),
+            item.priceOverride !==
+              menuUnitPrice(product.sellingPrice, m.priceDelta),
+          price: menuUnitPrice(
+            product.sellingPrice,
+            m.priceDelta,
+            item.priceOverride,
+          ),
+          cost: m.unitCost
+            ? Number(m.unitCost.toFixed(2))
+            : Number(product.costPrice),
+          hasRecipe: m.hasRecipe,
+          modifiers: m.modifiers,
+          prepared: m,
           qty: item.qty,
           kind: product.kind,
           taxRatePercent: resolveTaxRatePercent(
@@ -699,11 +755,12 @@ export class OrdersService {
           cost: item.cost,
           qty: item.qty,
           taxRatePercent: item.taxRatePercent,
+          modifiers: item.modifiers ?? undefined,
         })),
       });
 
       for (const item of itemsData) {
-        if (item.kind === ProductKind.product) {
+        if (item.kind === ProductKind.product && !item.hasRecipe) {
           await tx.product.update({
             where: { id: item.productId },
             data: { stockQty: { decrement: item.qty } },
@@ -719,6 +776,17 @@ export class OrdersService {
           });
         }
       }
+      await this.menuStock.deplete(tx, {
+        businessId: activeBusinessId,
+        orderId: order.id,
+        actorUserId: actorUserId ?? null,
+        allowNegative: policies.bool('sales.allowNegativeStock'),
+        lines: itemsData.map((i) => ({
+          qty: i.qty,
+          prepared: i.prepared,
+          name: i.name,
+        })),
+      });
 
       if (dto.paymentMethod === 'credit' && customerId) {
         const [customerRow] = await tx.$queryRaw<
@@ -812,10 +880,16 @@ export class OrdersService {
             HttpStatus.BAD_REQUEST,
           );
         }
+        const chosen = Array.isArray(item.modifiers)
+          ? (item.modifiers as Array<{ modifierId?: unknown }>)
+              .map((mod) => mod.modifierId)
+              .filter((id): id is string => typeof id === 'string')
+          : [];
         return {
           productId: item.productId,
           qty: item.qty,
           priceOverride: Number(item.price),
+          ...(chosen.length ? { modifierIds: chosen } : {}),
         };
       }),
       discount: Number(draft.discount),

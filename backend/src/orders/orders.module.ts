@@ -26,6 +26,7 @@ import { AiModule } from '../ai/ai.module';
 import { BillingModule } from '../billing/billing.module';
 import { CustomersModule } from '../customers/customers.module';
 import { SettingsModule } from '../settings/settings.module';
+import { MenuModule } from '../menu/menu.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { SettingsModule } from '../settings/settings.module';
     BillingModule,
     CustomersModule,
     SettingsModule,
+    MenuModule,
   ],
   controllers: [
     OrdersController,
