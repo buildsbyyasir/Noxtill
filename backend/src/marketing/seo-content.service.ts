@@ -396,7 +396,7 @@ export class SeoContentService {
     } catch {
       throw new AppException(
         SEO_CONTENT_ERROR_CODES.AI_INVALID,
-        'The AI provider returned a response that could not be read. Please try again.',
+        'Noxtill AI returned a response that could not be read. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -608,7 +608,7 @@ export class SeoContentService {
     if (typeof parsed.body !== 'string' || !parsed.body.trim()) {
       throw new AppException(
         SEO_CONTENT_ERROR_CODES.AI_INVALID,
-        'The AI provider returned an empty draft. Please try again.',
+        'Noxtill AI returned an empty draft. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }

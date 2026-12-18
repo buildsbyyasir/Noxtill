@@ -265,7 +265,7 @@ describe('aiProviderErrorReason', () => {
     response: { status, data: { error: { type, message } } },
   });
 
-  it('names the real provider problem instead of a generic failure', () => {
+  it('names the problem in Noxtill terms, without the model vendor', () => {
     expect(
       aiProviderErrorReason(
         providerError(
@@ -274,17 +274,17 @@ describe('aiProviderErrorReason', () => {
           'Your credit balance is too low to access the Anthropic API.',
         ),
       ),
-    ).toMatch(/out of credit/);
+    ).toMatch(/unavailable on our side/);
     expect(
       aiProviderErrorReason(
         providerError(404, 'not_found_error', 'model: claude-x not found'),
       ),
-    ).toMatch(/model is not available/);
+    ).toMatch(/could not reach the model/);
     expect(
       aiProviderErrorReason(
         providerError(401, 'authentication_error', 'invalid x-api-key'),
       ),
-    ).toMatch(/key was rejected/);
+    ).toMatch(/not set up correctly/);
     expect(aiProviderErrorReason(new Error('socket hang up'))).toBeNull();
   });
 });

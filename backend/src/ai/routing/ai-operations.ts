@@ -174,8 +174,17 @@ export function resolveRoute(kind: string): ResolvedRoute {
   return { kind, operation, route };
 }
 
-/** Human-readable "primary, fallback" model description of a kind's route, for settings screens. */
+/**
+ * What a business owner sees on a settings screen: Noxtill AI, never the vendor or model name
+ * (white-label rule). `describeRouteForAdmin` keeps the vendor detail for admin and support views.
+ */
 export function describeRoute(kind: string): string {
+  resolveRoute(kind);
+  return 'Noxtill AI, with an automatic backup model';
+}
+
+/** Admin-only: the real "primary (fallback)" vendor and model of a kind's route. */
+export function describeRouteForAdmin(kind: string): string {
   const cfg = routeConfig(resolveRoute(kind).route);
   const one = (t: { provider: keyof typeof PROVIDER_LABEL; model: string }) =>
     `${PROVIDER_LABEL[t.provider]} ${t.model}`;

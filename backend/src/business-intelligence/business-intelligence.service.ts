@@ -914,7 +914,7 @@ export class BusinessIntelligenceService {
     if (!answer) {
       throw new AppException(
         'BI_AI_EMPTY_RESPONSE',
-        'The AI provider returned no answer. Please try again.',
+        'Noxtill AI returned no answer. Please try again.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }

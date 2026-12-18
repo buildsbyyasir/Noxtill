@@ -609,7 +609,7 @@ export class SeoGuestPostingService {
     if (ideas.length === 0) {
       throw new AppException(
         SEO_GUEST_POSTING_ERRORS.AI_INVALID,
-        'The AI provider returned no readable topic ideas. Please try again.',
+        'Noxtill AI returned no readable topic ideas. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -716,7 +716,7 @@ export class SeoGuestPostingService {
     if (!subject || !body) {
       throw new AppException(
         SEO_GUEST_POSTING_ERRORS.AI_INVALID,
-        'The AI provider returned an incomplete pitch. Please try again.',
+        'Noxtill AI returned an incomplete pitch. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -994,7 +994,7 @@ export class SeoGuestPostingService {
     if (typeof parsed.body !== 'string' || !clean(parsed.body)) {
       throw new AppException(
         SEO_GUEST_POSTING_ERRORS.AI_INVALID,
-        'The AI provider returned an empty article draft. Please try again.',
+        'Noxtill AI returned an empty article draft. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -1208,7 +1208,7 @@ export class SeoGuestPostingService {
     } catch {
       throw new AppException(
         SEO_GUEST_POSTING_ERRORS.AI_INVALID,
-        'The AI provider returned a response that could not be read. Please try again.',
+        'Noxtill AI returned a response that could not be read. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }

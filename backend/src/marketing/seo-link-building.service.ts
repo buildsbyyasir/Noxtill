@@ -501,7 +501,7 @@ export class SeoLinkBuildingService {
     if (!angle || !draft || !suggestedTarget) {
       throw new AppException(
         SEO_LINK_BUILDING_ERRORS.AI_INVALID,
-        'The AI provider returned an incomplete draft. Try again or write one manually.',
+        'Noxtill AI returned an incomplete draft. Try again or write one manually.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -509,7 +509,7 @@ export class SeoLinkBuildingService {
     if (!allowedTargets.map(normalizeUrl).includes(normalizedSuggestion)) {
       throw new AppException(
         SEO_LINK_BUILDING_ERRORS.AI_INVALID,
-        'The AI provider selected a target page that was not supplied. Try again or select a page manually.',
+        'Noxtill AI selected a target page that was not supplied. Try again or select a page manually.',
         HttpStatus.BAD_GATEWAY,
       );
     }

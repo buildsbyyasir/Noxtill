@@ -595,7 +595,7 @@ export class CommerceListingBuilderService {
     } catch {
       throw new AppException(
         COMMERCE_LISTING_ERROR_CODES.INVALID_CONTENT,
-        'The AI provider returned a response that could not be validated. Please try again.',
+        'Noxtill AI returned a response that could not be validated. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }

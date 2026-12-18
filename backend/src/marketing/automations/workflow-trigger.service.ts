@@ -2066,7 +2066,7 @@ export class WorkflowTriggerService {
               type: action.type,
               completed: false,
               retryable: false,
-              error: 'The AI provider did not return a text draft.',
+              error: 'Noxtill AI did not return a text draft.',
             });
             continue;
           }

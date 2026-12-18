@@ -245,19 +245,19 @@ export function aiProviderErrorReason(error: unknown): string | null {
       ? response.data.error.message.toLowerCase()
       : '';
   if (message.includes('credit balance')) {
-    return 'The AI provider account is out of credit. Ask the platform administrator to add provider credit, then retry.';
+    return 'Noxtill AI is temporarily unavailable on our side. Please retry later, or contact Noxtill support if this keeps happening.';
   }
   if (type === 'not_found_error' && message.includes('model')) {
-    return "The server's AI model is not available from the provider.";
+    return 'Noxtill AI could not reach the model for this step. Please retry later, or contact Noxtill support.';
   }
   if (response.status === 401 || type === 'authentication_error') {
-    return "The server's AI provider key was rejected.";
+    return 'Noxtill AI is not set up correctly on this server. Contact Noxtill support.';
   }
   if (response.status === 429 || type === 'rate_limit_error') {
-    return 'The AI provider is limiting requests right now; try again shortly.';
+    return 'Noxtill AI is busy right now; try again shortly.';
   }
   if (response.status === 529 || type === 'overloaded_error') {
-    return 'The AI provider is overloaded right now; try again shortly.';
+    return 'Noxtill AI is busy right now; try again shortly.';
   }
   return null;
 }

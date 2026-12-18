@@ -85,7 +85,7 @@ export async function seoAiComplete(
     }
     throw new AppException(
       SEO_AI_FAILED,
-      'The AI provider did not respond, so no draft was created. Try again in a moment.',
+      'Noxtill AI did not respond, so no draft was created. Try again in a moment.',
       HttpStatus.BAD_GATEWAY,
     );
   }
