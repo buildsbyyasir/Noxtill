@@ -103,7 +103,7 @@ export function seoCategories(d: HubDeps): CategoryDef[] {
               key: 'seo-rank-provider',
               label: 'Rank checks',
               description:
-                'Search positions for tracked keywords come from SerpApi, configured on the server.',
+                'Search positions for tracked keywords come from Noxtill rank checks, set up on the server.',
               state: () =>
                 process.env.SERPAPI_KEY?.trim()
                   ? { value: 'Configured', tone: 'green' }

@@ -828,6 +828,46 @@ export function AdvertisingDrawers() {
                   </div>
                 )}
 
+                {(() => {
+                  const ads: { adArchiveId: string; body: string | null; snapshotUrl: string | null; startedAt: string | null; endedAt: string | null }[] = Array.isArray(c.ads) ? c.ads : [];
+                  const running = ads.filter((a) => !a.endedAt);
+                  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
+                  return (
+                    <div style={{ border: "1px solid #E6EAF0", borderRadius: "12px", padding: "12px" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, color: "#667085" }}>Public ads</div>
+                      {!c.linked ? (
+                        <div style={{ fontSize: "12px", color: "#475467", marginTop: "6px", lineHeight: 1.55 }}>
+                          No Facebook Page is linked for this competitor, so their ads can&apos;t be read yet.
+                        </div>
+                      ) : running.length === 0 ? (
+                        <div style={{ fontSize: "12px", color: "#475467", marginTop: "6px", lineHeight: 1.55 }}>
+                          No running ads found in the Meta Ad Library{ads.length ? `, ${ads.length} ended ad${ads.length === 1 ? "" : "s"} on record` : ""}.
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
+                          {running.slice(0, 5).map((a) => (
+                            <div key={a.adArchiveId} style={{ fontSize: "12px", color: "#344054", lineHeight: 1.5 }}>
+                              <div style={{ fontWeight: 700 }}>{day(a.startedAt) ? `Running since ${day(a.startedAt)}` : "Running"}</div>
+                              {a.body ? <div style={{ color: "#475467" }}>{a.body.length > 160 ? `${a.body.slice(0, 160)}…` : a.body}</div> : null}
+                              {a.snapshotUrl ? (
+                                <a href={a.snapshotUrl} target="_blank" rel="noreferrer" style={{ fontWeight: 700 }}>
+                                  Open in ad library
+                                </a>
+                              ) : null}
+                            </div>
+                          ))}
+                          {running.length > 5 ? <div style={{ fontSize: "11.5px", color: "#667085" }}>And {running.length - 5} more running.</div> : null}
+                        </div>
+                      )}
+                      {c.linked && c.readAt ? (
+                        <div style={{ fontSize: "11px", color: "#98A2B3", marginTop: "8px" }}>
+                          Source: Meta Ad Library, read {new Date(c.readAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
+
                 <div style={{ background: "#FFFBF2", border: "1px solid #FDE3B3", borderRadius: "12px", padding: "13px" }}>
                   <div style={{ fontSize: "10.5px", fontWeight: 800, letterSpacing: ".4px", textTransform: "uppercase", color: "#93370D" }}>
                     What Noxtill cannot see

@@ -407,7 +407,7 @@ export class SeoReportsService {
         measuredAt: afterPublish?.capturedAt ?? null,
         rankChange: change,
         state,
-        source: 'SerpApi tracked-keyword rank history',
+        source: 'Tracked-keyword rank history',
         caveat:
           'The baseline is the tracked keyword rank recorded at publication and the follow-up is the latest saved check after publication. This is site-level keyword movement, not the published page’s verified position, and does not show that publication caused the movement.',
       };
@@ -461,7 +461,7 @@ export class SeoReportsService {
         measuredAt: after?.capturedAt ?? null,
         rankChange,
         state,
-        source: 'SerpApi tracked-keyword rank history',
+        source: 'Tracked-keyword rank history',
         caveat:
           'Ranks are the tracked site-level keyword observation before and after the recorded application date. They do not identify the exact target URL position or show that this change caused movement.',
       };
