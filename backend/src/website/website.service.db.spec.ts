@@ -424,6 +424,22 @@ describe('Website & Commerce (MySQL)', () => {
       }),
     ).toEqual([expect.objectContaining({ consentMarketing: true })]);
 
+    // An anonymous form can't undo an unsubscribe or rewrite who the customer is.
+    await prisma.customer.updateMany({
+      where: { businessId, phone: '+14155550103' },
+      data: { optedOut: true, consentMarketing: false },
+    });
+    await forms.submit(form.publicToken, {
+      values,
+      idempotencyKey: 'k2b',
+      marketingConsent: true,
+    });
+    expect(
+      await prisma.customer.findFirst({
+        where: { businessId, phone: '+14155550103' },
+      }),
+    ).toMatchObject({ optedOut: true, consentMarketing: false, email: null });
+
     await forms.submit(form.publicToken, {
       values: { name: 'Bot', phone: '+14155550104' },
       idempotencyKey: 'k3',
@@ -436,7 +452,7 @@ describe('Website & Commerce (MySQL)', () => {
     ).toBe(0);
     const list = await forms.list(businessId);
     expect(list.forms[0].last30Days).toEqual({
-      accepted: 2,
+      accepted: 3,
       spamBlocked: 1,
       failed: 0,
     });
@@ -549,7 +565,8 @@ describe('Website & Commerce (MySQL)', () => {
       pages: ['about', 'contact'],
       useAi: true,
     });
-    expect(result.ai).toMatch(/temporarily unavailable on our side/);
+    expect(result.ai).toMatch(/reference: ai-credit/);
+    expect(result.ai).not.toMatch(/anthropic|claude|openai|provider/i);
     expect(result.pages.map((p) => p.title)).toEqual(['About us', 'Contact']);
     expect(result.pagesNeedingText).toEqual(['About us']);
     expect(result.formCreated).toBeTruthy();
@@ -574,7 +591,7 @@ describe('Website & Commerce (MySQL)', () => {
       value: null,
       availability: 'not_tracked',
     });
-    expect(o.kpis.formLeads.value).toBe(2);
+    expect(o.kpis.formLeads.value).toBe(3);
     expect(o.kpis.livePages.value).toBe(3);
   });
 

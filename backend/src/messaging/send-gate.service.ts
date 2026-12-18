@@ -88,7 +88,12 @@ export class SendGateService {
       );
     }
 
-    if (definition.category === 'marketing' && customer?.optedOut) {
+    // Unsubscribe honoured globally: a customer who opted out, withdrew marketing consent in the
+    // customer portal, or unsubscribed from a marketing email gets no marketing on any channel.
+    if (
+      definition.category === 'marketing' &&
+      (customer?.optedOut || customer?.consentMarketing === false)
+    ) {
       throw new AppException(
         MESSAGE_ERROR_CODES.CUSTOMER_OPTED_OUT,
         'Customer has opted out of marketing messages',

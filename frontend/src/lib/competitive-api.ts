@@ -115,6 +115,8 @@ export type CompetitorSocial =
       formats: { image: number; video: number; carousel: number };
       topics: string[];
       latestAt: string | null;
+      /** When Instagram was read for these figures. */
+      readAt: string;
     }
   | { status: "no_handle" | "not_connected" | "unavailable"; message: string };
 

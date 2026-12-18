@@ -354,18 +354,22 @@ export function AdvertisingProvider({ children }: { children: React.ReactNode })
 
   const createCampaignAction = async (provider: AdProvider, input: { name: string; goal: string; dailyBudget: number; meta?: Record<string, unknown> }) => {
     const res = await createCampaignMutation.mutateAsync({ provider, input });
-    flash(`Campaign "${input.name}" created and submitted.`);
+    flash(
+      res.externalId
+        ? `"${input.name}" is in your ad account, paused. Press Resume when you're ready for it to spend.`
+        : `"${input.name}" is saved as a draft here. The ad account isn't connected or didn't accept it, so nothing was sent and nothing spends.`,
+    );
     return res;
   };
 
   const pauseCampaignAction = async (id: string) => {
-    await updateCampaignMutation.mutateAsync({ id, input: { status: "paused" } });
-    flash("Campaign paused. Spend stops at the platform within minutes.");
+    const res = await updateCampaignMutation.mutateAsync({ id, input: { status: "paused" } });
+    flash(res.externalId ? "Campaign paused in your ad account. Spend stops there within minutes." : "Draft paused. It was never sent to the ad platform, so it wasn't spending.");
   };
 
   const resumeCampaignAction = async (id: string) => {
-    await updateCampaignMutation.mutateAsync({ id, input: { status: "active" } });
-    flash("Campaign resumed — spend restarts at the platform.");
+    const res = await updateCampaignMutation.mutateAsync({ id, input: { status: "active" } });
+    flash(res.externalId ? "Campaign resumed in your ad account. It spends at the daily budget you set, billed by the platform to you." : "Draft marked active here only. It isn't in your ad account yet, so nothing spends.");
   };
 
   const addCompetitorAction = async (name: string) => {

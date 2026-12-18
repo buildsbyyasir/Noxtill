@@ -245,13 +245,13 @@ export function aiProviderErrorReason(error: unknown): string | null {
       ? response.data.error.message.toLowerCase()
       : '';
   if (message.includes('credit balance')) {
-    return 'Noxtill AI is temporarily unavailable on our side. Please retry later, or contact Noxtill support if this keeps happening.';
+    return 'Noxtill AI is unavailable right now. Contact Noxtill support if this keeps happening (reference: ai-credit).';
   }
   if (type === 'not_found_error' && message.includes('model')) {
-    return 'Noxtill AI could not reach the model for this step. Please retry later, or contact Noxtill support.';
+    return 'Noxtill AI is unavailable right now. Contact Noxtill support if this keeps happening (reference: ai-model).';
   }
   if (response.status === 401 || type === 'authentication_error') {
-    return 'Noxtill AI is not set up correctly on this server. Contact Noxtill support.';
+    return 'Noxtill AI is unavailable right now. Contact Noxtill support if this keeps happening (reference: ai-access).';
   }
   if (response.status === 429 || type === 'rate_limit_error') {
     return 'Noxtill AI is busy right now; try again shortly.';

@@ -7,6 +7,7 @@ import {
   getChip,
   type ScreenType,
 } from "./advertising-context";
+import { AD_PROVIDER_LABELS, type AdProvider } from "@/lib/ads-api";
 
 export function AdvertisingDrawers() {
   const {
@@ -610,7 +611,7 @@ export function AdvertisingDrawers() {
                     </span>
                   </div>
                   <div style={{ fontSize: "11.5px", color: "#98A2B3", marginTop: "4px" }}>
-                    {campaign ? (campaign.providerMeta as Record<string, unknown> | undefined)?.name as string || campaign.goal : "Not linked to a campaign"} · {ad.provider || "—"}
+                    {campaign ? (campaign.providerMeta as Record<string, unknown> | undefined)?.name as string || campaign.goal : "Not linked to a campaign"} · {ad.provider ? AD_PROVIDER_LABELS[ad.provider as AdProvider] ?? "Ad platform" : "—"}
                     {ad.sourceReviewId ? " · Built from a customer review" : ""}
                   </div>
                 </div>

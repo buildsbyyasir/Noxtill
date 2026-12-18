@@ -13,6 +13,7 @@ import { MessagingChannelsService } from './messaging-channels.service';
 import { MessagingChannelsController } from './messaging-channels.controller';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { SettingsModule } from '../settings/settings.module';
+import { MarketingMailModule } from '../common/mail/marketing-mail.module';
 import { MESSAGES_QUEUE } from './messaging.constants';
 import { dlqName } from '../common/queue/queue.constants';
 
@@ -24,6 +25,7 @@ import { dlqName } from '../common/queue/queue.constants';
     ),
     WhatsappModule,
     SettingsModule,
+    MarketingMailModule,
   ],
   controllers: [MessagesController, MessagingChannelsController],
   providers: [

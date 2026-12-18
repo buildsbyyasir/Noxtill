@@ -78,7 +78,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     idempotency:
       'Uses a stable workflow-run and action-index key when queuing the message.',
     rateLimits:
-      'Uses business channel settings, consent checks and SendGate quota rules; provider delivery is tracked on the message record.',
+      'Uses business channel settings, consent checks and SendGate quota rules; delivery is tracked on the message record.',
   },
   {
     type: 'notify_owner',
@@ -115,7 +115,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     idempotency:
       'Uses a stable workflow-run and action-index key when queuing the notification.',
     rateLimits:
-      'Uses business channel settings and SendGate quota rules; provider delivery is tracked on the message record.',
+      'Uses business channel settings and SendGate quota rules; delivery is tracked on the message record.',
   },
   {
     type: 'add_customer_tag',
@@ -154,7 +154,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     ],
     idempotency: 'Re-applying an existing tag does not add a duplicate.',
     rateLimits:
-      'No external provider call; update is scoped to the business customer record.',
+      'No outside call; update is scoped to the business customer record.',
   },
   {
     type: 'set_customer_custom_field',
@@ -205,7 +205,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     ],
     idempotency: 'Writing the already-current value is a no-op.',
     rateLimits:
-      'No external provider call; update is scoped to the business customer record.',
+      'No outside call; update is scoped to the business customer record.',
   },
   {
     type: 'wait',
@@ -289,7 +289,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     idempotency:
       'Each workflow run/action has one payload-bound approval record.',
     rateLimits:
-      'No external provider call; owner and manager authorization is enforced by the API.',
+      'No outside call; owner and manager authorization is enforced by the API.',
   },
   {
     type: 'generate_ai_draft',
@@ -321,7 +321,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
       {
         name: 'provider',
         type: 'string',
-        description: 'The configured AI provider used for this draft.',
+        description: 'The AI model used for this draft.',
       },
       {
         name: 'output',
@@ -331,16 +331,16 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
       {
         name: 'inputTokens',
         type: 'integer',
-        description: 'Provider-reported input token count.',
+        description: 'Input token count.',
       },
       {
         name: 'outputTokens',
         type: 'integer',
-        description: 'Provider-reported output token count, capped at 512.',
+        description: 'Output token count, capped at 512.',
       },
     ],
     idempotency:
-      'Provider generation is not retried after failure to avoid duplicate paid requests.',
+      'AI generation is not retried after failure to avoid duplicate requests.',
     rateLimits:
       'Uses shared per-business AI rate limit, monthly cost cap, feature toggle and usage logging.',
   },
@@ -381,7 +381,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     idempotency:
       'Deterministic transformation; re-running replaces the same target values in the run context.',
     rateLimits:
-      'No provider request. Each action is limited to 100 mappings and bounded JSON payloads.',
+      'No outside request. Each action is limited to 100 mappings and bounded JSON payloads.',
   },
   {
     type: 'get_variable',
@@ -434,7 +434,7 @@ export const WORKFLOW_ACTION_CATALOG: WorkflowActionCatalogEntry[] = [
     provider:
       'Noxtill AI (model routed per operation) through AI Settings guardrails',
     setup:
-      'Requires the server AI provider key and "Workflow AI drafts & agents" switched on in AI Settings. Add a message or approval step after it to act on the answer.',
+      'Requires Noxtill AI on this server and "Workflow AI drafts & agents" switched on in AI Settings. Add a message or approval step after it to act on the answer.',
     inputs: [
       {
         name: 'goal',

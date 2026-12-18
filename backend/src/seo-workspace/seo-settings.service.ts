@@ -81,7 +81,7 @@ export class SeoSettingsService {
       },
       {
         key: 'rank_provider',
-        label: 'Rank checks (SerpApi)',
+        label: 'Rank checks',
         ok: rankConfigured,
         detail: rankConfigured
           ? 'Configured on the server.'

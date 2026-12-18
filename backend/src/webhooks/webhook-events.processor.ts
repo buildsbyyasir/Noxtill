@@ -82,6 +82,9 @@ const RESEND_CAMPAIGN_EVENT_MAP: Record<string, EmailEventType> = {
   'email.opened': EmailEventType.open,
   'email.clicked': EmailEventType.click,
   'email.bounced': EmailEventType.bounce,
+  // A spam complaint is the strongest unsubscribe there is: record it as one so the address is
+  // suppressed from every later marketing email (and so it counts in the funnel's unsubscribed).
+  'email.complained': EmailEventType.unsub,
 };
 
 /**
@@ -273,6 +276,26 @@ export class WebhookEventsProcessor extends WorkerHost {
         .catch(() => undefined);
     }
     await this.recordCampaignEmailEvent(emailId, body.type);
+    if (body.type === 'email.complained') {
+      await this.optOutComplainer(emailId);
+    }
+  }
+
+  /**
+   * A spam complaint about a send-gate marketing email opts that customer out of marketing on
+   * every channel — the same effect as an unsubscribe. Utility mail (receipts, reminders) is not
+   * marketing and is left alone.
+   */
+  private async optOutComplainer(emailId: string): Promise<void> {
+    const message = await this.prisma.message.findFirst({
+      where: { providerRef: emailId, category: 'marketing' },
+      select: { customerId: true, businessId: true },
+    });
+    if (!message?.customerId) return;
+    await this.prisma.customer.updateMany({
+      where: { id: message.customerId, businessId: message.businessId },
+      data: { optedOut: true },
+    });
   }
 
   /**

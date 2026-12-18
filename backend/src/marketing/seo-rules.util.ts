@@ -79,7 +79,7 @@ export async function seoAiComplete(
     if (isAiNotConfiguredError(error)) {
       throw new AppException(
         SEO_AI_NOT_CONFIGURED,
-        'AI drafting is not set up on this server (no AI provider key is configured). Write the content yourself, or ask your administrator to configure the AI provider.',
+        'Noxtill AI drafting is not set up on this server. Write the content yourself, or ask your administrator to turn it on.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -89,4 +89,62 @@ export async function seoAiComplete(
       HttpStatus.BAD_GATEWAY,
     );
   }
+}
+
+/**
+ * Nobody can promise a search ranking, so SEO Autopilot never says it will get one. These patterns
+ * catch the usual ways AI copy slips one in ("rank #1", "first page of Google", "guaranteed
+ * traffic", "will boost your rankings").
+ */
+const RANKING_PROMISE_PATTERNS: RegExp[] = [
+  /\b(?:rank|ranking|be|get|appear|land)\s+(?:at\s+)?(?:#|no\.?\s*|number\s+)1\b/i,
+  /\b(?:#|no\.?\s*|number\s+)1\s+(?:on|in)\s+(?:google|bing|search)/i,
+  /\b(?:first|1st|top)\s+(?:page|spot|position|result)s?\s+(?:of|on|in)\s+(?:google|bing|search)/i,
+  /\btop\s+of\s+(?:google|bing|search(?:\s+results)?)\b/i,
+  /\bguarantee[sd]?\b[^.!?\n]{0,60}\b(?:rank|ranking|rankings|position|positions|traffic|visibility|page\s+one|first\s+page|top)\b/i,
+  /\b(?:rank|ranking|rankings|position|positions|traffic)\b[^.!?\n]{0,40}\bguarantee[sd]?\b/i,
+  /\bwill\s+(?:definitely\s+|certainly\s+)?(?:rank|outrank|boost\s+(?:your\s+)?(?:ranking|rankings|position)|improve\s+(?:your\s+)?(?:ranking|rankings|position)|increase\s+(?:your\s+)?(?:ranking|rankings|traffic))/i,
+  /\boutrank\s+(?:your\s+)?competitors\b/i,
+];
+
+const NEGATED_GUARANTEE =
+  /\b(?:no|not|nothing|never|cannot|can't|can\u2019t|nobody|no one)\b[^.!?\n]{0,40}\bguarantee/i;
+
+export function hasRankingPromise(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return RANKING_PROMISE_PATTERNS.some(
+    (pattern) =>
+      pattern.test(text) &&
+      // "Nothing here guarantees a ranking" is the honest disclaimer, not a promise.
+      !(pattern.source.includes('guarantee') && NEGATED_GUARANTEE.test(text)),
+  );
+}
+
+/**
+ * Removes every sentence that promises a ranking outcome, keeping Markdown line structure. Returns
+ * the cleaned text and how many sentences were dropped.
+ */
+export function stripRankingPromises(text: string): {
+  text: string;
+  removed: number;
+} {
+  let removed = 0;
+  const lines = text.split('\n').map((line) => {
+    if (!hasRankingPromise(line)) return line;
+    const sentences = line.match(/[^.!?]+[.!?]*\s*/g) ?? [line];
+    const kept = sentences.filter((sentence) => {
+      if (hasRankingPromise(sentence)) {
+        removed += 1;
+        return false;
+      }
+      return true;
+    });
+    const joined = kept.join('').trimEnd();
+    // A heading or bullet whose only words were the promise is dropped entirely.
+    return /^\s*(?:#{1,6}|[-*+]|\d+\.)?\s*$/.test(joined) ? null : joined;
+  });
+  return {
+    text: lines.filter((line): line is string => line !== null).join('\n'),
+    removed,
+  };
 }

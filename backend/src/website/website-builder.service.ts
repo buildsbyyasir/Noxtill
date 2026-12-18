@@ -261,7 +261,7 @@ export class WebsiteBuilderService {
         return { copy: null, status: `failed: ${error.message}` };
       return {
         copy: null,
-        status: `failed: ${aiProviderErrorReason(error) ?? 'the AI provider could not be reached'}`,
+        status: `failed: ${aiProviderErrorReason(error) ?? 'Noxtill AI could not be reached'}`,
       };
     }
   }

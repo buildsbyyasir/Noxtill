@@ -48,6 +48,15 @@ export class CompetitorObservationsService {
       );
     }
 
+    // Competitive Insights shows only sourced, dated figures: any amount must say where it was seen.
+    if (dto.amount != null && !dto.source?.trim()) {
+      throw new AppException(
+        'COMPETITOR_OBSERVATION_SOURCE_REQUIRED',
+        'Say where you saw this price, for example "Their website" or "Instagram post"',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
     const created = await this.tenantPrisma.client.competitorObservation.create(
       {
         data: {

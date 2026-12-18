@@ -150,7 +150,7 @@ describe('KeywordsService (BE-063 extension)', () => {
     });
     const providerError = new AppException(
       MARKETING_ERROR_CODES.SERP_PROVIDER_NOT_CONFIGURED,
-      'Rank provider is not configured.',
+      'Rank checks are not set up on this server yet.',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
     rankProcessor.checkOne.mockRejectedValueOnce(providerError);

@@ -64,6 +64,13 @@ describe('CampaignsService (BE-061)', () => {
           tags: ['VIP'],
           optedOut: true,
         },
+        {
+          businessId,
+          phone: `+1${Date.now()}4`,
+          name: 'No Consent',
+          tags: ['VIP'],
+          consentMarketing: false,
+        },
       ],
     });
   });
@@ -84,7 +91,7 @@ describe('CampaignsService (BE-061)', () => {
     await prisma.$disconnect();
   });
 
-  it('fans out to eligible (non-opted-out) segment members and personalizes {{customerName}}', async () => {
+  it('fans out to eligible (non-opted-out, consenting) segment members and personalizes {{customerName}}', async () => {
     const campaign = await service.create(businessId, {
       segment: 'vip',
       body: 'Hi {{customerName}}, enjoy 10% off!',

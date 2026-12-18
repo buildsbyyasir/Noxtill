@@ -21,6 +21,8 @@ export type CompetitorSocialResult =
       /** Most-used hashtags across the sampled captions (up to three). */
       topics: string[];
       latestAt: string | null;
+      /** When Instagram was read for these figures. */
+      readAt: string;
     }
   | {
       status: 'no_handle' | 'not_connected' | 'unavailable';
@@ -166,6 +168,7 @@ export class CompetitorSocialService {
       topics,
       latestAt:
         newestAge != null ? new Date(now - newestAge).toISOString() : null,
+      readAt: new Date(now).toISOString(),
     };
   }
 }

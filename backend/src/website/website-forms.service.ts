@@ -428,19 +428,29 @@ export class WebsiteFormsService {
       const tags = Array.isArray(existing.tags)
         ? (existing.tags as string[])
         : [];
+      // A public form is anonymous: anyone who knows a customer's phone number can submit it. So it
+      // never changes who the customer is (email, address) or re-subscribes someone who opted out —
+      // what they typed is kept in the notes for staff to review instead.
+      const offered = [
+        plan.mapped.email && plan.mapped.email !== existing.email
+          ? `Email given: ${plan.mapped.email}`
+          : null,
+        plan.mapped.address && plan.mapped.address !== existing.address
+          ? `Address given: ${plan.mapped.address}`
+          : null,
+      ].filter((line): line is string => !!line);
       await tx.customer.update({
         where: { id: existing.id },
         data: {
-          email: existing.email ?? plan.mapped.email ?? null,
-          address: existing.address ?? plan.mapped.address ?? null,
-          notes: [existing.notes, note]
+          notes: [existing.notes, [note, ...offered].join('\n')]
             .filter(Boolean)
             .join('\n\n')
             .slice(-60_000),
           tags: tags.includes(tag) ? tags : [...tags, tag],
-          // Consent is only ever granted by an explicit tick; an unticked box never revokes it here.
-          ...(marketingConsent
-            ? { consentMarketing: true, optedOut: false }
+          // Consent is only ever granted by an explicit tick; an unticked box never revokes it here,
+          // and a tick never overrides an unsubscribe.
+          ...(marketingConsent && !existing.optedOut
+            ? { consentMarketing: true }
             : {}),
         },
       });

@@ -250,7 +250,7 @@ function Freshness() {
     },
     {
       l: "Instagram posting",
-      v: `Read through Instagram Business Discovery — ${Object.values(social).filter((r) => r.status === "ok").length} of ${competitors.length} competitors readable`,
+      v: `Read from Instagram — ${Object.values(social).filter((r) => r.status === "ok").length} of ${competitors.length} competitors readable`,
       last: Object.keys(social).length ? "On demand" : "No handles set",
     },
     { l: "Your reviews, products and sales", v: "Read live from your own Noxtill records", last: "Live" },
@@ -312,7 +312,15 @@ function RecordObservation({ competitorId, kind: initialKind }: { competitorId?:
   const [seen, setSeen] = useState(today);
 
   const amountNum = amount.trim() === "" ? undefined : Number(amount);
-  const valid = !!cid && label.trim().length > 0 && (kind !== "price" || (amountNum != null && amountNum >= 0)) && (amountNum == null || amountNum >= 0);
+  // A recorded price must say where it was seen, so every figure shown has a source and a date.
+  const sentAmount = kind === "offer" ? undefined : amountNum;
+  const needsSource = sentAmount != null;
+  const valid =
+    !!cid &&
+    label.trim().length > 0 &&
+    (kind !== "price" || (amountNum != null && amountNum >= 0)) &&
+    (amountNum == null || amountNum >= 0) &&
+    (!needsSource || source.trim().length > 0);
 
   const save = useMutation({
     mutationFn: () =>
@@ -412,7 +420,7 @@ function RecordObservation({ competitorId, kind: initialKind }: { competitorId?:
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={fieldLabel} htmlFor="obs-source">
-              Where you saw it
+              Where you saw it{needsSource ? " (needed for a price)" : ""}
             </label>
             <input id="obs-source" value={source} onChange={(e) => setSource(e.target.value)} placeholder="Their website" className={inputClass} />
           </div>
