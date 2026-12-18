@@ -1,11 +1,14 @@
 import { AxiosError, AxiosHeaders } from 'axios';
-import { AI_USAGE_DISCLOSURE_TEXT } from './ai-infra.constants';
 import { describeAiProviderFailure } from './ai-provider-error.util';
 import { AiNotConfiguredError } from './routing/ai-router.service';
 import { describeRoute, describeRouteForAdmin } from './routing/ai-operations';
 import { aiProviderErrorReason } from '../marketing/automations/workflow-agent.util';
 
-/** White-label rule: a business owner or caller only ever sees "Noxtill", never a vendor name. */
+/**
+ * White-label rule: a business owner or caller only ever sees "Noxtill", never a vendor name.
+ * The one exception is the AI Settings legal disclosure (AI_USAGE_DISCLOSURE_TEXT), which names the
+ * AI companies that process the business's data; whether it does is a legal decision.
+ */
 const VENDOR =
   /openai|chatgpt|gpt|anthropic|claude|gemini|google|whisper|elevenlabs|twilio|resend|serpapi|\bses\b|provider/i;
 
@@ -58,11 +61,6 @@ describe('AI layer white-label', () => {
         expect(reason).not.toMatch(VENDOR);
       }
     }
-  });
-
-  it('names no vendor in the AI disclosure shown on AI Settings', () => {
-    expect(AI_USAGE_DISCLOSURE_TEXT).toMatch(/Noxtill/);
-    expect(AI_USAGE_DISCLOSURE_TEXT).not.toMatch(VENDOR);
   });
 
   it('shows owners "Noxtill AI" for a route, and keeps vendor detail for admins', () => {
