@@ -30,6 +30,15 @@ export const VOICE_REALTIME_VOICES = [
   'verse',
   'marin',
   'cedar',
+  // Gemini Live voices; the server offers the set for the engine that answers its calls.
+  'kore',
+  'aoede',
+  'leda',
+  'zephyr',
+  'puck',
+  'charon',
+  'fenrir',
+  'orus',
 ] as const;
 
 class VoiceAgentDialogueDto {

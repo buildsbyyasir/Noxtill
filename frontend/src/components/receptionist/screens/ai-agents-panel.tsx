@@ -22,6 +22,7 @@ import {
   type VoiceAiAgentDraftInput,
   type VoiceAiAgentScenarioChecks,
   type VoiceAiTemplate,
+  type VoiceRealtimeVoice,
 } from "@/lib/voice-ai-agents-api";
 import { Card, CardHead, Chip, PrimaryBtn } from "../rx-ui";
 import { Ico } from "../rx-icon";
@@ -315,10 +316,18 @@ export function AiAgentsPanel() {
           : "Sandbox test could not run",
       ),
   });
+  // The server lists the voices of the engine that answers its calls; a saved voice it does not
+  // offer shows as the first one it does.
+  const liveVoices = query.data?.realtimeVoices ?? [];
+  const chosenVoice: VoiceRealtimeVoice = liveVoices.includes(
+    draft.realtimeVoice ?? "marin",
+  )
+    ? (draft.realtimeVoice ?? "marin")
+    : (liveVoices[0] ?? draft.realtimeVoice ?? "marin");
   const voicePreview = useMutation({
     mutationFn: () =>
       selected
-        ? previewVoiceAiAgent(selected.id, draft.realtimeVoice ?? "marin")
+        ? previewVoiceAiAgent(selected.id, chosenVoice)
         : Promise.reject(new Error("Choose and save an agent first")),
     onSuccess: async (result) => {
       setVoicePreviewUrl(pcm16WavDataUrl(result.audioBase64, result.sampleRate));
@@ -746,7 +755,7 @@ export function AiAgentsPanel() {
                   Realtime voice
                   <select
                     className={inputClass}
-                    value={draft.realtimeVoice ?? "marin"}
+                    value={chosenVoice}
                     onChange={(event) =>
                       {
                         setVoicePreviewUrl(null);
@@ -758,7 +767,7 @@ export function AiAgentsPanel() {
                       }
                     }
                   >
-                    {(query.data?.realtimeVoices ?? ["marin"]).map((voice) => (
+                    {(liveVoices.length ? liveVoices : [chosenVoice]).map((voice) => (
                       <option key={voice} value={voice}>
                         {voice}
                       </option>
@@ -791,7 +800,7 @@ export function AiAgentsPanel() {
                           className="mt-2 h-9 w-full"
                           controls
                           src={voicePreviewUrl}
-                          aria-label={`${draft.realtimeVoice ?? "marin"} voice sample`}
+                          aria-label={`${chosenVoice} voice sample`}
                         />
                       ) : null}
                     </div>
@@ -799,7 +808,7 @@ export function AiAgentsPanel() {
                 </label>
                 <p className="text-xs text-[#64748B] sm:col-span-2">
                   {draft.runtimeMode === "realtime"
-                    ? `Live audio: ${draft.realtimeVoice ?? "marin"} voice, server voice activity detection and interruption handling.`
+                    ? `Live audio: ${chosenVoice} voice, server voice activity detection and interruption handling.`
                     : "Recorded turns: transcribe, generate a reply, then play it. This mode does not support speaking over the assistant."}{" "}
                   Change the conversation mode in Availability. A text sandbox
                   does not verify the microphone, carrier or voice quality.

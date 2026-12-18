@@ -23,6 +23,14 @@ export const VOICE_REALTIME_VOICES = [
   "verse",
   "marin",
   "cedar",
+  "kore",
+  "aoede",
+  "leda",
+  "zephyr",
+  "puck",
+  "charon",
+  "fenrir",
+  "orus",
 ] as const;
 export type VoiceRealtimeVoice = (typeof VOICE_REALTIME_VOICES)[number];
 export const VOICE_AI_TOOLS = [

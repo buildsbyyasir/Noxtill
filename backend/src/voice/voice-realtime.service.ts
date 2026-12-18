@@ -1,3 +1,9 @@
+import {
+  geminiLiveCostEstimate,
+  geminiUsageToRealtime,
+  providerForModel,
+  resolveVoiceLive,
+} from './voice-live-provider.util';
 import { resolvePolicies } from '../common/policies/policies.service';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -118,10 +124,11 @@ export class VoiceRealtimeService {
     if (!call || agent?.runtimeMode !== 'realtime') return xml;
     const mediaUrl = this.mediaUrl();
     const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
-    if (!mediaUrl || !auth || !this.config.get<string>('OPENAI_API_KEY')) {
+    const live = resolveVoiceLive(this.config);
+    if (!mediaUrl || !auth || !live) {
       // Keep answering on the turn-by-turn path rather than hanging up on the caller.
       this.logger.warn(
-        'Live voice is not configured (OPENAI_API_KEY, TWILIO_AUTH_TOKEN or BACKEND_URL missing); using turn-by-turn speech.',
+        'Live voice is not configured (GEMINI_API_KEY or OPENAI_API_KEY, TWILIO_AUTH_TOKEN or BACKEND_URL missing); using turn-by-turn speech.',
       );
       return xml;
     }
@@ -158,8 +165,7 @@ export class VoiceRealtimeService {
         callId: call.id,
         tokenHash: createHash('sha256').update(token).digest('hex'),
         expiresAt,
-        model:
-          this.config.get<string>('OPENAI_REALTIME_MODEL') ?? 'gpt-realtime',
+        model: live.model,
         metrics: {},
       },
     });
@@ -376,13 +382,20 @@ export class VoiceRealtimeService {
       where: { id: sessionId },
       include: { call: true },
     });
-    const cost = realtimeCostEstimate(session.model, response.usage);
+    const provider = providerForModel(session.model);
+    const cost =
+      provider === 'gemini'
+        ? geminiLiveCostEstimate(
+            session.model,
+            response.usage as ReturnType<typeof geminiUsageToRealtime>,
+          )
+        : realtimeCostEstimate(session.model, response.usage);
     const input = Number(response.usage.input_tokens ?? 0);
     const output = Number(response.usage.output_tokens ?? 0);
     if (![input, output].every((v) => Number.isSafeInteger(v) && v >= 0))
       return;
     await this.prisma.$transaction(async (tx) => {
-      const eventKey = `openai:realtime:${response.id}`;
+      const eventKey = `${provider}:realtime:${response.id}`;
       await tx.$queryRaw`SELECT id FROM phone_calls WHERE id = ${session.callId} FOR UPDATE`;
       const previous = await tx.voiceUsageRecord.findUnique({
         where: {
@@ -394,7 +407,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider,
         unit: 'realtime_tokens',
         quantity: input + output,
         cost,
@@ -433,7 +446,8 @@ export class VoiceRealtimeService {
     const session = await this.prisma.voiceRealtimeSession.findUniqueOrThrow({
       where: { id: sessionId },
     });
-    const eventKey = `openai:realtime:${responseId}`;
+    const provider = providerForModel(session.model);
+    const eventKey = `${provider}:realtime:${responseId}`;
     await this.prisma.voiceUsageRecord.upsert({
       where: {
         businessId_eventKey: { businessId: session.businessId, eventKey },
@@ -443,7 +457,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider,
         unit: 'realtime_tokens',
         quantity: 0,
         state: 'pending',

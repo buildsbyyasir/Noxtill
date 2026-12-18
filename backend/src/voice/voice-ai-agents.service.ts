@@ -173,7 +173,8 @@ export class VoiceAiAgentsService {
     return {
       templates: VOICE_AI_AGENT_TEMPLATES,
       tools: VOICE_AI_AGENT_TOOLS,
-      realtimeVoices: VOICE_REALTIME_VOICES,
+      realtimeVoices:
+        this.realtimeSandbox?.liveVoices?.() ?? VOICE_REALTIME_VOICES,
       businessScope: businessScope
         ? {
             id: businessScope.id,

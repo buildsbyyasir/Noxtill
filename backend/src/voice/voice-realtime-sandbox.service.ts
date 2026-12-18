@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import WebSocket from 'ws';
@@ -11,6 +12,15 @@ import {
 import { voiceSpendState } from './voice-usage-metering.service';
 import { VOICE_REALTIME_VOICES } from './dto/voice-ai-agent.dto';
 import { voicePromptData } from './voice-prompt-policy.util';
+import { GEMINI_LIVE_URL } from './voice-gemini-live.adapter';
+import {
+  GEMINI_LIVE_VOICES,
+  GeminiUsageMetadata,
+  geminiLiveCostEstimate,
+  geminiUsageToRealtime,
+  geminiVoiceFor,
+  resolveVoiceLive,
+} from './voice-live-provider.util';
 
 /** Text-only test of the configured realtime model, not proof of a live telephone path. */
 @Injectable()
@@ -32,6 +42,248 @@ export class VoiceRealtimeSandboxService {
     );
   }
 
+  protected geminiSocket(key: string) {
+    return new WebSocket(GEMINI_LIVE_URL, {
+      headers: { 'x-goog-api-key': key },
+      handshakeTimeout: 8000,
+      maxPayload: 4 * 1024 * 1024,
+    });
+  }
+
+  /** The live engine for owner tests: the same one that answers real calls. */
+  private live() {
+    const live = resolveVoiceLive(this.config);
+    if (!live) return null;
+    const key = this.config.get<string>(
+      live.provider === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY',
+    );
+    return key ? { ...live, key } : null;
+  }
+
+  /** Voices an owner can pick for the engine that answers calls on this server. */
+  liveVoices(): readonly string[] {
+    const gemini = GEMINI_LIVE_VOICES.map((voice) => voice.toLowerCase());
+    return this.live()?.provider === 'gemini'
+      ? gemini
+      : VOICE_REALTIME_VOICES.filter((voice) => !gemini.includes(voice));
+  }
+
+  /** One spoken Gemini Live turn: its 24 kHz PCM audio, what it said, and measured usage. */
+  private geminiOnce(
+    key: string,
+    model: string,
+    input: {
+      instructions: string;
+      text: string;
+      voice?: string;
+      maxTokens: number;
+    },
+  ) {
+    const ws = this.geminiSocket(key);
+    return new Promise<{
+      audio: Buffer[];
+      transcript: string;
+      usage: GeminiUsageMetadata | null;
+    }>((resolve, reject) => {
+      let settled = false;
+      let complete = false;
+      let usage: GeminiUsageMetadata | null = null;
+      let transcript = '';
+      let bytes = 0;
+      const audio: Buffer[] = [];
+      let usageWait: NodeJS.Timeout | undefined;
+      const finish = (error?: AppException) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearTimeout(usageWait);
+        ws.close();
+        if (error) reject(error);
+        else resolve({ audio, transcript: transcript.trim(), usage });
+      };
+      const timer = setTimeout(
+        () =>
+          finish(
+            this.failure(
+              'VOICE_REALTIME_TEST_TIMEOUT',
+              'Noxtill voice did not finish in time.',
+            ),
+          ),
+        20000,
+      );
+      ws.on('open', () =>
+        ws.send(
+          JSON.stringify({
+            setup: {
+              model: `models/${model}`,
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                maxOutputTokens: input.maxTokens,
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: geminiVoiceFor(
+                        input.voice,
+                        this.config.get<string>('GEMINI_LIVE_VOICE'),
+                      ),
+                    },
+                  },
+                },
+              },
+              systemInstruction: { parts: [{ text: input.instructions }] },
+              outputAudioTranscription: {},
+            },
+          }),
+        ),
+      );
+      ws.on('message', (raw) => {
+        if (settled) return;
+        try {
+          const message = JSON.parse(decodeVoiceSocketMessage(raw)) as {
+            setupComplete?: unknown;
+            usageMetadata?: GeminiUsageMetadata;
+            serverContent?: {
+              turnComplete?: boolean;
+              outputTranscription?: { text?: unknown };
+              modelTurn?: { parts?: { inlineData?: { data?: unknown } }[] };
+            };
+          };
+          if (message.setupComplete) {
+            ws.send(
+              JSON.stringify({
+                clientContent: {
+                  turns: [{ role: 'user', parts: [{ text: input.text }] }],
+                  turnComplete: true,
+                },
+              }),
+            );
+            return;
+          }
+          if (message.usageMetadata) usage = message.usageMetadata;
+          const content = message.serverContent;
+          for (const part of content?.modelTurn?.parts ?? []) {
+            const data = part?.inlineData?.data;
+            if (typeof data !== 'string') continue;
+            const chunk = Buffer.from(data, 'base64');
+            bytes += chunk.length;
+            if (bytes > 2 * 1024 * 1024) {
+              finish(
+                this.failure(
+                  'VOICE_REALTIME_PREVIEW_TOO_LARGE',
+                  'The generated audio exceeded its size limit.',
+                ),
+              );
+              return;
+            }
+            audio.push(chunk);
+          }
+          const said = content?.outputTranscription?.text;
+          if (typeof said === 'string') transcript += said;
+          if (content?.turnComplete) complete = true;
+          if (complete && usage) finish();
+          else if (complete && !usageWait)
+            // Usage can follow the end of the turn by a moment.
+            usageWait = setTimeout(() => finish(), 1500);
+        } catch {
+          finish(
+            this.failure(
+              'VOICE_REALTIME_TEST_FAILED',
+              'Noxtill voice could not run this test just now.',
+            ),
+          );
+        }
+      });
+      ws.on('error', () =>
+        finish(
+          this.failure(
+            'VOICE_REALTIME_TEST_UNAVAILABLE',
+            'Noxtill voice could not be reached.',
+          ),
+        ),
+      );
+      ws.on('close', () => {
+        if (settled) return;
+        if (complete) finish();
+        else
+          finish(
+            this.failure(
+              'VOICE_REALTIME_TEST_DISCONNECTED',
+              'Noxtill voice disconnected before finishing.',
+            ),
+          );
+      });
+    });
+  }
+
+  /** Records a measured Gemini test or preview turn; returns its cost, or null when unpriced. */
+  private async recordGemini(input: {
+    businessId: string;
+    versionId: string;
+    actorUserId?: string;
+    model: string;
+    kind: 'sandbox' | 'voice-preview';
+    usage: GeminiUsageMetadata;
+    voice?: string;
+  }) {
+    const usage = geminiUsageToRealtime(input.usage);
+    const cost = geminiLiveCostEstimate(input.model, usage);
+    const preview = input.kind === 'voice-preview';
+    await this.prisma.$transaction(async (tx) => {
+      await tx.voiceUsageRecord.create({
+        data: {
+          businessId: input.businessId,
+          eventKey: `gemini:${input.kind}:${randomUUID()}`,
+          provider: 'gemini',
+          unit: preview
+            ? 'realtime_voice_preview_tokens'
+            : 'sandbox_realtime_tokens',
+          quantity: usage.input_tokens + usage.output_tokens,
+          cost,
+          currency: cost === null ? null : 'USD',
+          state: cost === null ? 'unpriced' : 'estimated',
+          evidence: {
+            model: input.model,
+            voiceAgentVersionId: input.versionId,
+            ...(input.voice ? { voice: input.voice } : {}),
+            usage,
+            costBasis: 'uncached_list_price_estimate',
+            liveCallVerified: false,
+            audioStored: false,
+          },
+        },
+      });
+      if (cost !== null)
+        await tx.aiCallLog.create({
+          data: {
+            businessId: input.businessId,
+            kind: preview ? 'voice_realtime_voice_preview' : 'voice_realtime',
+            voiceAgentVersionId: input.versionId,
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            estimatedCostUsd: cost,
+          },
+        });
+      if (preview && input.actorUserId)
+        await tx.auditLog.create({
+          data: {
+            businessId: input.businessId,
+            actorUserId: input.actorUserId,
+            action: 'voice.ai_agent_voice_previewed',
+            entity: 'VoiceAiAgentVersion',
+            entityId: input.versionId,
+            after: {
+              model: input.model,
+              voice: input.voice,
+              inputTokens: usage.input_tokens,
+              outputTokens: usage.output_tokens,
+              estimatedCostUsd: cost,
+            },
+          },
+        });
+    });
+    return { cost, usage };
+  }
+
   async test(
     businessId: string,
     versionId: string,
@@ -41,12 +293,13 @@ export class VoiceRealtimeSandboxService {
     monthlyBudgetUsd?: number | null,
   ) {
     await this.ai.checkGuardrails(businessId, 'voice_entry');
-    const key = this.config.get<string>('OPENAI_API_KEY');
-    if (!key)
+    const live = this.live();
+    if (!live)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
         'Noxtill voice is not set up on this server.',
       );
+    const key = live.key;
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
       where: {
@@ -65,6 +318,40 @@ export class VoiceRealtimeSandboxService {
         'VOICE_AI_VERSION_BUDGET_REACHED',
         'The configured voice spending budget has been reached.',
       );
+    if (live.provider === 'gemini') {
+      const result = await this.geminiOnce(key, live.model, {
+        instructions: `${instructions}\nThis is a test in the owner's dashboard, not a phone call. Do not claim that any tool ran or that a booking, call or message was completed.`,
+        text: voicePromptData('Sandbox caller scenario', {
+          liveCall: false,
+          text: scenario,
+        }),
+        maxTokens: Math.max(maxTokens, 256),
+      });
+      if (!result.transcript || !result.usage)
+        throw this.failure(
+          'VOICE_REALTIME_TEST_FAILED',
+          'Noxtill voice did not return a completed answer.',
+        );
+      const { cost, usage } = await this.recordGemini({
+        businessId,
+        versionId,
+        model: live.model,
+        kind: 'sandbox',
+        usage: result.usage,
+      });
+      if (cost === null)
+        throw this.failure(
+          'VOICE_REALTIME_TEST_FAILED',
+          'Noxtill voice did not return priced usage for this test.',
+        );
+      return {
+        content: [
+          { type: 'text' as const, text: result.transcript.slice(0, 2000) },
+        ],
+        inputTokens: usage.input_tokens,
+        outputTokens: usage.output_tokens,
+      };
+    }
     const ws = this.socket(key);
     return new Promise<{
       content: { type: 'text'; text: string }[];
@@ -272,12 +559,13 @@ export class VoiceRealtimeSandboxService {
         'Choose a supported live voice.',
       );
     await this.ai.checkGuardrails(businessId, 'voice_entry');
-    const key = this.config.get<string>('OPENAI_API_KEY');
-    if (!key)
+    const live = this.live();
+    if (!live)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
         'Noxtill voice is not set up on this server.',
       );
+    const key = live.key;
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
       where: {
@@ -296,6 +584,44 @@ export class VoiceRealtimeSandboxService {
         'VOICE_AI_VERSION_BUDGET_REACHED',
         'The configured voice spending budget has been reached.',
       );
+
+    if (live.provider === 'gemini') {
+      const result = await this.geminiOnce(key, live.model, {
+        instructions:
+          'Speak the supplied short sample sentence naturally and clearly. Do not add words.',
+        text: 'Say exactly: Hello, this is a short sample of the selected Noxtill assistant voice. How may I help you today?',
+        voice,
+        maxTokens: 512,
+      });
+      const audio = Buffer.concat(result.audio);
+      if (!audio.length || !result.usage)
+        throw this.failure(
+          'VOICE_REALTIME_PREVIEW_UNVERIFIED',
+          'Noxtill voice did not return completed audio; the preview was not returned.',
+        );
+      const { cost, usage } = await this.recordGemini({
+        businessId,
+        versionId,
+        actorUserId,
+        model: live.model,
+        kind: 'voice-preview',
+        usage: result.usage,
+        voice,
+      });
+      if (cost === null)
+        throw this.failure(
+          'VOICE_REALTIME_PREVIEW_UNVERIFIED',
+          'Noxtill voice did not return priced usage; the preview was not returned.',
+        );
+      return {
+        audioBase64: audio.toString('base64'),
+        voice,
+        sampleRate: 24000 as const,
+        inputTokens: usage.input_tokens,
+        outputTokens: usage.output_tokens,
+        estimatedCostUsd: cost,
+      };
+    }
 
     const ws = this.socket(key);
     return new Promise<{

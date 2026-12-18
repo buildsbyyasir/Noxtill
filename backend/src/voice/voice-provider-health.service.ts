@@ -1,3 +1,4 @@
+import { resolveVoiceLive } from './voice-live-provider.util';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PhoneCallStatus } from '@prisma/client';
@@ -172,14 +173,15 @@ export class VoiceProviderHealthService {
         : 'Recordings are stored on this server’s local disk with signed, expiring links (no cloud storage credentials).',
     });
     const speech = !!this.config.get<string>('OPENAI_API_KEY');
+    const liveVoice = !!resolveVoiceLive(this.config);
     // Recorded-turn AI replies run on the routed `voice_entry` operation (primary + fallback).
     const aiReplies = this.aiRouter.isConfigured('voice_entry');
     checks.push({
       key: 'realtime_voice',
       label: 'Live AI audio',
-      status: speech && publicUrl ? 'warning' : 'not_configured',
+      status: liveVoice && publicUrl ? 'warning' : 'not_configured',
       detail:
-        speech && publicUrl
+        liveVoice && publicUrl
           ? 'Live voice credentials and public HTTPS are present. Published agents can select live audio; an actual stream is still required to verify account access, audio and interruption behavior.'
           : 'Live audio requires live voice credentials and a public HTTPS address that forwards the media WebSocket. Recorded-turn mode remains separate.',
     });
