@@ -1,3 +1,4 @@
+import { takeStockForOrder } from '../orders/order-stock.util';
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { withDeadlockRetry } from '../common/utils/prisma-transaction-retry.util';
 import { PrismaService } from '../prisma/prisma.service';
@@ -504,7 +505,22 @@ export class PublicOrderingService {
               price: item.price,
               cost: item.cost,
               qty: item.qty,
+              // LEDGER S3-6: the line keeps its rate, so the tax report and refunds can use it.
+              taxRatePercent: item.taxRatePercent,
             })),
+          });
+
+          // LEDGER S2-11: an online order takes its stock in the same transaction, with the same
+          // guarded decrement as the till, and writes the stock movement.
+          await takeStockForOrder(tx, {
+            businessId: business.id,
+            orderId: order.id,
+            lines: itemsData.map((i) => ({
+              productId: i.productId,
+              qty: i.qty,
+              unitCost: i.cost,
+            })),
+            allowNegativeStock,
           });
 
           if (isDelivery) {

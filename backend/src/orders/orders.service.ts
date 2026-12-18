@@ -257,6 +257,9 @@ export class OrdersService {
           const orderNo = Number(orderNoRaw);
 
           if (dto.payment.method === 'credit' && customerId) {
+            // LEDGER S3-2: lock the customer, so two credit sales at once can't both fit
+            // under the limit on the same old balance.
+            await tx.$queryRaw`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`;
             const [customerRow] = await tx.$queryRaw<
               { credit_limit: string | null; balance: string | null }[]
             >`
@@ -486,112 +489,114 @@ export class OrdersService {
     const activeBusinessId =
       this.cls.get<string>(CLS_KEY_BUSINESS_ID) ?? businessId;
 
-    return this.tenantPrisma.client.$transaction(async (tx) => {
-      const business = await tx.business.findUniqueOrThrow({
-        where: { id: activeBusinessId },
-      });
-      const policies = this.policies.resolve(business);
-      const taxInclusive = policies.bool('sales.pricesIncludeTax');
-      const customerId = await this.resolveCustomerId(tx, businessId, dto);
+    return withDeadlockRetry(() =>
+      this.tenantPrisma.client.$transaction(async (tx) => {
+        const business = await tx.business.findUniqueOrThrow({
+          where: { id: activeBusinessId },
+        });
+        const policies = this.policies.resolve(business);
+        const taxInclusive = policies.bool('sales.pricesIncludeTax');
+        const customerId = await this.resolveCustomerId(tx, businessId, dto);
 
-      const productIds = [...new Set(dto.items.map((i) => i.productId))];
-      const products = await tx.product.findMany({
-        where: { id: { in: productIds } },
-      });
-      const productMap = new Map(products.map((p) => [p.id, p]));
-      const taxRules = await tx.taxRule.findMany({
-        where: { businessId: activeBusinessId },
-      });
+        const productIds = [...new Set(dto.items.map((i) => i.productId))];
+        const products = await tx.product.findMany({
+          where: { id: { in: productIds } },
+        });
+        const productMap = new Map(products.map((p) => [p.id, p]));
+        const taxRules = await tx.taxRule.findMany({
+          where: { businessId: activeBusinessId },
+        });
 
-      const itemsData = dto.items.map((item) => {
-        const product = productMap.get(item.productId);
-        if (!product) {
-          throw new AppException(
-            ORDER_ERROR_CODES.PRODUCT_NOT_FOUND,
-            `Product ${item.productId} not found`,
-            HttpStatus.BAD_REQUEST,
-          );
-        }
-        return {
-          productId: product.id,
-          name: product.name,
-          overridden:
-            item.priceOverride !== undefined &&
-            item.priceOverride !== Number(product.sellingPrice),
-          price: item.priceOverride ?? Number(product.sellingPrice),
-          cost: Number(product.costPrice),
-          qty: item.qty,
-          taxRatePercent: resolveTaxRatePercent(
-            taxRules.map((r) => ({ ...r, rate: Number(r.rate) })),
-            product.category,
-            Number(business.taxRate),
-          ),
-        };
-      });
+        const itemsData = dto.items.map((item) => {
+          const product = productMap.get(item.productId);
+          if (!product) {
+            throw new AppException(
+              ORDER_ERROR_CODES.PRODUCT_NOT_FOUND,
+              `Product ${item.productId} not found`,
+              HttpStatus.BAD_REQUEST,
+            );
+          }
+          return {
+            productId: product.id,
+            name: product.name,
+            overridden:
+              item.priceOverride !== undefined &&
+              item.priceOverride !== Number(product.sellingPrice),
+            price: item.priceOverride ?? Number(product.sellingPrice),
+            cost: Number(product.costPrice),
+            qty: item.qty,
+            taxRatePercent: resolveTaxRatePercent(
+              taxRules.map((r) => ({ ...r, rate: Number(r.rate) })),
+              product.category,
+              Number(business.taxRate),
+            ),
+          };
+        });
 
-      const discount = dto.discount ?? 0;
-      await enforceSaleRules(
-        policies,
-        {
-          // A draft is a saved cart, not a sale; a customer is required when it is converted.
-          hasCustomer: true,
-          overriddenPriceNames: itemsData
-            .filter((i) => i.overridden)
-            .map((i) => i.name),
-          manualDiscount: discount,
-          rawSubtotal: itemsData.reduce((sum, i) => sum + i.price * i.qty, 0),
-        },
-        (c) => this.policies.actorCan(c),
-      );
-      const { subtotal, tax, total, cogs } = computeOrderTotals(
-        itemsData,
-        discount,
-        Number(business.taxRate),
-        taxInclusive,
-      );
+        const discount = dto.discount ?? 0;
+        await enforceSaleRules(
+          policies,
+          {
+            // A draft is a saved cart, not a sale; a customer is required when it is converted.
+            hasCustomer: true,
+            overriddenPriceNames: itemsData
+              .filter((i) => i.overridden)
+              .map((i) => i.name),
+            manualDiscount: discount,
+            rawSubtotal: itemsData.reduce((sum, i) => sum + i.price * i.qty, 0),
+          },
+          (c) => this.policies.actorCan(c),
+        );
+        const { subtotal, tax, total, cogs } = computeOrderTotals(
+          itemsData,
+          discount,
+          Number(business.taxRate),
+          taxInclusive,
+        );
 
-      const [{ next: orderNoRaw }] = await tx.$queryRaw<{ next: bigint }[]>`
+        const [{ next: orderNoRaw }] = await tx.$queryRaw<{ next: bigint }[]>`
         SELECT COALESCE(MAX(order_no), 0) + 1 AS next FROM orders WHERE business_id = ${businessId}
       `;
-      // MySQL migration: MAX()+arithmetic over an Int column comes back as a JS `bigint`
-      // (mysql2/Prisma type it BIGINT), not `number` — Prisma's `Int` column write rejects a bigint.
-      const orderNo = Number(orderNoRaw);
+        // MySQL migration: MAX()+arithmetic over an Int column comes back as a JS `bigint`
+        // (mysql2/Prisma type it BIGINT), not `number` — Prisma's `Int` column write rejects a bigint.
+        const orderNo = Number(orderNoRaw);
 
-      const order = await tx.order.create({
-        data: {
-          businessId,
-          orderNo,
-          customerId,
-          orderType: dto.orderType ?? 'counter',
-          tableNo: dto.tableNo,
-          staffUserId: dto.staffUserId,
-          status: OrderStatus.draft,
-          subtotal,
-          tax,
-          discount,
-          total,
-          taxInclusive,
-          cogs,
-        },
-      });
+        const order = await tx.order.create({
+          data: {
+            businessId,
+            orderNo,
+            customerId,
+            orderType: dto.orderType ?? 'counter',
+            tableNo: dto.tableNo,
+            staffUserId: dto.staffUserId,
+            status: OrderStatus.draft,
+            subtotal,
+            tax,
+            discount,
+            total,
+            taxInclusive,
+            cogs,
+          },
+        });
 
-      await tx.orderItem.createMany({
-        data: itemsData.map((item) => ({
-          orderId: order.id,
-          productId: item.productId,
-          name: item.name,
-          price: item.price,
-          cost: item.cost,
-          qty: item.qty,
-          taxRatePercent: item.taxRatePercent,
-        })),
-      });
+        await tx.orderItem.createMany({
+          data: itemsData.map((item) => ({
+            orderId: order.id,
+            productId: item.productId,
+            name: item.name,
+            price: item.price,
+            cost: item.cost,
+            qty: item.qty,
+            taxRatePercent: item.taxRatePercent,
+          })),
+        });
 
-      return tx.order.findUniqueOrThrow({
-        where: { id: order.id },
-        include: { items: true, customer: true },
-      });
-    });
+        return tx.order.findUniqueOrThrow({
+          where: { id: order.id },
+          include: { items: true, customer: true },
+        });
+      }),
+    );
   }
 
   /**
@@ -606,196 +611,202 @@ export class OrdersService {
     const activeBusinessId =
       this.cls.get<string>(CLS_KEY_BUSINESS_ID) ?? businessId;
 
-    const order = await this.tenantPrisma.client.$transaction(async (tx) => {
-      const business = await tx.business.findUniqueOrThrow({
-        where: { id: activeBusinessId },
-      });
-      const policies = this.policies.resolve(business);
-      const taxInclusive = policies.bool('sales.pricesIncludeTax');
-      const customerId = await this.resolveCustomerId(tx, businessId, dto);
+    const order = await withDeadlockRetry(() =>
+      this.tenantPrisma.client.$transaction(async (tx) => {
+        const business = await tx.business.findUniqueOrThrow({
+          where: { id: activeBusinessId },
+        });
+        const policies = this.policies.resolve(business);
+        const taxInclusive = policies.bool('sales.pricesIncludeTax');
+        const customerId = await this.resolveCustomerId(tx, businessId, dto);
 
-      if (dto.paymentMethod === 'credit' && !customerId) {
-        throw new AppException(
-          ORDER_ERROR_CODES.CREDIT_REQUIRES_CUSTOMER,
-          'Credit sales require a customer',
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-
-      const productIds = [...new Set(dto.items.map((i) => i.productId))];
-      const products = await tx.product.findMany({
-        where: { id: { in: productIds } },
-      });
-      const productMap = new Map(products.map((p) => [p.id, p]));
-      const taxRules = await tx.taxRule.findMany({
-        where: { businessId: activeBusinessId },
-      });
-
-      const itemsData = dto.items.map((item) => {
-        const product = productMap.get(item.productId);
-        if (!product) {
+        if (dto.paymentMethod === 'credit' && !customerId) {
           throw new AppException(
-            ORDER_ERROR_CODES.PRODUCT_NOT_FOUND,
-            `Product ${item.productId} not found`,
+            ORDER_ERROR_CODES.CREDIT_REQUIRES_CUSTOMER,
+            'Credit sales require a customer',
             HttpStatus.BAD_REQUEST,
           );
         }
-        if (
-          product.kind === ProductKind.product &&
-          product.stockQty < item.qty &&
-          !policies.bool('sales.allowNegativeStock')
-        ) {
-          throw new AppException(
-            ORDER_ERROR_CODES.INSUFFICIENT_STOCK,
-            `Insufficient stock for "${product.name}" (have ${product.stockQty}, need ${item.qty})`,
-            HttpStatus.BAD_REQUEST,
-          );
-        }
-        return {
-          productId: product.id,
-          name: product.name,
-          overridden:
-            item.priceOverride !== undefined &&
-            item.priceOverride !== Number(product.sellingPrice),
-          price: item.priceOverride ?? Number(product.sellingPrice),
-          cost: Number(product.costPrice),
-          qty: item.qty,
-          kind: product.kind,
-          taxRatePercent: resolveTaxRatePercent(
-            taxRules.map((r) => ({ ...r, rate: Number(r.rate) })),
-            product.category,
-            Number(business.taxRate),
-          ),
-        };
-      });
 
-      const discount = dto.discount ?? 0;
-      await enforceSaleRules(
-        policies,
-        {
-          hasCustomer: !!customerId,
-          overriddenPriceNames: itemsData
-            .filter((i) => i.overridden)
-            .map((i) => i.name),
-          manualDiscount: discount,
-          rawSubtotal: itemsData.reduce((sum, i) => sum + i.price * i.qty, 0),
-        },
-        (c) => this.policies.actorCan(c),
-      );
-      const { subtotal, tax, total, cogs } = computeOrderTotals(
-        itemsData,
-        discount,
-        Number(business.taxRate),
-        taxInclusive,
-      );
+        const productIds = [...new Set(dto.items.map((i) => i.productId))];
+        const products = await tx.product.findMany({
+          where: { id: { in: productIds } },
+        });
+        const productMap = new Map(products.map((p) => [p.id, p]));
+        const taxRules = await tx.taxRule.findMany({
+          where: { businessId: activeBusinessId },
+        });
 
-      const [{ next: orderNoRaw }] = await tx.$queryRaw<{ next: bigint }[]>`
-        SELECT COALESCE(MAX(order_no), 0) + 1 AS next FROM orders WHERE business_id = ${activeBusinessId}
-      `;
-      const orderNo = Number(orderNoRaw);
+        const itemsData = dto.items.map((item) => {
+          const product = productMap.get(item.productId);
+          if (!product) {
+            throw new AppException(
+              ORDER_ERROR_CODES.PRODUCT_NOT_FOUND,
+              `Product ${item.productId} not found`,
+              HttpStatus.BAD_REQUEST,
+            );
+          }
+          if (
+            product.kind === ProductKind.product &&
+            product.stockQty < item.qty &&
+            !policies.bool('sales.allowNegativeStock')
+          ) {
+            throw new AppException(
+              ORDER_ERROR_CODES.INSUFFICIENT_STOCK,
+              `Insufficient stock for "${product.name}" (have ${product.stockQty}, need ${item.qty})`,
+              HttpStatus.BAD_REQUEST,
+            );
+          }
+          return {
+            productId: product.id,
+            name: product.name,
+            overridden:
+              item.priceOverride !== undefined &&
+              item.priceOverride !== Number(product.sellingPrice),
+            price: item.priceOverride ?? Number(product.sellingPrice),
+            cost: Number(product.costPrice),
+            qty: item.qty,
+            kind: product.kind,
+            taxRatePercent: resolveTaxRatePercent(
+              taxRules.map((r) => ({ ...r, rate: Number(r.rate) })),
+              product.category,
+              Number(business.taxRate),
+            ),
+          };
+        });
 
-      const order = await tx.order.create({
-        data: {
-          businessId,
-          orderNo,
-          customerId,
-          orderType: dto.orderType ?? 'counter',
-          tableNo: dto.tableNo,
-          staffUserId: dto.staffUserId,
-          status: OrderStatus.pending,
-          subtotal,
-          tax,
-          discount,
-          total,
-          taxInclusive,
-          cogs,
-          notes: dto.notes,
-        },
-      });
-
-      await tx.orderItem.createMany({
-        data: itemsData.map((item) => ({
-          orderId: order.id,
-          productId: item.productId,
-          name: item.name,
-          price: item.price,
-          cost: item.cost,
-          qty: item.qty,
-          taxRatePercent: item.taxRatePercent,
-        })),
-      });
-
-      await takeStockForOrder(tx, {
-        businessId,
-        orderId: order.id,
-        lines: itemsData.map((i) => ({
-          productId: i.productId,
-          qty: i.qty,
-          unitCost: i.cost,
-        })),
-        allowNegativeStock: policies.bool('sales.allowNegativeStock'),
-      });
-
-      if (dto.paymentMethod === 'credit' && customerId) {
-        const [customerRow] = await tx.$queryRaw<
-          { credit_limit: string | null; balance: string | null }[]
-        >`
-          SELECT c.credit_limit, (SELECT balance FROM v_credit_balances v WHERE v.business_id = c.business_id AND v.customer_id = c.id) AS balance
-          FROM customers c WHERE c.id = ${customerId}
-        `;
-        await enforceCreditLimit(
+        const discount = dto.discount ?? 0;
+        await enforceSaleRules(
           policies,
           {
-            customerLimit:
-              customerRow?.credit_limit != null
-                ? Number(customerRow.credit_limit)
-                : null,
-            balance: Number(customerRow?.balance ?? 0),
-            amountDue: total,
+            hasCustomer: !!customerId,
+            overriddenPriceNames: itemsData
+              .filter((i) => i.overridden)
+              .map((i) => i.name),
+            manualDiscount: discount,
+            rawSubtotal: itemsData.reduce((sum, i) => sum + i.price * i.qty, 0),
           },
           (c) => this.policies.actorCan(c),
         );
-      }
+        const { subtotal, tax, total, cogs } = computeOrderTotals(
+          itemsData,
+          discount,
+          Number(business.taxRate),
+          taxInclusive,
+        );
 
-      if (dto.paymentMethod === 'credit') {
-        await tx.creditEntry.create({
+        const [{ next: orderNoRaw }] = await tx.$queryRaw<{ next: bigint }[]>`
+        SELECT COALESCE(MAX(order_no), 0) + 1 AS next FROM orders WHERE business_id = ${activeBusinessId}
+      `;
+        const orderNo = Number(orderNoRaw);
+
+        const order = await tx.order.create({
           data: {
             businessId,
-            customerId: customerId!,
-            kind: 'credit',
-            amount: total,
-            note: 'Order placed on credit',
-            orderId: order.id,
+            orderNo,
+            customerId,
+            orderType: dto.orderType ?? 'counter',
+            tableNo: dto.tableNo,
+            staffUserId: dto.staffUserId,
+            status: OrderStatus.pending,
+            subtotal,
+            tax,
+            discount,
+            total,
+            taxInclusive,
+            cogs,
+            notes: dto.notes,
           },
         });
-      } else if (dto.paymentMethod && dto.paymentMethod !== 'unpaid') {
-        await tx.payment.create({
-          data: { orderId: order.id, method: dto.paymentMethod, amount: total },
+
+        await tx.orderItem.createMany({
+          data: itemsData.map((item) => ({
+            orderId: order.id,
+            productId: item.productId,
+            name: item.name,
+            price: item.price,
+            cost: item.cost,
+            qty: item.qty,
+            taxRatePercent: item.taxRatePercent,
+          })),
         });
-      }
 
-      await tx.auditLog.create({
-        data: {
+        await takeStockForOrder(tx, {
           businessId,
-          actorUserId,
-          action: 'order.create',
-          entity: 'Order',
-          entityId: order.id,
-          after: order as unknown as Prisma.InputJsonValue,
-        },
-      });
+          orderId: order.id,
+          lines: itemsData.map((i) => ({
+            productId: i.productId,
+            qty: i.qty,
+            unitCost: i.cost,
+          })),
+          allowNegativeStock: policies.bool('sales.allowNegativeStock'),
+        });
 
-      return tx.order.findUniqueOrThrow({
-        where: { id: order.id },
-        include: {
-          items: true,
-          payments: true,
-          creditEntries: true,
-          customer: true,
-          staffUser: { include: { user: true } },
-        },
-      });
-    });
+        if (dto.paymentMethod === 'credit' && customerId) {
+          const [customerRow] = await tx.$queryRaw<
+            { credit_limit: string | null; balance: string | null }[]
+          >`
+          SELECT c.credit_limit, (SELECT balance FROM v_credit_balances v WHERE v.business_id = c.business_id AND v.customer_id = c.id) AS balance
+          FROM customers c WHERE c.id = ${customerId}
+        `;
+          await enforceCreditLimit(
+            policies,
+            {
+              customerLimit:
+                customerRow?.credit_limit != null
+                  ? Number(customerRow.credit_limit)
+                  : null,
+              balance: Number(customerRow?.balance ?? 0),
+              amountDue: total,
+            },
+            (c) => this.policies.actorCan(c),
+          );
+        }
+
+        if (dto.paymentMethod === 'credit') {
+          await tx.creditEntry.create({
+            data: {
+              businessId,
+              customerId: customerId!,
+              kind: 'credit',
+              amount: total,
+              note: 'Order placed on credit',
+              orderId: order.id,
+            },
+          });
+        } else if (dto.paymentMethod && dto.paymentMethod !== 'unpaid') {
+          await tx.payment.create({
+            data: {
+              orderId: order.id,
+              method: dto.paymentMethod,
+              amount: total,
+            },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            actorUserId,
+            action: 'order.create',
+            entity: 'Order',
+            entityId: order.id,
+            after: order as unknown as Prisma.InputJsonValue,
+          },
+        });
+
+        return tx.order.findUniqueOrThrow({
+          where: { id: order.id },
+          include: {
+            items: true,
+            payments: true,
+            creditEntries: true,
+            customer: true,
+            staffUser: { include: { user: true } },
+          },
+        });
+      }),
+    );
 
     return { ...order, paymentStatus: derivePaymentStatus(order) };
   }
@@ -1041,7 +1052,7 @@ export class OrdersService {
         creditEntries: true,
         customer: true,
         staffUser: { include: { user: true } },
-        returns: { select: { status: true } },
+        returns: { select: { status: true, refundAmount: true } },
       },
     });
     if (!order) {
@@ -1100,7 +1111,7 @@ export class OrdersService {
           creditEntries: true,
           customer: true,
           staffUser: { include: { user: true } },
-          returns: { select: { status: true } },
+          returns: { select: { status: true, refundAmount: true } },
         },
       })
       .then((rows) => {
@@ -1144,7 +1155,7 @@ export class OrdersService {
         include: {
           payments: true,
           creditEntries: true,
-          returns: { select: { status: true } },
+          returns: { select: { status: true, refundAmount: true } },
         },
       }),
       this.tenantPrisma.client.order.findMany({
@@ -1205,10 +1216,14 @@ export class OrdersService {
 export function derivePaymentStatus(order: {
   total: Prisma.Decimal | number;
   payments: { amount: Prisma.Decimal | number }[];
-  returns?: { status: string }[];
+  returns?: { status: string; refundAmount?: Prisma.Decimal | number }[];
 }): 'paid' | 'unpaid' | 'partial' | 'refunded' {
-  if (order.returns?.some((r) => r.status === 'approved')) return 'refunded';
   const total = Number(order.total);
+  // LEDGER S3-4: "refunded" means the whole order was given back, not 1 unit of 3.
+  const refunded = (order.returns ?? [])
+    .filter((r) => r.status === 'approved')
+    .reduce((sum, r) => sum + Number(r.refundAmount ?? total), 0);
+  if (refunded > 0 && refunded + 0.01 >= total) return 'refunded';
   const paid = order.payments.reduce((sum, p) => sum + Number(p.amount), 0);
   if (paid <= 0) return 'unpaid';
   if (paid + 0.01 >= total) return 'paid';

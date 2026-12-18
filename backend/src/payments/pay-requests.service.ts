@@ -869,44 +869,58 @@ export class PayRequestsService {
    * module (with the provider charge as providerRef) and re-key the ledger row to that source.
    */
   async applyProviderPayment(rootId: string, txId: string) {
-    const tx = await this.db.payTransaction.findUniqueOrThrow({
-      where: { id: txId },
-    });
-    if (
-      !tx.requestId ||
-      tx.status !== 'Succeeded' ||
-      tx.paymentId ||
-      tx.depositId ||
-      !tx.sourceKey.startsWith('stripe:')
-    ) {
+    // LEDGER S2-9: two provider events for the same charge (say charge.succeeded and
+    // checkout.session.completed) can arrive together. The charge row is locked while its
+    // payment is written, so the second one waits, sees the payment already linked and stops.
+    const outcome = await this.db.$transaction(
+      async (t) => {
+        await t.$queryRaw`SELECT id FROM pay_transactions WHERE id = ${txId} FOR UPDATE`;
+        const tx = await t.payTransaction.findUniqueOrThrow({
+          where: { id: txId },
+        });
+        if (
+          !tx.requestId ||
+          tx.status !== 'Succeeded' ||
+          tx.paymentId ||
+          tx.depositId ||
+          !tx.sourceKey.startsWith('stripe:')
+        ) {
+          return { tx, r: null };
+        }
+        const r = await t.payRequest.findUniqueOrThrow({
+          where: { id: tx.requestId },
+        });
+        const src =
+          r.env === 'live'
+            ? await this.writeSource(
+                r,
+                num(tx.captured),
+                'online',
+                tx.providerChargeId,
+              )
+            : null;
+        if (src)
+          await t.payTransaction.update({
+            where: { id: tx.id },
+            data: {
+              sourceKey: src.sourceKey,
+              sourceType: src.sourceType,
+              sourceId: src.sourceId,
+              paymentId: src.paymentId,
+              orderId: src.orderId,
+              depositId: src.depositId,
+              sourceRef: r.linkRef ?? r.number,
+            },
+          });
+        return { tx, r };
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
+    const { tx, r } = outcome;
+    if (!r) {
       if (tx.requestId) await this.applyPaid(tx.requestId);
       return;
     }
-    const r = await this.db.payRequest.findUniqueOrThrow({
-      where: { id: tx.requestId },
-    });
-    const src =
-      r.env === 'live'
-        ? await this.writeSource(
-            r,
-            num(tx.captured),
-            'online',
-            tx.providerChargeId,
-          )
-        : null;
-    if (src)
-      await this.db.payTransaction.update({
-        where: { id: tx.id },
-        data: {
-          sourceKey: src.sourceKey,
-          sourceType: src.sourceType,
-          sourceId: src.sourceId,
-          paymentId: src.paymentId,
-          orderId: src.orderId,
-          depositId: src.depositId,
-          sourceRef: r.linkRef ?? r.number,
-        },
-      });
     await this.applyPaid(r.id);
     await this.ctx.audit(
       rootId,

@@ -86,7 +86,10 @@ export async function takeStockForOrder(
     select: { id: true, name: true, kind: true, stockQty: true },
   });
   const byId = new Map(products.map((p) => [p.id, p]));
-  const wanted = new Map<string, { qty: number; unitCost: StockLine['unitCost'] }>();
+  const wanted = new Map<
+    string,
+    { qty: number; unitCost: StockLine['unitCost'] }
+  >();
   for (const l of args.lines) {
     const p = byId.get(l.productId);
     if (!p || p.kind !== ProductKind.product || l.qty <= 0) continue;
@@ -125,7 +128,7 @@ export async function takeStockForOrder(
         productId,
         kind: StockMovementKind.sale,
         qty: -qty,
-        unitCost: unitCost as number,
+        unitCost: unitCost,
         reason: orderStockTag(args.orderId),
       },
     });
@@ -149,7 +152,10 @@ export async function restockVoidedOrder(
     },
     select: { productId: true, qty: true, unitCost: true, reason: true },
   });
-  const net = new Map<string, { qty: number; unitCost: Prisma.Decimal | null }>();
+  const net = new Map<
+    string,
+    { qty: number; unitCost: Prisma.Decimal | null }
+  >();
   for (const m of moves) {
     const prev = net.get(m.productId);
     net.set(m.productId, {

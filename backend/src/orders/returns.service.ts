@@ -105,7 +105,8 @@ export class ReturnsService {
       }
 
       if (
-        (dto.refundMethod === 'credit' || dto.refundMethod === 'store_credit') &&
+        (dto.refundMethod === 'credit' ||
+          dto.refundMethod === 'store_credit') &&
         !order.customerId
       ) {
         throw new AppException(
@@ -119,12 +120,18 @@ export class ReturnsService {
         where: { id: order.businessId },
         select: { taxRate: true },
       });
-      const shares = refundSharesByProduct(order, Number(business?.taxRate ?? 0));
+      const shares = refundSharesByProduct(
+        order,
+        Number(business?.taxRate ?? 0),
+      );
 
       const alreadyReturned = new Map<string, { qty: number; cents: number }>();
       for (const ret of order.returns) {
         for (const item of ret.items) {
-          const prev = alreadyReturned.get(item.productId) ?? { qty: 0, cents: 0 };
+          const prev = alreadyReturned.get(item.productId) ?? {
+            qty: 0,
+            cents: 0,
+          };
           alreadyReturned.set(item.productId, {
             qty: prev.qty + item.qty,
             cents: prev.cents + toCents(item.amount),
@@ -135,7 +142,10 @@ export class ReturnsService {
       // Same product twice in one request is combined, so the returnable check sees the total.
       const requested = new Map<string, number>();
       for (const item of dto.items) {
-        requested.set(item.productId, (requested.get(item.productId) ?? 0) + item.qty);
+        requested.set(
+          item.productId,
+          (requested.get(item.productId) ?? 0) + item.qty,
+        );
       }
 
       let refundCents = 0;

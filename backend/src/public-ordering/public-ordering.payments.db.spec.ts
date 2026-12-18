@@ -85,6 +85,7 @@ describe('PublicOrderingService — online payment through Payments (real MySQL)
     await prisma.orderItem.deleteMany({ where: { order: { businessId } } });
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.customer.deleteMany({ where: { businessId } });
+    await prisma.stockMovement.deleteMany({ where: { businessId } });
     await prisma.product.deleteMany({ where: { businessId } });
     await prisma.websiteSite.deleteMany({ where: { businessId } });
     await prisma.business.deleteMany({ where: { id: businessId } });

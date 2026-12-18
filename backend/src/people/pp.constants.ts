@@ -29,7 +29,8 @@ export const PP_ERRORS = {
 } as const;
 
 /** LEDGER S1-3: what payroll does and doesn't do, shown wherever money would seem to move. */
-export const PP_SCOPE_LINE = 'Noxtill calculates and records. You file and you pay.';
+export const PP_SCOPE_LINE =
+  'Noxtill calculates and records. You file and you pay.';
 /** Run statuses where payments made outside Noxtill can be recorded against the run. */
 export const RECORDABLE = [
   'Finance Posted',

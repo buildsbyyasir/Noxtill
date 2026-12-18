@@ -1501,7 +1501,9 @@ export class PpDataService {
   }
   payoutSt(r: Data['runs'][number]) {
     // Only people with net pay are paid; a zero-net line never blocks "Paid".
-    const v = r.lines.filter((l) => Number(l.net ?? 0) > 0).map((l) => l.payout);
+    const v = r.lines
+      .filter((l) => Number(l.net ?? 0) > 0)
+      .map((l) => l.payout);
     if (!v.length || v.every((x) => x === 'Pending' || x === 'Processing'))
       return '—';
     if (v.every((x) => x === 'Paid')) return 'Paid';

@@ -97,7 +97,11 @@ export interface LineAmounts {
  * back the line's real share of what was paid, discount and tax included (LEDGER S1-1).
  */
 export function computeLineAmounts(
-  items: { price: number | Prisma.Decimal; qty: number; taxRatePercent?: number | Prisma.Decimal | null }[],
+  items: {
+    price: number | Prisma.Decimal;
+    qty: number;
+    taxRatePercent?: number | Prisma.Decimal | null;
+  }[],
   discount: number | Prisma.Decimal,
   defaultTaxRatePercent: number | Prisma.Decimal,
   taxInclusive: boolean,

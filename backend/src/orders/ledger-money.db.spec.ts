@@ -92,7 +92,10 @@ describe('LEDGER money tests (real MySQL)', () => {
       WHERE business_id = ${businessId} AND customer_id = ${customerId}`;
     return {
       balance: money(rows[0]?.balance),
-      days: rows[0]?.days_outstanding == null ? null : Number(rows[0].days_outstanding),
+      days:
+        rows[0]?.days_outstanding == null
+          ? null
+          : Number(rows[0].days_outstanding),
     };
   };
   const invoiceRow = async (businessId: string, orderId: string) =>
@@ -109,7 +112,10 @@ describe('LEDGER money tests (real MySQL)', () => {
     cls = new FakeClsService();
     // Staff, not owner: owner-only overrides (credit limit, refund limit) must not kick in.
     cls.set(CLS_KEY_ROLE, Role.staff);
-    const tenant = new TenantPrismaService(prisma, cls as unknown as ClsService);
+    const tenant = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
     const sendGate = {
       send: jest.fn().mockResolvedValue({ ok: true }),
     } as unknown as SendGateService;
@@ -236,7 +242,9 @@ describe('LEDGER money tests (real MySQL)', () => {
       amountDue: 0,
       status: 'paid',
     });
-    const pays = await prisma.payment.findMany({ where: { orderId: order.id } });
+    const pays = await prisma.payment.findMany({
+      where: { orderId: order.id },
+    });
     expect(pays.map((x) => `${x.method}:${money(x.amount)}`).sort()).toEqual([
       'card:50',
       'cash:25',
@@ -278,7 +286,10 @@ describe('LEDGER money tests (real MySQL)', () => {
       invoices.recordPayment(biz, order.id, { method: 'cash', amount: 120.01 }),
     ).rejects.toMatchObject({ response: { code: 'PAYMENT_OVER_BALANCE' } });
 
-    await invoices.recordPayment(biz, order.id, { method: 'card', amount: 120 });
+    await invoices.recordPayment(biz, order.id, {
+      method: 'card',
+      amount: 120,
+    });
     expect(await invoiceRow(biz, order.id)).toMatchObject({
       amountDue: 0,
       status: 'paid',
@@ -309,7 +320,9 @@ describe('LEDGER money tests (real MySQL)', () => {
     });
     expect(money(ret.refundAmount)).toBe(money(order.total));
     expect(
-      ret.items.reduce((s, i) => s.plus(i.amount), new Prisma.Decimal(0)).toFixed(2),
+      ret.items
+        .reduce((s, i) => s.plus(i.amount), new Prisma.Decimal(0))
+        .toFixed(2),
     ).toBe(new Prisma.Decimal(order.total).toFixed(2));
     await returns.approve(biz, ret.id);
     expect(await stockOf(a.id)).toBe(10);
@@ -365,13 +378,20 @@ describe('LEDGER money tests (real MySQL)', () => {
       paymentMethod: 'unpaid',
     });
     expect(await stockOf(p.id)).toBe(1);
-    await orders.updateStatus(biz, unpaid.id, OrderStatus.cancelled, 'Wrong order');
+    await orders.updateStatus(
+      biz,
+      unpaid.id,
+      OrderStatus.cancelled,
+      'Wrong order',
+    );
     expect(await stockOf(p.id)).toBe(4);
     const moves = await prisma.stockMovement.findMany({
       where: { productId: p.id },
     });
     expect(moves.reduce((s, m) => s + m.qty, 0)).toBe(0);
-    expect(await prisma.payment.count({ where: { orderId: unpaid.id } })).toBe(0);
+    expect(await prisma.payment.count({ where: { orderId: unpaid.id } })).toBe(
+      0,
+    );
     expect(
       await prisma.creditEntry.count({ where: { orderId: unpaid.id } }),
     ).toBe(0);

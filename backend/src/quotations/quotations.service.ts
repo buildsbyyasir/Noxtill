@@ -6,6 +6,8 @@ import {
   resolveTaxRatePercent,
 } from '../orders/order-totals.util';
 import { ORDER_ERROR_CODES } from '../orders/orders.constants';
+import { takeStockForOrder } from '../orders/order-stock.util';
+import { withDeadlockRetry } from '../common/utils/prisma-transaction-retry.util';
 import { InvoiceService } from '../orders/invoice.service';
 import { CreateQuotationDto } from './dto/create-quotation.dto';
 import { resolvePolicies } from '../common/policies/policies.service';
@@ -274,14 +276,37 @@ export class QuotationsService {
 
   /** Converts a quotation into a real (prefilled, still-pending) order — cashier finalizes payment separately. */
   async convert(businessId: string, quotationId: string) {
+    return withDeadlockRetry(() => this.convertOnce(businessId, quotationId));
+  }
+
+  private convertOnce(businessId: string, quotationId: string) {
     return this.tenantPrisma.client.$transaction(async (tx) => {
+      // LEDGER S2-12: lock the quote, so converting it twice at once can't make two orders.
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${quotationId} FOR UPDATE`;
       const quotation = await tx.order.findUnique({
         where: { id: quotationId },
         include: { items: true },
       });
-      if (!quotation || !quotation.isQuotation) {
+      if (
+        !quotation ||
+        !quotation.isQuotation ||
+        quotation.businessId !== businessId
+      ) {
         throw new NotFoundException('Quotation not found');
       }
+      if (
+        quotation.quotationStatus === QuotationStatus.accepted ||
+        quotation.quotationStatus === QuotationStatus.declined
+      ) {
+        throw new AppException(
+          'QUOTATION_ALREADY_DECIDED',
+          `Quotation #${quotation.orderNo} was already ${quotation.quotationStatus}, so it can't be turned into an order again.`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      const business = await tx.business.findUniqueOrThrow({
+        where: { id: businessId },
+      });
 
       const [{ next: orderNoRaw }] = await tx.$queryRaw<{ next: bigint }[]>`
         SELECT COALESCE(MAX(order_no), 0) + 1 AS next FROM orders WHERE business_id = ${businessId}
@@ -315,7 +340,25 @@ export class QuotationsService {
           price: item.price,
           cost: item.cost,
           qty: item.qty,
+          // LEDGER S3-6: keep each line's tax rate on the order.
+          taxRatePercent: item.taxRatePercent,
         })),
+      });
+
+      // LEDGER S2-12: the order takes its stock now, guarded, in this transaction.
+      await takeStockForOrder(tx, {
+        businessId,
+        orderId: order.id,
+        lines: quotation.items
+          .filter((i): i is typeof i & { productId: string } => !!i.productId)
+          .map((i) => ({
+            productId: i.productId,
+            qty: i.qty,
+            unitCost: Number(i.cost),
+          })),
+        allowNegativeStock: resolvePolicies(business).bool(
+          'sales.allowNegativeStock',
+        ),
       });
 
       await tx.order.update({

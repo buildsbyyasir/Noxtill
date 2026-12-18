@@ -70,7 +70,7 @@ function ProductFormBody({ product, forceKind, onClose }: { product: Product | n
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const saved = product ? await updateProduct(product.id, { ...draft, active: product.active }) : await createProduct({ ...draft, active: true });
+      const saved = product ? await updateProduct(product.id, { ...draft, active: product.active }, product.stockOnHand) : await createProduct({ ...draft, active: true });
       if (photoFile) {
         await uploadProductPhoto(saved.id, photoFile);
       } else if (removingPhoto && product?.photoUrl) {
