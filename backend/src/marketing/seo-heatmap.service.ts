@@ -126,7 +126,7 @@ export class SeoHeatmapService {
     if (!apiKey) {
       throw new AppException(
         SEO_HEATMAP_ERROR_CODES.MAPS_PROVIDER_NOT_CONFIGURED,
-        'No maps/geocoding provider configured (MAPS_PROVIDER_API_KEY) — the SEO Heatmap needs one to locate the business',
+        'Map lookups are not set up on this server yet, so the SEO Heatmap cannot locate the business.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }

@@ -1,4 +1,12 @@
-import { Controller, Get, Param, Post, Body, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { EmailCampaignsService } from './email-campaigns.service';
 import { CreateEmailCampaignDto } from './dto/create-email-campaign.dto';
 import { Public } from '../../common/decorators/public.decorator';
@@ -27,6 +35,12 @@ export class EmailCampaignsController {
     return this.emailCampaigns.funnel(user.businessId, id);
   }
 
+  /** Is marketing email ready to send, and from its own separate domain? (seam C14) */
+  @Get('sender-status')
+  senderStatus() {
+    return this.emailCampaigns.senderStatus();
+  }
+
   @Get('list-health')
   listHealth(@CurrentUser() user: AuthenticatedUser) {
     return this.emailCampaigns.listHealth(user.businessId);
@@ -36,6 +50,18 @@ export class EmailCampaignsController {
   @Public()
   @Get('unsubscribe')
   unsubscribe(@Query('token') token: string) {
+    return this.emailCampaigns.unsubscribe(token);
+  }
+
+  /**
+   * RFC 8058 one-click unsubscribe — the target of the `List-Unsubscribe` header. Mail clients
+   * POST `List-Unsubscribe=One-Click` here with no cookies and no auth; Gmail and Yahoo require it
+   * from bulk senders.
+   */
+  @Public()
+  @Post('unsubscribe')
+  @HttpCode(200)
+  unsubscribeOneClick(@Query('token') token: string) {
     return this.emailCampaigns.unsubscribe(token);
   }
 }

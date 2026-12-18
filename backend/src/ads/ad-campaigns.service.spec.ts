@@ -189,7 +189,7 @@ describe('AdCampaignsService (UPD-BE-069)', () => {
       );
     });
 
-    it('still applies the change locally when the real provider call throws', async () => {
+    it('changes nothing locally when the provider refuses the change, so Noxtill never shows a budget that is not running', async () => {
       await prisma.integration.updateMany({
         where: { businessId, provider: IntegrationProvider.meta_ads },
         data: { status: IntegrationStatus.connected },
@@ -203,13 +203,78 @@ describe('AdCampaignsService (UPD-BE-069)', () => {
       });
 
       updateCampaign.mockRejectedValue(new Error('provider down'));
+      await expect(
+        service.update(
+          businessId,
+          created.id,
+          { status: 'active', dailyBudget: 90 },
+          Role.owner,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'AD_PROVIDER_UPDATE_FAILED' },
+      });
+      const after = await service.findOne(created.id);
+      expect(after.status).toBe('paused');
+      expect(Number(after.budget)).toBe(20);
+    });
+
+    it('refuses to change a pushed campaign while its ad account is disconnected', async () => {
+      await prisma.integration.updateMany({
+        where: { businessId, provider: IntegrationProvider.meta_ads },
+        data: { status: IntegrationStatus.connected },
+      });
+      getTokens.mockResolvedValue({ accessToken: 'tok' });
+      createCampaign.mockResolvedValue({ externalId: 'camp_update_3' });
+      const created = await service.create(businessId, 'meta_ads', {
+        name: 'Update Me 3',
+        goal: 'traffic',
+        dailyBudget: 20,
+      });
+      await prisma.integration.updateMany({
+        where: { businessId, provider: IntegrationProvider.meta_ads },
+        data: { status: IntegrationStatus.not_connected },
+      });
+      updateCampaign.mockClear();
+      await expect(
+        service.update(businessId, created.id, { dailyBudget: 50 }, Role.owner),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(updateCampaign).not.toHaveBeenCalled();
+      expect(Number((await service.findOne(created.id)).budget)).toBe(20);
+    });
+
+    it('passes the budget to the business own ad account unchanged: no markup, no share of spend', async () => {
+      await prisma.integration.updateMany({
+        where: { businessId, provider: IntegrationProvider.meta_ads },
+        data: { status: IntegrationStatus.connected },
+      });
+      getTokens.mockResolvedValue({ accessToken: 'tok' });
+      createCampaign.mockResolvedValue({ externalId: 'camp_budget_1' });
+      updateCampaign.mockResolvedValue(undefined);
+      const created = await service.create(businessId, 'meta_ads', {
+        name: 'Exact Budget',
+        goal: 'traffic',
+        dailyBudget: 37.5,
+      });
+      expect(createCampaign).toHaveBeenLastCalledWith(
+        { accessToken: 'tok' },
+        { name: 'Exact Budget', goal: 'traffic', dailyBudget: 37.5 },
+        {},
+      );
+      expect(Number(created.budget)).toBe(37.5);
+
       const updated = await service.update(
         businessId,
         created.id,
-        { status: 'active' },
+        { dailyBudget: 61.25 },
         Role.owner,
       );
-      expect(updated.status).toBe('active');
+      expect(updateCampaign).toHaveBeenLastCalledWith(
+        { accessToken: 'tok' },
+        'camp_budget_1',
+        { status: undefined, dailyBudget: 61.25 },
+        {},
+      );
+      expect(Number(updated.budget)).toBe(61.25);
     });
 
     it('applies the change locally only for a local-draft campaign (no externalId, no real call attempted)', async () => {

@@ -10,6 +10,7 @@ export function CampaignsScreen() {
     openDrawer,
     openModal,
     resumeCampaignAction,
+    flash,
   } = useAdvertising();
 
   const [q, setQ] = useState("");
@@ -218,7 +219,9 @@ export function CampaignsScreen() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                resumeCampaignAction(c.id);
+                                resumeCampaignAction(c.id).catch((err: unknown) =>
+                                  flash(err instanceof Error && err.message ? err.message : "Couldn't resume this campaign. Nothing was changed."),
+                                );
                               }}
                               style={{ border: 0, background: "#12A150", borderRadius: 9, padding: "8px 13px", fontSize: 11.5, fontWeight: 800, color: "#fff", cursor: "pointer", minHeight: 40 }}
                             >

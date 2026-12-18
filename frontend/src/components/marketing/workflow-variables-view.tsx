@@ -283,7 +283,7 @@ export function WorkflowVariablesView() {
           {form.valueType === "secret_reference" ? (
             <label className="flex flex-col gap-1 text-[10px] font-bold lg:col-span-2" style={{ color: "var(--app-text-muted)" }}>
               Server secret reference
-              <input value={form.secretReference} onChange={(event) => setForm((current) => ({ ...current, secretReference: event.target.value }))} placeholder="env:TWILIO_AUTH_TOKEN" pattern="env:[A-Z][A-Z0-9_]{0,127}" className="h-9 rounded-[8px] px-2 font-mono text-[11px] outline-none" style={fieldStyle} />
+              <input value={form.secretReference} onChange={(event) => setForm((current) => ({ ...current, secretReference: event.target.value }))} placeholder="env:SMS_AUTH_TOKEN" pattern="env:[A-Z][A-Z0-9_]{0,127}" className="h-9 rounded-[8px] px-2 font-mono text-[11px] outline-none" style={fieldStyle} />
               <span className="font-normal">Enter the server environment-variable name only. The API never returns it or accepts the secret itself.</span>
             </label>
           ) : (

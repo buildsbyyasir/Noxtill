@@ -9,6 +9,8 @@ import {
   assertSeoAiDraftsAllowed,
   seoAiComplete,
   seoRules,
+  hasRankingPromise,
+  stripRankingPromises,
 } from './seo-rules.util';
 
 export const SEO_CONTENT_ERROR_CODES = {
@@ -396,7 +398,7 @@ export class SeoContentService {
     } catch {
       throw new AppException(
         SEO_CONTENT_ERROR_CODES.AI_INVALID,
-        'The AI provider returned a response that could not be read. Please try again.',
+        'Noxtill AI returned a response that could not be read. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -571,6 +573,7 @@ export class SeoContentService {
       'Write a web page draft in Markdown from this brief.',
       'Use ONLY the merchant source notes for any fact about the business (products, prices, locations, policies, experience, awards).',
       'Never invent reviews, testimonials, statistics, certifications, prices or guarantees. If the notes do not support a claim, leave it out.',
+      'Never promise or predict search rankings, positions, page one, or traffic; nobody can guarantee those.',
       'Link internally only to the listed URLs.',
       'Return only JSON: {"title":"...","body":"markdown"}',
       `Business: ${business?.name ?? 'not supplied'}`,
@@ -589,9 +592,14 @@ export class SeoContentService {
     if (typeof parsed.body !== 'string' || !parsed.body.trim()) {
       throw new AppException(
         SEO_CONTENT_ERROR_CODES.AI_INVALID,
-        'The AI provider returned an empty draft. Please try again.',
+        'Noxtill AI returned an empty draft. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
+    }
+    // Safety net for the prompt rule above: a sentence promising a ranking never reaches the draft.
+    const draftBody = stripRankingPromises(parsed.body).text;
+    if (typeof parsed.title === 'string' && hasRankingPromise(parsed.title)) {
+      parsed.title = brief.topic;
     }
     const updated = await this.db.seoContentBrief.update({
       where: { id, businessId },
@@ -600,7 +608,7 @@ export class SeoContentService {
           typeof parsed.title === 'string'
             ? parsed.title.slice(0, 300)
             : brief.topic,
-        draftBody: parsed.body,
+        draftBody,
         draftSource: 'ai',
         status: SeoContentBriefStatus.drafting,
       },

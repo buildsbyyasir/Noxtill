@@ -106,7 +106,7 @@ export class SerpRankService {
     if (!apiKey) {
       throw new AppException(
         MARKETING_ERROR_CODES.SERP_PROVIDER_NOT_CONFIGURED,
-        'Rank provider is not configured. Configure SERPAPI_KEY on the server to check keyword positions.',
+        'Rank checks are not set up on this server yet, so keyword positions cannot be checked.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -130,7 +130,7 @@ export class SerpRankService {
       this.logger.warn(`SERP rank lookup failed (${status})`);
       throw new AppException(
         MARKETING_ERROR_CODES.SERP_PROVIDER_UNAVAILABLE,
-        'Search ranking provider could not complete the check. Try again later.',
+        'The rank check could not be completed. Try again later.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }

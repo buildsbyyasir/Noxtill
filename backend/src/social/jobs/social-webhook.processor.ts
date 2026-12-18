@@ -8,28 +8,12 @@ import {
 } from '../social.constants';
 import { SocialInboxFetchItem } from '../connectors/social-connector.interface';
 import { SocialPlatform } from '@prisma/client';
-
-interface MetaFamilyEntry {
-  id?: string;
-  changes?: {
-    value?: {
-      comment_id?: string;
-      post_id?: string;
-      sender_name?: string;
-      message?: string;
-    };
-  }[];
-  messaging?: {
-    sender?: { id?: string };
-    message?: { mid?: string; text?: string };
-    timestamp?: number;
-  }[];
-}
+import { MetaWebhookEntry, parseMetaWebhook } from './meta-webhook.parser';
 
 interface WebhookJobData {
   platform: SocialPlatform;
   body: {
-    entry?: MetaFamilyEntry[];
+    entry?: MetaWebhookEntry[];
     externalAccountId?: string;
     externalId?: string;
     kind?: 'comment' | 'dm';
@@ -61,49 +45,14 @@ export class SocialWebhookProcessor extends WorkerHost {
     );
 
     if (isMetaFamily) {
-      for (const entry of body.entry ?? []) {
-        const externalAccountId = entry.id;
-        if (!externalAccountId) continue;
-
-        for (const change of entry.changes ?? []) {
-          const value = change.value;
-          if (!value?.comment_id) continue;
-          const item: SocialInboxFetchItem = {
-            externalId: value.comment_id,
-            kind: 'comment',
-            authorName: value.sender_name,
-            text: value.message ?? '',
-            postExternalId: value.post_id,
-            receivedAt: new Date().toISOString(),
-          };
-          await this.inbox
-            .ingest(platform, externalAccountId, item)
-            .catch((error: Error) =>
-              this.logger.warn(
-                `Social inbox ingest failed (${platform}): ${error.message}`,
-              ),
-            );
-        }
-
-        for (const message of entry.messaging ?? []) {
-          if (!message.message?.mid) continue;
-          const item: SocialInboxFetchItem = {
-            externalId: message.message.mid,
-            kind: 'dm',
-            authorName: message.sender?.id,
-            text: message.message.text ?? '',
-            receivedAt: message.timestamp
-              ? new Date(message.timestamp).toISOString()
-              : new Date().toISOString(),
-          };
-          await this.inbox
-            .ingest(platform, externalAccountId, item)
-            .catch((error: Error) =>
-              this.logger.warn(
-                `Social inbox ingest failed (${platform}): ${error.message}`,
-              ),
-            );
-        }
+      for (const { externalAccountId, item } of parseMetaWebhook(body.entry)) {
+        await this.inbox
+          .ingest(platform, externalAccountId, item)
+          .catch((error: Error) =>
+            this.logger.warn(
+              `Social inbox ingest failed (${platform}): ${error.message}`,
+            ),
+          );
       }
       return;
     }

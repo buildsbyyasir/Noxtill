@@ -217,7 +217,7 @@ export class SeoReportsService {
         label: 'Tracked keywords in the top 10',
         baseline: keywords.length ? top10(baselineBuckets) : null,
         current: keywords.length ? top10(currentBuckets) : null,
-        source: 'Rank checks (SerpApi)',
+        source: 'Rank checks',
         freshness: latestSnapshot,
         caveat:
           'Only your tracked keywords, at their latest check before each period end.',
@@ -228,10 +228,10 @@ export class SeoReportsService {
         label: 'Tracked keywords in the top 3',
         baseline: keywords.length ? baselineBuckets.top3 : null,
         current: keywords.length ? currentBuckets.top3 : null,
-        source: 'Rank checks (SerpApi)',
+        source: 'Rank checks',
         freshness: latestSnapshot,
         caveat:
-          "Checks don't set a location or device (SerpApi's defaults), so local positions can differ.",
+          "Checks don't set a location or device (default location and device), so local positions can differ.",
       },
       {
         key: 'audit_issues',

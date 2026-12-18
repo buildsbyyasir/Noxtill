@@ -651,7 +651,6 @@ function AccountDrawerContent({ account }: { account?: AccountItem }) {
     { l: "Comments", ok: account.com },
     { l: "Messages", ok: account.msg },
     { l: "Analytics", ok: account.ana },
-    { l: "Monitoring", ok: account.mon },
   ];
 
   return (

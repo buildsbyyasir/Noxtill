@@ -80,6 +80,7 @@ describe('CompetitorObservationsService', () => {
       kind: 'price',
       label: 'Express cut',
       amount: 2100,
+      source: 'Instagram post',
       observedAt: '2026-08-01T10:00:00.000Z',
     });
     const second = await service.create(businessId, {
@@ -116,6 +117,20 @@ describe('CompetitorObservationsService', () => {
         label: 'Beard trim',
       }),
     ).rejects.toBeInstanceOf(AppException);
+  });
+
+  it('rejects a price with no source, so every figure shown says where it came from', async () => {
+    await expect(
+      service.create(businessId, {
+        competitorId,
+        kind: 'price',
+        label: 'Beard trim',
+        amount: 900,
+        source: '   ',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'COMPETITOR_OBSERVATION_SOURCE_REQUIRED' },
+    });
   });
 
   it('rejects an observation dated in the future', async () => {

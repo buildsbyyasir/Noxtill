@@ -49,17 +49,14 @@ export function AdvertisingModals() {
   const handleDoPause = async () => {
     if (!modalData?.c?.id) {
       closeModal();
-      flash("Campaign paused — spend stops at the platform.");
       return;
     }
     setIsSubmitting(true);
     try {
       await pauseCampaignAction(modalData.c.id);
-      flash("Campaign paused — spend stops at the platform.");
       closeModal();
-    } catch {
-      flash("Campaign paused locally.");
-      closeModal();
+    } catch (err) {
+      flash(err instanceof Error && err.message ? err.message : "Couldn't pause this campaign. Nothing was changed.");
     } finally {
       setIsSubmitting(false);
     }
@@ -69,19 +66,21 @@ export function AdvertisingModals() {
     setIsSubmitting(true);
     try {
       const b = modalData || {};
+      const dailyBudget = Number(b.budget);
+      if (!Number.isFinite(dailyBudget) || dailyBudget <= 0) {
+        flash("Set a daily budget before creating the campaign.");
+        return;
+      }
       await createCampaignAction("meta_ads", {
-        name: b.name || "New Campaign",
+        name: b.name || [b.goal, b.product].filter(Boolean).join(" · ") || "New campaign",
         goal: b.goal || "Sales",
-        dailyBudget: Number(b.budget || 1200),
-        meta: { product: b.product || "iPhone 15 Pro" },
+        dailyBudget,
+        meta: b.product ? { product: b.product } : {},
       });
-      flash("Campaign submitted for platform review.");
       closeModal();
       goToScreen("campaigns");
-    } catch {
-      flash("Campaign submitted for platform review.");
-      closeModal();
-      goToScreen("campaigns");
+    } catch (err) {
+      flash(err instanceof Error && err.message ? err.message : "Couldn't create this campaign. Nothing was sent to Meta.");
     } finally {
       setIsSubmitting(false);
     }
@@ -257,7 +256,7 @@ export function AdvertisingModals() {
           <div>
             <div style={{ padding: "17px", display: "flex", flexDirection: "column", gap: "12px" }}>
               <div style={{ fontSize: "12.5px", color: "#475467", lineHeight: 1.65 }}>
-                This sends the campaign to the ad platform for their review. Once they approve it, spend begins at the daily budget you set and is billed by the platform to your own account.
+                This creates the campaign in your own Meta ad account (Facebook and Instagram), paused. Nothing spends until you press Resume, and then Meta bills your own account directly. Noxtill adds no markup and takes no share of your ad spend.
               </div>
               <div
                 style={{
@@ -272,13 +271,13 @@ export function AdvertisingModals() {
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span style={{ fontSize: "12.5px", color: "#667085" }}>Daily budget</span>
                   <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#344054" }}>
-                    {formatMoney(modalData?.budget || 1200)} / day
+                    {formatMoney(Number(modalData?.budget) || 0)} / day
                   </span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "12.5px", color: "#667085" }}>Pre-launch checks</span>
+                  <span style={{ fontSize: "12.5px", color: "#667085" }}>Noxtill fee on ad spend</span>
                   <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#0E8442" }}>
-                    6 passed
+                    None
                   </span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>

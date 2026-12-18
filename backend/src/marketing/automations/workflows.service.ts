@@ -1241,7 +1241,7 @@ export class WorkflowsService {
         return [
           {
             actionIndex,
-            body: 'Dry run only: an AI draft request is not sent to the provider.',
+            body: 'Dry run only: no AI draft is written.',
             error: template.malformed
               ? 'AI prompt template syntax is invalid. Use {{fieldName}}.'
               : resolved.error,

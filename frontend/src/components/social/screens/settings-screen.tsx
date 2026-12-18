@@ -32,7 +32,7 @@ export function SettingsScreen() {
   ];
 
   const providers = [
-    { n: "AI caption & hashtag drafting", task: "Via the same assistant used elsewhere in Noxtill", st: "Connected", bg: "#E8F7EE", fg: "#0E8442" },
+    { n: "AI caption & hashtag drafting", task: "The same Noxtill assistant used elsewhere in the app", st: "Connected", bg: "#E8F7EE", fg: "#0E8442" },
     { n: "AI image generation", task: "Media Library \u2192 Generate", st: "Connected", bg: "#E8F7EE", fg: "#0E8442" },
     { n: "Auto-scheduling / auto-publishing", task: "Choosing post times or publishing without review", st: "Not available", bg: "#F2F4F7", fg: "#475467" },
   ];
@@ -75,10 +75,10 @@ export function SettingsScreen() {
 
       </div>
 
-      {/* AI Providers Card */}
+      {/* Noxtill AI card */}
       <div style={{ background: "#fff", border: "1px solid #E6EAF0", borderRadius: 16, overflow: "hidden" }}>
         <div style={{ padding: "14px 17px", borderBottom: "1px solid #F0F2F5" }}>
-          <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: "#101828" }}>AI providers</h3>
+          <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: "#101828" }}>Noxtill AI</h3>
         </div>
         <div style={{ padding: "6px 0" }}>
           {providers.map((pv, idx) => (
@@ -93,7 +93,7 @@ export function SettingsScreen() {
             </div>
           ))}
           <div style={{ padding: "12px 17px", fontSize: 11.5, color: "#98A2B3", lineHeight: 1.55 }}>
-            If the primary image provider fails, you are told and offered a fallback — providers are never switched silently, because cost and quality differ.
+            If image generation fails, you are told, and nothing is switched behind your back.
           </div>
         </div>
       </div>

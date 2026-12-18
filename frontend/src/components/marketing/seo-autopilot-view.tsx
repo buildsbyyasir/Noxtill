@@ -563,7 +563,7 @@ export function SeoAutopilotView() {
                       deployment yet.
                     </>
                   ) : (
-                    "Ranking check failed. Check provider configuration and try again."
+                    "Ranking check failed. Try again later."
                   )}
                 </span>
               </div>
