@@ -617,6 +617,52 @@ describe('Unified Inbox (real DB)', () => {
     expect((skip.data as { cause?: string }).cause).toBe('ai_off');
     expect(skip.detail).toContain('switched off in AI Settings');
   });
+  it('saves a plain Noxtill reason, never the provider error, when a draft is skipped', async () => {
+    aiInfra.createMessage.mockRejectedValueOnce(
+      new Error('OpenAI 401: Incorrect API key provided'),
+    );
+    const conv = await automation.ingest({
+      businessId,
+      channel: 'whatsapp',
+      contactHandle: '923001112233',
+      text: 'Is my order coming today?',
+      externalKey: 'whatsapp:wamid.vendor-error',
+    });
+    const skip = await prisma.inboxEvent.findFirstOrThrow({
+      where: { conversationId: conv!.id, kind: 'ai.skipped' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect((skip.data as { cause?: string }).cause).toBe('ai_unavailable');
+    expect(skip.detail).toContain('Noxtill could not write a draft');
+    expect(skip.detail).not.toMatch(/openai|api key/i);
+  });
+
+  it('answers a failed translation with a plain Noxtill message, not a server error', async () => {
+    const conv = await automation.ingest({
+      businessId,
+      channel: 'whatsapp',
+      contactHandle: '923001112255',
+      text: 'Kya aaj order aayega?',
+      externalKey: 'whatsapp:wamid.translate-fail',
+    });
+    aiInfra.createMessage.mockRejectedValueOnce(
+      new Error('Gemini request failed: model not found'),
+    );
+    const failure = await inbox
+      .translate(owner, conv!.id, 'Your order arrives today.')
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(AppException);
+    const response = (failure as AppException).getResponse() as {
+      code: string;
+      message: string;
+    };
+    expect((failure as AppException).getStatus()).toBe(503);
+    expect(response.code).toBe('INBOX_AI_UNAVAILABLE');
+    expect(response.message).toBe(
+      'Translation is unavailable in Noxtill right now. Please try again in a few minutes.',
+    );
+  });
+
   it('keeps a Starter inbox to WhatsApp on the server: no SMS conversation, no SMS reply', async () => {
     const existing = await automation.ingest({
       businessId,

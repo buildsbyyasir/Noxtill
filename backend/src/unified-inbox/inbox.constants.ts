@@ -13,6 +13,7 @@ export const INBOX_ERROR_CODES = {
   REPLY_SLUG_TAKEN: 'INBOX_REPLY_SLUG_TAKEN',
   CUSTOMER_EXISTS: 'INBOX_CUSTOMER_EXISTS',
   INVALID_ASSIGNEE: 'INBOX_INVALID_ASSIGNEE',
+  AI_UNAVAILABLE: 'INBOX_AI_UNAVAILABLE',
 } as const;
 
 /** How a channel's messages get into and out of the inbox — `none` channels are listed honestly as not available. */
