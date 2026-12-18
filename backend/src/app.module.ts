@@ -24,6 +24,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
 import { NightlyCloseModule } from './nightly-close/nightly-close.module';
 import { ProductsModule } from './products/products.module';
 import { OrdersModule } from './orders/orders.module';
+import { RecurringBillingModule } from './recurring-billing/recurring-billing.module';
 import { QuotationsModule } from './quotations/quotations.module';
 import { PublicOrderingModule } from './public-ordering/public-ordering.module';
 import { CreditModule } from './credit/credit.module';
@@ -120,6 +121,7 @@ import { ProcurementModule } from './procurement/procurement.module';
     NightlyCloseModule,
     ProductsModule,
     OrdersModule,
+    RecurringBillingModule,
     QuotationsModule,
     PublicOrderingModule,
     CreditModule,

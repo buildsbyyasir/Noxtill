@@ -377,7 +377,8 @@ export class CommerceSubscriptionsService {
    */
   async processRenewal(
     businessId: string,
-    actorUserId: string,
+    /** Null when the hourly scheduler renews it with no person behind the action. */
+    actorUserId: string | null,
     id: string,
     now = new Date(),
   ) {
@@ -510,7 +511,7 @@ export class CommerceSubscriptionsService {
   }
 
   /** Processes every due renewal one by one; a failure on one doesn't stop the others. */
-  async processDueRenewals(businessId: string, actorUserId: string) {
+  async processDueRenewals(businessId: string, actorUserId: string | null) {
     await assertCommerceNotPaused(this.tenantPrisma, businessId);
     const due = await this.tenantPrisma.client.commerceSubscription.findMany({
       where: {
