@@ -278,6 +278,9 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "nav.customerAnalytics": "Customer Analytics",
     "nav.staffAnalytics": "Staff Analytics",
     "nav.businessHealthScore": "Business Health Score",
+    "nav.periodClose": "Period Close",
+    "nav.financeJournals": "Journals & Accounts",
+    "nav.financeReconciliation": "Bank Statement Review",
     "nav.reports": "Reports",
     "nav.scheduledReports": "Scheduled Reports",
     "nav.taxReports": "Tax Reports",
@@ -346,7 +349,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "common.saving": "Saving…",
 
     "settings.section.business.label": "Business profile",
-    "settings.section.business.description": "Shown on receipts, booking pages, and customer messages.",
+    "settings.section.business.description":
+      "Shown on receipts, booking pages, and customer messages.",
     "settings.section.messages.label": "Messages",
     "settings.section.messages.description":
       "Your preferred channel, nightly summary time, and a preview of what customers actually receive.",
@@ -359,16 +363,20 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.section.language.description":
       "Sets the language for your dashboard and the direction of the whole interface.",
     "settings.section.tax.label": "Tax",
-    "settings.section.tax.description": "Applied automatically to every sale, invoice, and quotation.",
+    "settings.section.tax.description":
+      "Applied automatically to every sale, invoice, and quotation.",
     "settings.section.billing.label": "Billing & plan",
-    "settings.section.billing.description": "Your current usage and available plans.",
+    "settings.section.billing.description":
+      "Your current usage and available plans.",
     "settings.section.developer.label": "Developer & API",
-    "settings.section.developer.description": "Real API keys and webhooks for your own integrations.",
+    "settings.section.developer.description":
+      "Real API keys and webhooks for your own integrations.",
     "settings.section.privacy.label": "Data & privacy",
     "settings.section.privacy.description":
       "Export everything, or review a record of customer data that's been erased.",
     "settings.section.dangerZone.label": "Danger zone",
-    "settings.section.dangerZone.description": "These actions are permanent and cannot be undone.",
+    "settings.section.dangerZone.description":
+      "These actions are permanent and cannot be undone.",
 
     "settings.business.name": "Business name",
     "settings.business.phone": "Phone number",
@@ -381,7 +389,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "Template preview",
     "settings.messages.template": "Template",
     "settings.messages.language": "Language",
-    "settings.messages.translationPending": "Showing English — translation pending",
+    "settings.messages.translationPending":
+      "Showing English — translation pending",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "SMS",
     "channel.email": "Email",
@@ -394,7 +403,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.tax.label": "Tax label",
     "settings.tax.labelHint": 'Shown on receipts, e.g. "VAT" or "GST".',
     "settings.tax.rate": "Tax rate",
-    "settings.tax.previewSentence": "On a {{amount}} sale, {{label}} adds {{tax}}.",
+    "settings.tax.previewSentence":
+      "On a {{amount}} sale, {{label}} adds {{tax}}.",
 
     "settings.billing.messagesThisMonth": "Messages this month",
     "settings.billing.aiUsageThisMonth": "AI usage this month",
@@ -446,7 +456,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "common.saving": "Guardando…",
 
     "settings.section.business.label": "Perfil del negocio",
-    "settings.section.business.description": "Se muestra en recibos, páginas de reserva y mensajes a clientes.",
+    "settings.section.business.description":
+      "Se muestra en recibos, páginas de reserva y mensajes a clientes.",
     "settings.section.messages.label": "Mensajes",
     "settings.section.messages.description":
       "Tu canal preferido, la hora del resumen nocturno y una vista previa de lo que reciben los clientes.",
@@ -454,16 +465,20 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.section.language.description":
       "Define el idioma del panel y la dirección de toda la interfaz.",
     "settings.section.tax.label": "Impuesto",
-    "settings.section.tax.description": "Se aplica automáticamente a cada venta, factura y presupuesto.",
+    "settings.section.tax.description":
+      "Se aplica automáticamente a cada venta, factura y presupuesto.",
     "settings.section.billing.label": "Facturación y plan",
-    "settings.section.billing.description": "Tu uso actual y los planes disponibles.",
+    "settings.section.billing.description":
+      "Tu uso actual y los planes disponibles.",
     "settings.section.developer.label": "Desarrollador y API",
-    "settings.section.developer.description": "Claves API y webhooks reales para tus propias integraciones.",
+    "settings.section.developer.description":
+      "Claves API y webhooks reales para tus propias integraciones.",
     "settings.section.privacy.label": "Datos y privacidad",
     "settings.section.privacy.description":
       "Exporta todo o revisa un registro de los datos de clientes que se han borrado.",
     "settings.section.dangerZone.label": "Zona de peligro",
-    "settings.section.dangerZone.description": "Estas acciones son permanentes y no se pueden deshacer.",
+    "settings.section.dangerZone.description":
+      "Estas acciones son permanentes y no se pueden deshacer.",
 
     "settings.business.name": "Nombre del negocio",
     "settings.business.phone": "Número de teléfono",
@@ -476,7 +491,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "Vista previa de la plantilla",
     "settings.messages.template": "Plantilla",
     "settings.messages.language": "Idioma",
-    "settings.messages.translationPending": "Mostrando inglés — traducción pendiente",
+    "settings.messages.translationPending":
+      "Mostrando inglés — traducción pendiente",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "SMS",
     "channel.email": "Correo electrónico",
@@ -489,7 +505,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.tax.label": "Etiqueta del impuesto",
     "settings.tax.labelHint": 'Se muestra en los recibos, p. ej. "IVA".',
     "settings.tax.rate": "Tasa de impuesto",
-    "settings.tax.previewSentence": "En una venta de {{amount}}, {{label}} añade {{tax}}.",
+    "settings.tax.previewSentence":
+      "En una venta de {{amount}}, {{label}} añade {{tax}}.",
 
     "settings.billing.messagesThisMonth": "Mensajes este mes",
     "settings.billing.aiUsageThisMonth": "Uso de IA este mes",
@@ -550,16 +567,20 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.section.language.description":
       "Définit la langue du tableau de bord et le sens de toute l'interface.",
     "settings.section.tax.label": "Taxe",
-    "settings.section.tax.description": "Appliquée automatiquement à chaque vente, facture et devis.",
+    "settings.section.tax.description":
+      "Appliquée automatiquement à chaque vente, facture et devis.",
     "settings.section.billing.label": "Facturation et forfait",
-    "settings.section.billing.description": "Votre utilisation actuelle et les forfaits disponibles.",
+    "settings.section.billing.description":
+      "Votre utilisation actuelle et les forfaits disponibles.",
     "settings.section.developer.label": "Développeur et API",
-    "settings.section.developer.description": "Clés API et webhooks réels pour vos propres intégrations.",
+    "settings.section.developer.description":
+      "Clés API et webhooks réels pour vos propres intégrations.",
     "settings.section.privacy.label": "Données et confidentialité",
     "settings.section.privacy.description":
       "Exportez tout, ou consultez un registre des données clients supprimées.",
     "settings.section.dangerZone.label": "Zone de danger",
-    "settings.section.dangerZone.description": "Ces actions sont permanentes et irréversibles.",
+    "settings.section.dangerZone.description":
+      "Ces actions sont permanentes et irréversibles.",
 
     "settings.business.name": "Nom de l'entreprise",
     "settings.business.phone": "Numéro de téléphone",
@@ -572,7 +593,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "Aperçu du modèle",
     "settings.messages.template": "Modèle",
     "settings.messages.language": "Langue",
-    "settings.messages.translationPending": "Affichage en anglais — traduction en attente",
+    "settings.messages.translationPending":
+      "Affichage en anglais — traduction en attente",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "SMS",
     "channel.email": "E-mail",
@@ -583,9 +605,10 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "preview.newBooking": "Nouvelle réservation",
 
     "settings.tax.label": "Libellé de la taxe",
-    "settings.tax.labelHint": 'Affiché sur les reçus, ex. « TVA ».',
+    "settings.tax.labelHint": "Affiché sur les reçus, ex. « TVA ».",
     "settings.tax.rate": "Taux de taxe",
-    "settings.tax.previewSentence": "Sur une vente de {{amount}}, {{label}} ajoute {{tax}}.",
+    "settings.tax.previewSentence":
+      "Sur une vente de {{amount}}, {{label}} ajoute {{tax}}.",
 
     "settings.billing.messagesThisMonth": "Messages ce mois-ci",
     "settings.billing.aiUsageThisMonth": "Utilisation IA ce mois-ci",
@@ -594,7 +617,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.billing.downgrade": "Rétrograder",
     "settings.billing.usageOf": "sur",
     "settings.billing.perMonth": "/mois",
-    "settings.billing.quotaSummary": "{{count}} messages · {{users}} utilisateurs",
+    "settings.billing.quotaSummary":
+      "{{count}} messages · {{users}} utilisateurs",
 
     "settings.privacy.exportEverything": "Tout exporter",
     "settings.privacy.exportDescription":
@@ -637,21 +661,29 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "common.saving": "सहेजा जा रहा है…",
 
     "settings.section.business.label": "व्यवसाय प्रोफ़ाइल",
-    "settings.section.business.description": "रसीदों, बुकिंग पेजों और ग्राहक संदेशों पर दिखाया जाता है।",
+    "settings.section.business.description":
+      "रसीदों, बुकिंग पेजों और ग्राहक संदेशों पर दिखाया जाता है।",
     "settings.section.messages.label": "संदेश",
-    "settings.section.messages.description": "आपका पसंदीदा चैनल, रात्रि सारांश का समय, और ग्राहकों को मिलने वाले संदेश का पूर्वावलोकन।",
+    "settings.section.messages.description":
+      "आपका पसंदीदा चैनल, रात्रि सारांश का समय, और ग्राहकों को मिलने वाले संदेश का पूर्वावलोकन।",
     "settings.section.language.label": "भाषा और क्षेत्र",
-    "settings.section.language.description": "यह डैशबोर्ड की भाषा और पूरे इंटरफ़ेस की दिशा तय करता है।",
+    "settings.section.language.description":
+      "यह डैशबोर्ड की भाषा और पूरे इंटरफ़ेस की दिशा तय करता है।",
     "settings.section.tax.label": "टैक्स",
-    "settings.section.tax.description": "हर बिक्री, इनवॉइस और कोटेशन पर स्वतः लागू होता है।",
+    "settings.section.tax.description":
+      "हर बिक्री, इनवॉइस और कोटेशन पर स्वतः लागू होता है।",
     "settings.section.billing.label": "बिलिंग और प्लान",
-    "settings.section.billing.description": "आपका मौजूदा उपयोग और उपलब्ध प्लान।",
+    "settings.section.billing.description":
+      "आपका मौजूदा उपयोग और उपलब्ध प्लान।",
     "settings.section.developer.label": "डेवलपर और API",
-    "settings.section.developer.description": "आपकी अपनी इंटीग्रेशन के लिए असली API कीज़ और वेबहुक्स।",
+    "settings.section.developer.description":
+      "आपकी अपनी इंटीग्रेशन के लिए असली API कीज़ और वेबहुक्स।",
     "settings.section.privacy.label": "डेटा और गोपनीयता",
-    "settings.section.privacy.description": "सब कुछ निर्यात करें, या मिटाए गए ग्राहक डेटा का रिकॉर्ड देखें।",
+    "settings.section.privacy.description":
+      "सब कुछ निर्यात करें, या मिटाए गए ग्राहक डेटा का रिकॉर्ड देखें।",
     "settings.section.dangerZone.label": "खतरे का क्षेत्र",
-    "settings.section.dangerZone.description": "ये कार्रवाइयाँ स्थायी हैं और वापस नहीं ली जा सकतीं।",
+    "settings.section.dangerZone.description":
+      "ये कार्रवाइयाँ स्थायी हैं और वापस नहीं ली जा सकतीं।",
 
     "settings.business.name": "व्यवसाय का नाम",
     "settings.business.phone": "फ़ोन नंबर",
@@ -664,7 +696,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "टेम्पलेट पूर्वावलोकन",
     "settings.messages.template": "टेम्पलेट",
     "settings.messages.language": "भाषा",
-    "settings.messages.translationPending": "अंग्रेज़ी दिखाई जा रही है — अनुवाद लंबित",
+    "settings.messages.translationPending":
+      "अंग्रेज़ी दिखाई जा रही है — अनुवाद लंबित",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "SMS",
     "channel.email": "ईमेल",
@@ -677,7 +710,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.tax.label": "टैक्स लेबल",
     "settings.tax.labelHint": 'रसीदों पर दिखता है, जैसे "GST"।',
     "settings.tax.rate": "टैक्स दर",
-    "settings.tax.previewSentence": "{{amount}} की बिक्री पर, {{label}} {{tax}} जोड़ता है।",
+    "settings.tax.previewSentence":
+      "{{amount}} की बिक्री पर, {{label}} {{tax}} जोड़ता है।",
 
     "settings.billing.messagesThisMonth": "इस महीने के संदेश",
     "settings.billing.aiUsageThisMonth": "इस महीने AI उपयोग",
@@ -689,7 +723,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.billing.quotaSummary": "{{count}} संदेश · {{users}} उपयोगकर्ता",
 
     "settings.privacy.exportEverything": "सब कुछ निर्यात करें",
-    "settings.privacy.exportDescription": "हर बिक्री, ग्राहक, क्रेडिट प्रविष्टि और खर्च की एक ज़िप — केवल मालिक के लिए।",
+    "settings.privacy.exportDescription":
+      "हर बिक्री, ग्राहक, क्रेडिट प्रविष्टि और खर्च की एक ज़िप — केवल मालिक के लिए।",
     "settings.privacy.exportAccount": "खाता निर्यात करें",
     "settings.privacy.preparing": "तैयार किया जा रहा है…",
     "settings.privacy.erasureLog": "मिटाने का रिकॉर्ड",
@@ -728,21 +763,29 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "common.saving": "محفوظ ہو رہا ہے…",
 
     "settings.section.business.label": "بزنس پروفائل",
-    "settings.section.business.description": "رسیدوں، بکنگ صفحات اور کسٹمر پیغامات پر دکھایا جاتا ہے۔",
+    "settings.section.business.description":
+      "رسیدوں، بکنگ صفحات اور کسٹمر پیغامات پر دکھایا جاتا ہے۔",
     "settings.section.messages.label": "پیغامات",
-    "settings.section.messages.description": "آپ کا پسندیدہ چینل، رات کے خلاصے کا وقت، اور کسٹمرز کو ملنے والے پیغام کا پیش منظر۔",
+    "settings.section.messages.description":
+      "آپ کا پسندیدہ چینل، رات کے خلاصے کا وقت، اور کسٹمرز کو ملنے والے پیغام کا پیش منظر۔",
     "settings.section.language.label": "زبان اور علاقہ",
-    "settings.section.language.description": "یہ ڈیش بورڈ کی زبان اور پورے انٹرفیس کی سمت طے کرتا ہے۔",
+    "settings.section.language.description":
+      "یہ ڈیش بورڈ کی زبان اور پورے انٹرفیس کی سمت طے کرتا ہے۔",
     "settings.section.tax.label": "ٹیکس",
-    "settings.section.tax.description": "ہر فروخت، انوائس اور کوٹیشن پر خودکار طور پر لاگو ہوتا ہے۔",
+    "settings.section.tax.description":
+      "ہر فروخت، انوائس اور کوٹیشن پر خودکار طور پر لاگو ہوتا ہے۔",
     "settings.section.billing.label": "بلنگ اور پلان",
-    "settings.section.billing.description": "آپ کا موجودہ استعمال اور دستیاب پلانز۔",
+    "settings.section.billing.description":
+      "آپ کا موجودہ استعمال اور دستیاب پلانز۔",
     "settings.section.developer.label": "ڈیویلپر اور API",
-    "settings.section.developer.description": "آپ کے اپنے انضمام کے لیے حقیقی API کیز اور ویب ہکس۔",
+    "settings.section.developer.description":
+      "آپ کے اپنے انضمام کے لیے حقیقی API کیز اور ویب ہکس۔",
     "settings.section.privacy.label": "ڈیٹا اور رازداری",
-    "settings.section.privacy.description": "سب کچھ ایکسپورٹ کریں، یا مٹائے گئے کسٹمر ڈیٹا کا ریکارڈ دیکھیں۔",
+    "settings.section.privacy.description":
+      "سب کچھ ایکسپورٹ کریں، یا مٹائے گئے کسٹمر ڈیٹا کا ریکارڈ دیکھیں۔",
     "settings.section.dangerZone.label": "خطرے کا زون",
-    "settings.section.dangerZone.description": "یہ اقدامات مستقل ہیں اور واپس نہیں لیے جا سکتے۔",
+    "settings.section.dangerZone.description":
+      "یہ اقدامات مستقل ہیں اور واپس نہیں لیے جا سکتے۔",
 
     "settings.business.name": "بزنس کا نام",
     "settings.business.phone": "فون نمبر",
@@ -755,7 +798,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "ٹیمپلیٹ پیش منظر",
     "settings.messages.template": "ٹیمپلیٹ",
     "settings.messages.language": "زبان",
-    "settings.messages.translationPending": "انگریزی دکھائی جا رہی ہے — ترجمہ زیر التوا",
+    "settings.messages.translationPending":
+      "انگریزی دکھائی جا رہی ہے — ترجمہ زیر التوا",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "SMS",
     "channel.email": "ای میل",
@@ -768,7 +812,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.tax.label": "ٹیکس لیبل",
     "settings.tax.labelHint": '"GST" جیسے رسیدوں پر دکھایا جاتا ہے۔',
     "settings.tax.rate": "ٹیکس کی شرح",
-    "settings.tax.previewSentence": "{{amount}} کی سیل پر، {{label}} {{tax}} شامل کرتا ہے۔",
+    "settings.tax.previewSentence":
+      "{{amount}} کی سیل پر، {{label}} {{tax}} شامل کرتا ہے۔",
 
     "settings.billing.messagesThisMonth": "اس مہینے کے پیغامات",
     "settings.billing.aiUsageThisMonth": "اس مہینے AI استعمال",
@@ -780,7 +825,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.billing.quotaSummary": "{{count}} پیغامات · {{users}} صارفین",
 
     "settings.privacy.exportEverything": "سب کچھ ایکسپورٹ کریں",
-    "settings.privacy.exportDescription": "ہر فروخت، کسٹمر، کریڈٹ اندراج اور خرچ کی زپ — صرف مالک کے لیے۔",
+    "settings.privacy.exportDescription":
+      "ہر فروخت، کسٹمر، کریڈٹ اندراج اور خرچ کی زپ — صرف مالک کے لیے۔",
     "settings.privacy.exportAccount": "اکاؤنٹ ایکسپورٹ کریں",
     "settings.privacy.preparing": "تیار کیا جا رہا ہے…",
     "settings.privacy.erasureLog": "مٹانے کا ریکارڈ",
@@ -819,21 +865,28 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "common.saving": "جارٍ الحفظ…",
 
     "settings.section.business.label": "ملف النشاط التجاري",
-    "settings.section.business.description": "يظهر في الإيصالات وصفحات الحجز ورسائل العملاء.",
+    "settings.section.business.description":
+      "يظهر في الإيصالات وصفحات الحجز ورسائل العملاء.",
     "settings.section.messages.label": "الرسائل",
-    "settings.section.messages.description": "قناتك المفضلة، وقت الملخص الليلي، ومعاينة لما يستلمه العملاء فعليًا.",
+    "settings.section.messages.description":
+      "قناتك المفضلة، وقت الملخص الليلي، ومعاينة لما يستلمه العملاء فعليًا.",
     "settings.section.language.label": "اللغة والمنطقة",
-    "settings.section.language.description": "يحدد لغة لوحة التحكم واتجاه الواجهة بأكملها.",
+    "settings.section.language.description":
+      "يحدد لغة لوحة التحكم واتجاه الواجهة بأكملها.",
     "settings.section.tax.label": "الضريبة",
-    "settings.section.tax.description": "تُطبَّق تلقائيًا على كل عملية بيع وفاتورة وعرض سعر.",
+    "settings.section.tax.description":
+      "تُطبَّق تلقائيًا على كل عملية بيع وفاتورة وعرض سعر.",
     "settings.section.billing.label": "الفوترة والخطة",
     "settings.section.billing.description": "استخدامك الحالي والخطط المتاحة.",
     "settings.section.developer.label": "المطوّر وواجهة البرمجة",
-    "settings.section.developer.description": "مفاتيح API وخطافات ويب حقيقية لتكاملاتك الخاصة.",
+    "settings.section.developer.description":
+      "مفاتيح API وخطافات ويب حقيقية لتكاملاتك الخاصة.",
     "settings.section.privacy.label": "البيانات والخصوصية",
-    "settings.section.privacy.description": "صدّر كل شيء، أو راجع سجل بيانات العملاء التي تم حذفها.",
+    "settings.section.privacy.description":
+      "صدّر كل شيء، أو راجع سجل بيانات العملاء التي تم حذفها.",
     "settings.section.dangerZone.label": "منطقة الخطر",
-    "settings.section.dangerZone.description": "هذه الإجراءات دائمة ولا يمكن التراجع عنها.",
+    "settings.section.dangerZone.description":
+      "هذه الإجراءات دائمة ولا يمكن التراجع عنها.",
 
     "settings.business.name": "اسم النشاط التجاري",
     "settings.business.phone": "رقم الهاتف",
@@ -846,7 +899,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.messages.templatePreview": "معاينة القالب",
     "settings.messages.template": "القالب",
     "settings.messages.language": "اللغة",
-    "settings.messages.translationPending": "يتم عرض الإنجليزية — الترجمة قيد الإعداد",
+    "settings.messages.translationPending":
+      "يتم عرض الإنجليزية — الترجمة قيد الإعداد",
     "channel.whatsapp": "WhatsApp",
     "channel.sms": "الرسائل النصية",
     "channel.email": "البريد الإلكتروني",
@@ -859,7 +913,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.tax.label": "تسمية الضريبة",
     "settings.tax.labelHint": 'تظهر في الإيصالات، مثل "ضريبة القيمة المضافة".',
     "settings.tax.rate": "نسبة الضريبة",
-    "settings.tax.previewSentence": "في عملية بيع بقيمة {{amount}}، تضيف {{label}} {{tax}}.",
+    "settings.tax.previewSentence":
+      "في عملية بيع بقيمة {{amount}}، تضيف {{label}} {{tax}}.",
 
     "settings.billing.messagesThisMonth": "الرسائل هذا الشهر",
     "settings.billing.aiUsageThisMonth": "استخدام الذكاء الاصطناعي هذا الشهر",
@@ -871,7 +926,8 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "settings.billing.quotaSummary": "{{count}} رسالة · {{users}} مستخدمين",
 
     "settings.privacy.exportEverything": "تصدير كل شيء",
-    "settings.privacy.exportDescription": "ملف مضغوط لكل عملية بيع وعميل وإدخال ائتمان ومصروف — للمالك فقط.",
+    "settings.privacy.exportDescription":
+      "ملف مضغوط لكل عملية بيع وعميل وإدخال ائتمان ومصروف — للمالك فقط.",
     "settings.privacy.exportAccount": "تصدير الحساب",
     "settings.privacy.preparing": "جارٍ التحضير…",
     "settings.privacy.erasureLog": "سجل الحذف",
@@ -885,9 +941,14 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
   },
 };
 
-function interpolate(text: string, vars?: Record<string, string | number>): string {
+function interpolate(
+  text: string,
+  vars?: Record<string, string | number>,
+): string {
   if (!vars) return text;
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => String(vars[key] ?? `{{${key}}}`));
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) =>
+    String(vars[key] ?? `{{${key}}}`),
+  );
 }
 
 export function translate(
