@@ -17,6 +17,7 @@ describe('MetaAdLibraryService', () => {
   it('returns no ads and makes no call when the access token is not set', async () => {
     const service = new MetaAdLibraryService(config(undefined));
     await expect(service.fetchAds('123')).resolves.toEqual([]);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- jest mock, not a real method
     expect(mockedAxios.get).not.toHaveBeenCalled();
   });
 
