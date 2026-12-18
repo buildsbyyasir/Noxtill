@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
 import { randomUUID } from 'crypto';
+import axios from 'axios';
 import { CreditsService, Reservation } from '../usage/credits.service';
 import {
   BAND_CREDITS,
@@ -15,8 +15,10 @@ import type {
   CreateMessageParams,
   CreateMessageResult,
 } from './ai-message.types';
+import { DEFAULT_MAX_TOKENS } from './routing/providers/provider.types';
 import { AiRouterService, RouteMeta } from './routing/ai-router.service';
-import { costUsd } from './routing/ai-routing.config';
+import { costUsd, routeConfig } from './routing/ai-routing.config';
+import { resolveRoute } from './routing/ai-operations';
 import { buildDataPrompt, looksLikeInjection } from './untrusted-data';
 import {
   AI_ERROR_CODES,
@@ -24,7 +26,61 @@ import {
   KIND_TO_FEATURE,
   RATE_LIMIT_WINDOW_MS,
 } from './ai-infra.constants';
+import { SPECIALIST_AGENT_BUDGETS } from './specialist-agent-budgets.constants';
 import { Prisma } from '@prisma/client';
+import type { PolicyKey } from '../common/policies/policies.constants';
+import { resolvePolicies } from '../common/policies/policies.service';
+import { describeAiProviderFailure } from './ai-provider-error.util';
+
+/** The primary and fallback models a kind's route can answer with. */
+function routeModels(kind: string): string[] {
+  const cfg = routeConfig(resolveRoute(kind).route);
+  return [cfg.primary.model, ...(cfg.fallback ? [cfg.fallback.model] : [])];
+}
+
+/**
+ * Reserve a conservative maximum cost before a specialist request starts. UTF-8 bytes of the
+ * complete serialized conversation (including tool-use/tool-result blocks) and tool schemas
+ * bound input size; the fixed allowance covers message framing. This keeps read-only tool loops
+ * inside the same specialist budget instead of bypassing it or rejecting their second turn.
+ */
+function specialistRequestReservation(
+  params: CreateMessageParams,
+  kind: string,
+): {
+  maximumCostUsd: number;
+  inputBytes: number;
+} {
+  let serializedInput: string;
+  try {
+    serializedInput = JSON.stringify({
+      system: params.system ?? '',
+      messages: params.messages,
+      tools: params.tools ?? [],
+    });
+  } catch {
+    throw new AppException(
+      'SPECIALIST_AGENT_INPUT_SIZE_UNAVAILABLE',
+      'This specialist request could not be measured safely and was not sent to the AI provider.',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  const inputBytes = Buffer.byteLength(serializedInput, 'utf8');
+  const inputTokenUpperBound = inputBytes + 256;
+  const maxOutputTokens = params.maxTokens ?? DEFAULT_MAX_TOKENS;
+  return {
+    // Priced at the dearer of the route's primary and fallback models, so a failover can
+    // never spend more than the reservation the specialist budget approved.
+    maximumCostUsd: Number(
+      Math.max(
+        ...routeModels(kind).map((model) =>
+          costUsd(model, inputTokenUpperBound, maxOutputTokens),
+        ),
+      ).toFixed(6),
+    ),
+    inputBytes,
+  };
+}
 
 /**
  * Shared AI infra (BE-075) — every AI feature in the product (what-if,
@@ -276,6 +332,7 @@ export class AiInfraService {
     await this.checkGuardrails(businessId, 'generate_image');
     const reservation = await this.reserveCredits(businessId, 'generate_image');
 
+    const providerStartedAt = Date.now();
     let response: { data: { data: { url: string }[] } };
     try {
       response = await axios.post<{ data: { url: string }[] }>(
@@ -289,6 +346,14 @@ export class AiInfraService {
       );
     } catch (error) {
       await this.releaseCredits(reservation, 'provider_error');
+      await this.logProviderFailure(
+        businessId,
+        'generate_image',
+        Math.max(0, Date.now() - providerStartedAt),
+        undefined,
+        undefined,
+        describeAiProviderFailure(error).code,
+      ).catch(() => undefined);
       throw error;
     }
     // A flat-priced image: the reserved amount is the actual amount.
@@ -301,6 +366,8 @@ export class AiInfraService {
         inputTokens: 0,
         outputTokens: 0,
         estimatedCostUsd: IMAGE_GENERATION_COST_USD,
+        providerLatencyMs: Math.max(0, Date.now() - providerStartedAt),
+        providerCallSucceeded: true,
       },
     });
 
@@ -314,8 +381,84 @@ export class AiInfraService {
     params: CreateMessageParams,
     toolCalls?: unknown,
     voiceAgentVersionId?: string,
+    specialistAgentRunId?: string,
   ): Promise<CreateMessageResult> {
     await this.checkGuardrails(businessId, kind);
+    let specialistRequestId: string | undefined;
+    if (
+      !specialistAgentRunId &&
+      Object.values(SPECIALIST_AGENT_BUDGETS).some(
+        (agentLimit) => agentLimit.kind === kind,
+      )
+    ) {
+      throw new AppException(
+        'SPECIALIST_AGENT_RUN_REQUIRED',
+        'Specialist AI requests must be attached to their persisted run.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (specialistAgentRunId) {
+      const run = businessId
+        ? await this.prisma.specialistAgentRun.findFirst({
+            where: { id: specialistAgentRunId, businessId },
+            select: {
+              id: true,
+              agentKey: true,
+              agentVersion: true,
+              agentConfigVersion: true,
+              moduleId: true,
+            },
+          })
+        : null;
+      if (!run) {
+        throw new AppException(
+          'SPECIALIST_AGENT_RUN_NOT_FOUND',
+          'AI usage can only be attached to a specialist run in the same business.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      const agentLimit = SPECIALIST_AGENT_BUDGETS[run.agentKey];
+      if (!agentLimit) {
+        throw new AppException(
+          'SPECIALIST_AGENT_KEY_UNSUPPORTED',
+          'AI usage is not enabled for this specialist agent type.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (kind !== agentLimit.kind) {
+        throw new AppException(
+          'SPECIALIST_AGENT_KIND_MISMATCH',
+          'The AI request type does not match its specialist agent run.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const requestReservation = specialistRequestReservation(params, kind);
+      try {
+        specialistRequestId = await this.reserveSpecialistAgentRequest(
+          businessId!,
+          specialistAgentRunId,
+          run.agentKey,
+          agentLimit,
+          requestReservation.maximumCostUsd,
+          params.maxTokens ?? DEFAULT_MAX_TOKENS,
+          requestReservation.inputBytes,
+        );
+      } catch (error) {
+        const limitCode = this.specialistBudgetLimitCode(error);
+        if (limitCode) {
+          await this.recordSpecialistBudgetLimitEvent({
+            businessId: businessId!,
+            runId: run.id,
+            agentKey: run.agentKey,
+            moduleId: run.moduleId,
+            agentVersion: run.agentVersion,
+            agentConfigVersion: run.agentConfigVersion,
+            limitCode,
+          });
+        }
+        throw error;
+      }
+    }
     if (businessId && voiceAgentVersionId) {
       const version = await this.prisma.voiceAiAgentVersion.findFirst({
         where: { id: voiceAgentVersionId, businessId },
@@ -336,16 +479,46 @@ export class AiInfraService {
           budget,
         );
     }
-    const reservation = await this.reserveCredits(
-      businessId,
-      kind,
-      voiceAgentVersionId,
-    );
+    let reservation: Reservation | null;
+    try {
+      reservation = await this.reserveCredits(
+        businessId,
+        kind,
+        voiceAgentVersionId,
+      );
+    } catch (error) {
+      if (specialistRequestId) {
+        await this.prisma.specialistAgentAiRequest
+          .update({
+            where: { id: specialistRequestId },
+            data: { state: 'provider_failed', finishedAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
+      throw error;
+    }
     let result: CreateMessageResult & { meta: RouteMeta };
+    const providerStartedAt = Date.now();
     try {
       result = await this.router.run(kind, params);
     } catch (error) {
       await this.releaseCredits(reservation, 'provider_error');
+      await this.logProviderFailure(
+        businessId,
+        kind,
+        Math.max(0, Date.now() - providerStartedAt),
+        voiceAgentVersionId,
+        specialistAgentRunId,
+        describeAiProviderFailure(error).code,
+      ).catch(() => undefined);
+      if (specialistRequestId) {
+        await this.prisma.specialistAgentAiRequest
+          .update({
+            where: { id: specialistRequestId },
+            data: { state: 'provider_failed', finishedAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
       throw error;
     }
     await this.recordUsage(
@@ -356,8 +529,239 @@ export class AiInfraService {
       voiceAgentVersionId,
       reservation,
       result.meta,
+      specialistAgentRunId,
+      Math.max(0, Date.now() - providerStartedAt),
     );
+    if (specialistRequestId) {
+      await this.prisma.specialistAgentAiRequest.update({
+        where: { id: specialistRequestId },
+        data: { state: 'provider_completed', finishedAt: new Date() },
+      });
+    }
     return result;
+  }
+
+  /**
+   * Reserve the per-run and monthly request slots in a serialized business-scoped transaction.
+   * Reservations count even if a provider call fails or the process exits before it can be finalized.
+   */
+  private async reserveSpecialistAgentRequest(
+    businessId: string,
+    runId: string,
+    agentKey: string,
+    agentLimit: {
+      policy: PolicyKey;
+      spendPolicy: PolicyKey;
+      label: string;
+      kind: string;
+    },
+    reservedCostUsd: number,
+    requestedMaxOutputTokens: number,
+    requestedInputBytes: number,
+  ): Promise<string> {
+    const now = new Date();
+    const monthStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM businesses WHERE id = ${businessId} FOR UPDATE
+      `;
+      const business = await tx.business.findUnique({
+        where: { id: businessId },
+        select: { policies: true },
+      });
+      if (!business) {
+        throw new AppException(
+          'SPECIALIST_AGENT_BUSINESS_NOT_FOUND',
+          'The business for this agent request could not be found.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      const policies = resolvePolicies(business);
+      const maxOutputTokensPerRequest = policies.num(
+        'agents.specialistMaxOutputTokensPerRequest',
+      );
+      if (
+        maxOutputTokensPerRequest !== null &&
+        requestedMaxOutputTokens > maxOutputTokensPerRequest
+      ) {
+        throw new AppException(
+          'SPECIALIST_AGENT_OUTPUT_TOKEN_LIMIT_REACHED',
+          `This specialist request asks for ${requestedMaxOutputTokens} output tokens, above the configured limit (${maxOutputTokensPerRequest}). Lower the request or raise the limit in Settings → AI & Governance.`,
+          HttpStatus.FORBIDDEN,
+        );
+      }
+      const maxInputBytesPerRequest = policies.num(
+        'agents.specialistMaxInputBytesPerRequest',
+      );
+      if (
+        maxInputBytesPerRequest !== null &&
+        requestedInputBytes > maxInputBytesPerRequest
+      ) {
+        throw new AppException(
+          'SPECIALIST_AGENT_INPUT_SIZE_LIMIT_REACHED',
+          `This specialist request contains ${requestedInputBytes.toLocaleString('en-US')} serialized input bytes, above the configured limit (${maxInputBytesPerRequest.toLocaleString('en-US')}). Reduce the request or raise the limit in Settings → AI & Governance.`,
+          HttpStatus.FORBIDDEN,
+        );
+      }
+      const perRunLimit = policies.num(
+        'agents.specialistMaxProviderRequestsPerRun',
+      );
+      const requestsThisRun = await tx.specialistAgentAiRequest.count({
+        where: { businessId, runId },
+      });
+      if (perRunLimit !== null && requestsThisRun >= perRunLimit) {
+        throw new AppException(
+          'SPECIALIST_AGENT_RUN_REQUEST_LIMIT_REACHED',
+          `This specialist run has reached its AI provider request limit (${perRunLimit}). Start a new review or raise the limit in Settings → AI & Governance.`,
+          HttpStatus.FORBIDDEN,
+        );
+      }
+
+      const limit = policies.num(agentLimit.policy);
+      const used = await tx.specialistAgentAiRequest.count({
+        where: {
+          businessId,
+          agentKey,
+          createdAt: { gte: monthStart },
+        },
+      });
+      if (limit !== null && used >= limit) {
+        throw new AppException(
+          'SPECIALIST_AGENT_MONTHLY_REQUEST_LIMIT_REACHED',
+          `${agentLimit.label} has reached its monthly AI request limit (${limit}). Raise it in Settings → AI & Governance or wait until the next UTC month.`,
+          HttpStatus.FORBIDDEN,
+        );
+      }
+
+      const spendLimit = policies.num(agentLimit.spendPolicy);
+      if (spendLimit !== null) {
+        const [logged, outstanding] = await Promise.all([
+          tx.aiCallLog.aggregate({
+            where: {
+              businessId,
+              kind: agentLimit.kind,
+              createdAt: { gte: monthStart },
+            },
+            _sum: { estimatedCostUsd: true },
+          }),
+          tx.specialistAgentAiRequest.aggregate({
+            where: {
+              businessId,
+              agentKey,
+              createdAt: { gte: monthStart },
+              state: { in: ['reserved', 'provider_failed'] },
+            },
+            _sum: { reservedCostUsd: true },
+          }),
+        ]);
+        const estimatedUsedUsd =
+          // Logged rows carry the routed model's real price, not a single-model estimate.
+          Number(logged._sum.estimatedCostUsd ?? 0) +
+          Number(outstanding._sum.reservedCostUsd ?? 0);
+        if (estimatedUsedUsd + reservedCostUsd > spendLimit + 1e-9) {
+          throw new AppException(
+            'SPECIALIST_AGENT_MONTHLY_BUDGET_REACHED',
+            `${agentLimit.label} would exceed its monthly estimated AI spend budget ($${spendLimit.toFixed(2)}). Raise it in Settings → AI & Governance or wait until the next UTC month.`,
+            HttpStatus.FORBIDDEN,
+          );
+        }
+      }
+
+      const reservation = await tx.specialistAgentAiRequest.create({
+        data: {
+          businessId,
+          runId,
+          agentKey,
+          state: 'reserved',
+          reservedCostUsd,
+        },
+        select: { id: true },
+      });
+      return reservation.id;
+    });
+  }
+
+  /**
+   * Store one redacted, durable budget event per agent and UTC month. It is written after the
+   * reservation transaction rolls back, so the denial evidence survives the typed refusal.
+   */
+  private specialistBudgetLimitCode(error: unknown): string | null {
+    if (!(error instanceof AppException)) return null;
+    const response = error.getResponse();
+    if (!response || typeof response !== 'object' || !('code' in response))
+      return null;
+    const code = response.code;
+    return typeof code === 'string' &&
+      [
+        'SPECIALIST_AGENT_RUN_REQUEST_LIMIT_REACHED',
+        'SPECIALIST_AGENT_MONTHLY_REQUEST_LIMIT_REACHED',
+        'SPECIALIST_AGENT_MONTHLY_BUDGET_REACHED',
+      ].includes(code)
+      ? code
+      : null;
+  }
+
+  private async recordSpecialistBudgetLimitEvent(input: {
+    businessId: string;
+    runId: string;
+    agentKey: string;
+    moduleId: string;
+    agentVersion: string;
+    agentConfigVersion: number | null;
+    limitCode: string;
+  }): Promise<void> {
+    const occurredAt = new Date();
+    const month = `${occurredAt.getUTCFullYear()}-${String(
+      occurredAt.getUTCMonth() + 1,
+    ).padStart(2, '0')}`;
+    const eventId = randomUUID();
+    const budgetScopeId = `${input.agentKey}:${input.limitCode}:${month}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM businesses WHERE id = ${input.businessId} FOR UPDATE
+      `;
+      const existing = await tx.auditLog.findFirst({
+        where: {
+          businessId: input.businessId,
+          action: 'agent.budget.limit_reached',
+          entity: 'SpecialistAgentBudget',
+          entityId: budgetScopeId,
+        },
+        select: { id: true },
+      });
+      if (existing) return;
+
+      await tx.auditLog.create({
+        data: {
+          id: eventId,
+          businessId: input.businessId,
+          action: 'agent.budget.limit_reached',
+          entity: 'SpecialistAgentBudget',
+          entityId: budgetScopeId,
+          createdAt: occurredAt,
+          after: {
+            event_id: eventId,
+            event_name: 'agent.budget.limit_reached',
+            occurred_at: occurredAt.toISOString(),
+            source_module: input.moduleId,
+            entity_id: input.runId,
+            entity_version:
+              input.agentConfigVersion === null
+                ? input.agentVersion
+                : String(input.agentConfigVersion),
+            schema_version: 1,
+            correlation_id: input.runId,
+            agent_key: input.agentKey,
+            limit_code: input.limitCode,
+          },
+        },
+      });
+    });
   }
 
   /**
@@ -414,6 +818,8 @@ export class AiInfraService {
     reservation?: Reservation | null,
     /** Which route/provider/model answered (from `AiRouterService`) — written to `ai_usage`. */
     route?: RouteMeta,
+    specialistAgentRunId?: string,
+    providerLatencyMs?: number,
   ): Promise<void> {
     await this.logCall(
       businessId,
@@ -422,6 +828,8 @@ export class AiInfraService {
       toolCalls,
       voiceAgentVersionId,
       route,
+      specialistAgentRunId,
+      providerLatencyMs,
     );
     await this.commitCredits(
       reservation,
@@ -475,6 +883,8 @@ export class AiInfraService {
     toolCalls?: unknown,
     voiceAgentVersionId?: string,
     route?: RouteMeta,
+    specialistAgentRunId?: string,
+    providerLatencyMs?: number,
   ): Promise<void> {
     const model = route?.model ?? result.model ?? 'unknown';
     const provider = route?.provider ?? result.provider ?? 'unknown';
@@ -496,6 +906,9 @@ export class AiInfraService {
         estimatedCostUsd: cost,
         toolCalls: toolCalls as Prisma.InputJsonValue,
         voiceAgentVersionId,
+        specialistAgentRunId,
+        providerLatencyMs,
+        providerCallSucceeded: true,
       },
     });
     // Spec §5.5 — one ai_usage row per successful routed call.
@@ -536,5 +949,29 @@ export class AiInfraService {
         },
       });
     }
+  }
+
+  private async logProviderFailure(
+    businessId: string | undefined,
+    kind: string,
+    providerLatencyMs: number,
+    voiceAgentVersionId?: string,
+    specialistAgentRunId?: string,
+    providerFailureCode?: string,
+  ): Promise<void> {
+    await this.prisma.aiCallLog.create({
+      data: {
+        businessId,
+        kind,
+        inputTokens: 0,
+        outputTokens: 0,
+        estimatedCostUsd: 0,
+        providerLatencyMs,
+        providerCallSucceeded: false,
+        providerFailureCode,
+        voiceAgentVersionId,
+        specialistAgentRunId,
+      },
+    });
   }
 }

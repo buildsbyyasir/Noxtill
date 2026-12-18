@@ -82,6 +82,7 @@ describe('EmailCampaignsService (BE-083)', () => {
         name: 'Has Email',
         phone: `+1601${Date.now()}`,
         email: 'has-email@example.com',
+        consentMarketing: true,
       },
     });
     await prisma.customer.create({
@@ -292,6 +293,7 @@ describe('EmailCampaignsService (BE-083)', () => {
           name: 'Probe Person',
           phone: `+1603${Date.now()}${Math.round(Math.random() * 1000)}`,
           email: probe,
+          consentMarketing: true,
         },
       });
       const segment = await prisma.segment.create({

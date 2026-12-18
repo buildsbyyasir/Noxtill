@@ -34,8 +34,13 @@ function buildHeaders(): Headers {
   return headers;
 }
 
-function postChat(message: string, conversationId: string | undefined, signal?: AbortSignal): Promise<Response> {
-  return fetch(`${BASE_URL}/assistant/chat`, { credentials: "include",
+function postChat(
+  message: string,
+  conversationId: string | undefined,
+  signal?: AbortSignal,
+): Promise<Response> {
+  return fetch(`${BASE_URL}/assistant/chat`, {
+    credentials: "include",
     method: "POST",
     headers: buildHeaders(),
     body: JSON.stringify({ message, conversationId }),
@@ -52,10 +57,16 @@ function dispatchFrame(frame: string, handlers: StreamHandlers): void {
   }
   if (!dataLine) return;
 
-  const data = JSON.parse(dataLine) as { text?: string; message?: string } & Partial<AssistantChatResult>;
+  const data = JSON.parse(dataLine) as {
+    text?: string;
+    message?: string;
+  } & Partial<AssistantChatResult>;
   if (eventName === "delta" && data.text) handlers.onDelta(data.text);
   else if (eventName === "done") handlers.onDone(data as AssistantChatResult);
-  else if (eventName === "error") handlers.onError(data.message ?? "Something went wrong — please try again.");
+  else if (eventName === "error")
+    handlers.onError(
+      data.message ?? "Something went wrong — please try again.",
+    );
 }
 
 /**
@@ -141,12 +152,18 @@ export interface AssistantConversationDetail {
   updatedAt: string;
 }
 
-export function fetchAssistantConversations(): Promise<AssistantConversationSummary[]> {
+export function fetchAssistantConversations(): Promise<
+  AssistantConversationSummary[]
+> {
   return apiFetch<AssistantConversationSummary[]>("/assistant/conversations");
 }
 
-export function fetchAssistantConversation(id: string): Promise<AssistantConversationDetail> {
-  return apiFetch<AssistantConversationDetail>(`/assistant/conversations/${id}`);
+export function fetchAssistantConversation(
+  id: string,
+): Promise<AssistantConversationDetail> {
+  return apiFetch<AssistantConversationDetail>(
+    `/assistant/conversations/${id}`,
+  );
 }
 
 // --- Chat attachments (read-only file-to-text) ---
@@ -162,10 +179,15 @@ export interface ExtractedAttachment {
 
 /** POST /assistant/attachments — reads a PDF, Word doc, CSV/text file or photo into plain text.
  * Nothing is written to any business table; the caller prepends the text to their next chat question. */
-export function extractAssistantAttachment(file: File): Promise<ExtractedAttachment> {
+export function extractAssistantAttachment(
+  file: File,
+): Promise<ExtractedAttachment> {
   const formData = new FormData();
   formData.append("file", file);
-  return apiFetch<ExtractedAttachment>("/assistant/attachments", { method: "POST", body: formData });
+  return apiFetch<ExtractedAttachment>("/assistant/attachments", {
+    method: "POST",
+    body: formData,
+  });
 }
 
 // --- Reports (real one-page PDF per Q&A turn) ---
@@ -179,7 +201,9 @@ export interface GenerateReportInput {
 
 /** POST /assistant/report — a real PDF built from exactly the tool trace and sources this answer
  * already carried, uploaded and returned as a signed, downloadable URL. */
-export function generateAssistantReport(input: GenerateReportInput): Promise<{ url: string }> {
+export function generateAssistantReport(
+  input: GenerateReportInput,
+): Promise<{ url: string }> {
   return apiFetch<{ url: string }>("/assistant/report", {
     method: "POST",
     body: JSON.stringify(input),
@@ -225,10 +249,18 @@ export function fetchAssistantHistory(): Promise<HistoryRow[]> {
   return apiFetch<HistoryRow[]>("/assistant/history");
 }
 
-export function fetchHistoryDetail(kind: HistoryKind, id: string): Promise<AssistantConversationDetail | HelpQueryDetail | VoiceCommandDetail> {
+export function fetchHistoryDetail(
+  kind: HistoryKind,
+  id: string,
+): Promise<AssistantConversationDetail | HelpQueryDetail | VoiceCommandDetail> {
   return apiFetch(`/assistant/history/${kind}/${id}`);
 }
 
-export function deleteHistoryEntry(kind: HistoryKind, id: string): Promise<void> {
-  return apiFetch<void>(`/assistant/history/${kind}/${id}`, { method: "DELETE" });
+export function deleteHistoryEntry(
+  kind: HistoryKind,
+  id: string,
+): Promise<void> {
+  return apiFetch<void>(`/assistant/history/${kind}/${id}`, {
+    method: "DELETE",
+  });
 }

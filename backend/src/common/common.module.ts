@@ -15,6 +15,9 @@ import { PoliciesService } from './policies/policies.service';
 import { SubscriptionStateGuard } from '../usage/subscription-state.guard';
 import { SecurityEventsService } from './security/security-events.service';
 import { PlatformAccessGuard } from './security/platform-access.guard';
+import { SpecialistAgentPolicyService } from './agents/specialist-agent-policy.service';
+import { SpecialistAgentToolGatewayService } from './agents/specialist-agent-tool-gateway.service';
+import { BusinessModulesModule } from '../business-modules/business-modules.module';
 
 /**
  * Wires the global request pipeline in guard-execution order (BE-006/008/009/013/UPD-BE-035):
@@ -32,6 +35,7 @@ import { PlatformAccessGuard } from './security/platform-access.guard';
   // Per business (or IP when anonymous). API_RATE_LIMIT_PER_MINUTE overrides the default 120,
   // e.g. for a capacity test environment; unset keeps the existing limit.
   imports: [
+    BusinessModulesModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
@@ -44,6 +48,8 @@ import { PlatformAccessGuard } from './security/platform-access.guard';
     WebhookIdempotencyService,
     CapabilitiesService,
     PoliciesService,
+    SpecialistAgentPolicyService,
+    SpecialistAgentToolGatewayService,
     ApiKeyAuthService,
     SecurityEventsService,
     { provide: APP_GUARD, useClass: BusinessThrottlerGuard },
@@ -60,6 +66,8 @@ import { PlatformAccessGuard } from './security/platform-access.guard';
     WebhookIdempotencyService,
     CapabilitiesService,
     PoliciesService,
+    SpecialistAgentPolicyService,
+    SpecialistAgentToolGatewayService,
     ApiKeyAuthService,
     SecurityEventsService,
   ],
