@@ -179,6 +179,16 @@ export class WebhookEventsProcessor extends WorkerHost {
             MessageStatus: string;
           },
         );
+      case 'twilio-inbound':
+        return this.handleTwilioInbound(
+          job.data as {
+            id?: string;
+            from?: string;
+            to?: string;
+            text?: string;
+            numMedia?: string;
+          },
+        );
       case 'telnyx-inbound':
         return this.handleTelnyxInbound(
           job.data as {
@@ -334,6 +344,43 @@ export class WebhookEventsProcessor extends WorkerHost {
     const providerRef = body.MessageSid ?? body.SmsSid;
     if (!mapped || !providerRef) return;
     await this.applyProviderStatus(providerRef, MessageChannel.sms, mapped);
+  }
+
+  /**
+   * Twilio inbound SMS/MMS, or WhatsApp when the sender reads "whatsapp:+…". Same customer
+   * matching as the other inbound channels: an unknown or ambiguous sender is not filed under any
+   * business.
+   */
+  private async handleTwilioInbound(message: {
+    id?: string;
+    from?: string;
+    to?: string;
+    text?: string;
+    numMedia?: string;
+  }): Promise<void> {
+    const rawFrom = message.from?.trim();
+    if (!rawFrom) return;
+    const isWhatsapp = /^whatsapp:/i.test(rawFrom);
+    const from = rawFrom.replace(/^whatsapp:/i, '');
+    if (!from) return;
+    const customer = await this.resolveInboundCustomer(from);
+    if (!customer) return;
+    if (isWhatsapp) {
+      await this.whatsappWindow.refresh(customer.businessId, customer.id);
+    }
+    const text = message.text?.trim()
+      ? message.text
+      : Number(message.numMedia) > 0
+        ? '(photo or file with no text)'
+        : '(message with no text)';
+    await this.inbox.ingest({
+      businessId: customer.businessId,
+      channel: isWhatsapp ? 'whatsapp' : 'sms',
+      contactHandle: phoneHandle(from),
+      text,
+      externalKey: message.id ? `twilio:${message.id}` : undefined,
+      customerId: customer.id,
+    });
   }
 
   private async handleTelnyxInbound(message: {
