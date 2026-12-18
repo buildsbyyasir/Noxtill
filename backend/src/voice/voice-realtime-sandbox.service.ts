@@ -45,7 +45,7 @@ export class VoiceRealtimeSandboxService {
     if (!key)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'OpenAI Realtime is not configured on the server.',
+        'Live voice is not set up on the server.',
       );
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
@@ -152,7 +152,7 @@ export class VoiceRealtimeSandboxService {
                   ? 'AI_CREDIT_BALANCE_TOO_LOW'
                   : 'VOICE_REALTIME_TEST_FAILED',
                 quota
-                  ? 'OpenAI credit balance is too low for the realtime sandbox test.'
+                  ? 'The live voice service is out of credit for this test.'
                   : 'The realtime provider rejected the sandbox test. Check provider access and model configuration.',
               ),
             );
@@ -269,14 +269,14 @@ export class VoiceRealtimeSandboxService {
     if (!(VOICE_REALTIME_VOICES as readonly string[]).includes(voice))
       throw this.failure(
         'VOICE_REALTIME_VOICE_INVALID',
-        'Choose a supported OpenAI Realtime voice.',
+        'Choose a supported live voice.',
       );
     await this.ai.checkGuardrails(businessId, 'voice_entry');
     const key = this.config.get<string>('OPENAI_API_KEY');
     if (!key)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'OpenAI Realtime is not configured on the server.',
+        'Live voice is not set up on the server.',
       );
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
@@ -322,7 +322,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_PREVIEW_TIMEOUT',
-              'OpenAI Realtime did not finish the voice preview in time.',
+              'The live voice did not finish the voice preview in time.',
             ),
           ),
         15000,
@@ -399,8 +399,8 @@ export class VoiceRealtimeSandboxService {
                   ? 'AI_CREDIT_BALANCE_TOO_LOW'
                   : 'VOICE_REALTIME_PREVIEW_FAILED',
                 quota
-                  ? 'OpenAI credit balance is too low for the voice preview.'
-                  : 'OpenAI Realtime could not generate this voice preview.',
+                  ? 'The live voice service is out of credit for the voice preview.'
+                  : 'The live voice could not generate this voice preview.',
               ),
             );
           } else if (event.type === 'response.done' && event.response) {
@@ -421,7 +421,7 @@ export class VoiceRealtimeSandboxService {
               finish(
                 this.failure(
                   'VOICE_REALTIME_PREVIEW_UNVERIFIED',
-                  'OpenAI did not return completed audio and priced token usage; the preview was not returned.',
+                  'The live voice did not return completed audio and priced usage; the preview was not returned.',
                 ),
               );
               return;
@@ -503,7 +503,7 @@ export class VoiceRealtimeSandboxService {
         finish(
           this.failure(
             'VOICE_REALTIME_PREVIEW_UNAVAILABLE',
-            'OpenAI Realtime could not be reached for the voice preview.',
+            'The live voice could not be reached for the voice preview.',
           ),
         ),
       );
@@ -512,7 +512,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_PREVIEW_DISCONNECTED',
-              'OpenAI Realtime disconnected before completing the voice preview.',
+              'The live voice disconnected before completing the voice preview.',
             ),
           );
       });

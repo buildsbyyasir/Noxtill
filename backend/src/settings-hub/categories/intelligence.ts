@@ -748,7 +748,7 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
               kind: 'number',
               label: 'Caller hold-queue wait limit',
               description:
-                'When set, calls that request a person and cannot connect enter Twilio’s real hold queue. At this many seconds, the configured overflow action runs. Empty keeps the current immediate follow-up behavior.',
+                'When set, calls that request a person and cannot connect enter the real hold queue. At this many seconds, the configured overflow action runs. Empty keeps the current immediate follow-up behavior.',
               risk: 'Medium',
               requires: CAPABILITIES.VOICE_MANAGE,
               format: (n) => `${n} seconds`,

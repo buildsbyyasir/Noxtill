@@ -446,7 +446,8 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
         const blocked = await prisma.phoneCall.findUniqueOrThrow({
           where: { callSid: blockedSid },
         });
-        expect(xml).toContain('automated assistant is unavailable');
+        expect(xml).toContain('I will connect you with the team.');
+        expect(xml).not.toContain('automated');
         expect(xml).toContain('<Hangup/>');
         expect(xml).not.toContain('<Gather');
         expect(blocked).toMatchObject({
@@ -656,11 +657,9 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
         '+14155550101',
         '+15559990000',
       );
-      // The published policy's own disclosure is used because it really names the automation,
-      // after the business-name greeting.
-      expect(xml).toContain(
-        'Thank you for calling Voice Call Test Biz. You are speaking with an automated assistant.',
-      );
+      // The business's greeting only: no platform identity line, even from the policy pack.
+      expect(xml).toContain('Thank you for calling Voice Call Test Biz.');
+      expect(xml).not.toContain('automated assistant');
       expect(xml).toContain('Press 1 to agree');
       expect(xml).toContain('<Gather');
       expect(xml).not.toContain('<Record');
@@ -683,7 +682,7 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
       );
       expect(xml).not.toContain('<Gather');
       expect(xml).not.toContain('<Record');
-      expect(xml).toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
+      expect(xml).not.toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
       expect(xml).toContain('Recording is not configured for your region');
       expect(xml).toContain('No message was recorded');
       const call = await prisma.phoneCall.findUniqueOrThrow({
@@ -1275,7 +1274,7 @@ describe('VoiceCallService (UPD-BE-057/058/059)', () => {
           callSid,
           'https://api.twilio.com/recordings/RE-provider-failure',
         );
-        expect(xml).toContain('automated assistant is unavailable');
+        expect(xml).toContain('can&apos;t help with that right now');
         expect(xml).toContain('<Hangup/>');
         expect(xml).not.toContain('<Record');
         expect(xml).not.toContain('sk-test-private-value');

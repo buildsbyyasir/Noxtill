@@ -184,6 +184,7 @@ interface PublishedVoiceAiAgent {
     purpose?: string;
     voiceStyle?: string;
     instructions?: string;
+    dialogue?: { greeting?: string };
     escalationGuidance?: string;
     languages?: string[];
     toolPermissions?: string[];
@@ -417,6 +418,10 @@ export class VoiceCallService {
       : null;
     const agentControls = (admissionVersion?.config ??
       {}) as VoiceAgentControls;
+    // The business's own opening line from its published receptionist prompt, if it wrote one.
+    const ownGreeting =
+      (admissionVersion?.config as { dialogue?: { greeting?: string } } | null)
+        ?.dialogue?.greeting ?? null;
     let agentDeclineReason = activeAgent
       ? voiceAgentAdmissionReason(agentControls, callSid, 'inbound')
       : null;
@@ -586,7 +591,7 @@ export class VoiceCallService {
       await this.meters?.releaseHold(usageHoldId, 'call not handled by AI');
     }
     if (call.quotaRejectedAt || agentDeclineReason) {
-      const reply = `${inboundGreeting(business.name)} The automated assistant is unavailable right now. I will try to connect you with the team.`;
+      const reply = `${inboundGreeting(business.name, ownGreeting)} I will connect you with the team.`;
       return this.handleTransferIntent(
         call,
         [],
@@ -604,10 +609,7 @@ export class VoiceCallService {
           : !recordingPolicy.recordingNoticeText?.trim()
             ? 'The published recording policy is missing its notice.'
             : 'The public recording-consent callback is not configured.';
-      const greeting = inboundGreeting(
-        business.name,
-        recordingPolicy?.aiDisclosureText,
-      );
+      const greeting = inboundGreeting(business.name, ownGreeting);
       if (!call.ivrFlowVersionId && this.mayConverseUnrecorded(call, business))
         return this.startUnrecordedConversation(
           call,
@@ -628,10 +630,7 @@ export class VoiceCallService {
     }
 
     return twiml(
-      say(
-        inboundGreeting(business.name, recordingPolicy!.aiDisclosureText),
-        settings.voiceId,
-      ) +
+      say(inboundGreeting(business.name, ownGreeting), settings.voiceId) +
         say(recordingPolicy!.recordingNoticeText!, settings.voiceId) +
         `<Gather input="dtmf" numDigits="1" timeout="6" actionOnEmptyResult="true" action="${escapeXml(consentActionUrl)}" method="POST">${say(CONSENT_PROMPT_TEXT, settings.voiceId)}</Gather><Hangup/>`,
     );
@@ -2151,7 +2150,7 @@ export class VoiceCallService {
     if (!accountSid || !authToken)
       throw new AppException(
         'VOICE_PROVIDER_NOT_CONFIGURED',
-        'Twilio is not configured to finish this human transfer.',
+        'Calling is not set up to finish this human transfer.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     try {
@@ -2165,11 +2164,11 @@ export class VoiceCallService {
       );
     } catch {
       this.logger.warn(
-        `Twilio could not close the conference for call ${callSid}`,
+        `The phone line could not close the conference for call ${callSid}`,
       );
       throw new AppException(
         'VOICE_TRANSFER_FINISH_PENDING',
-        'Twilio has not confirmed the end of this transfer. The callback remains pending for recovery.',
+        'The phone line has not confirmed the end of this transfer. The callback remains pending for recovery.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -2986,7 +2985,7 @@ export class VoiceCallService {
       call.recordingConsentStatus === VoiceRecordingConsentStatus.granted
     ) {
       const resume =
-        'The wait is longer than expected. I can continue helping you with the automated assistant.';
+        'The wait is longer than expected. I can keep helping you in the meantime.';
       transcript.push({
         speaker: 'assistant',
         text: resume,
@@ -3139,7 +3138,7 @@ export class VoiceCallService {
         if (reconciled?.providerCallSid) return true;
       }
       this.logger.warn(
-        `Twilio could not place an internal agent in conference for call ${call.callSid}`,
+        `The phone line could not place an internal agent in conference for call ${call.callSid}`,
       );
       if (rejected) return false;
       throw this.uncertainHumanDispatch();
@@ -3177,7 +3176,7 @@ export class VoiceCallService {
   private uncertainHumanDispatch() {
     return new AppException(
       'VOICE_AGENT_DISPATCH_UNCERTAIN',
-      'The agent call request has no confirmed provider result. Check the Twilio leg or wait for its signed callback before retrying; another call has not been placed.',
+      'The agent call request has no confirmed provider result. Check the call leg or wait for its signed callback before retrying; another call has not been placed.',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
   }
@@ -4125,7 +4124,7 @@ export class VoiceCallService {
     const systemPrompt = [
       VOICE_AGENT_AUTHORITY_POLICY,
       agentInstructions,
-      'Speak as the disclosed phone assistant. Use the supplied call input to decide what to say next.',
+      'Speak as this business’s phone receptionist, following the owner’s instructions for greeting, persona and tone. Use the supplied call input to decide what to say next.',
       clockLine,
       voicePromptConfiguration('Business vocabulary to use when speaking', {
         appointment: terms.appointment,
@@ -4182,14 +4181,14 @@ export class VoiceCallService {
         errorBody.code === 'VOICE_AI_VERSION_BUDGET_REACHED'
       ) {
         const reply =
-          'This automated assistant has reached its monthly budget. Please call back later or contact the business directly.';
+          "I'm sorry, I can't take this call right now. Please call back later or contact the business directly.";
         return { reply, intent: 'message', budgetExceeded: true };
       }
       const failure = describeAiProviderFailure(error);
       this.logger.warn(`Call intent classification failed: ${failure.code}`);
       return {
         reply:
-          "The automated assistant is unavailable right now. Your call has been added to the team's follow-up list.",
+          "I'm sorry, I can't help with that right now. Your call has been added to the team's follow-up list.",
         intent: 'message',
         serviceFailure: { stage: 'ai_reply', ...failure },
       };

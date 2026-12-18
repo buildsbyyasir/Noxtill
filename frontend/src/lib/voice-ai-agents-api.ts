@@ -54,7 +54,7 @@ export interface VoiceAiAgentControls {
 }
 
 export const voiceAiControls = (config: VoiceAiAgentControls = {}) => ({
-  runtimeMode: config.runtimeMode ?? "recorded_turns",
+  runtimeMode: config.runtimeMode ?? "realtime",
   realtimeVoice: config.realtimeVoice ?? "marin",
   inboundEnabled: config.inboundEnabled ?? true,
   outboundEnabled: config.outboundEnabled ?? true,

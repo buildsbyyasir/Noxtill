@@ -6,6 +6,7 @@ import { resolvePolicies } from '../common/policies/policies.service';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import type { CallServiceFailure } from './voice-analysis';
 import { AiRouterService } from '../ai/routing/ai-router.service';
+import { withoutVendorNames } from './voice-white-label.util';
 
 export type HealthStatus = 'ok' | 'warning' | 'error' | 'not_configured';
 
@@ -72,7 +73,7 @@ export class VoiceProviderHealthService {
         key: 'twilio_account',
         label: 'Telephony account',
         status: 'not_configured',
-        detail: 'Twilio credentials are not set on this server.',
+        detail: 'Calling is not set up on this server.',
       });
     } else {
       try {
@@ -84,7 +85,7 @@ export class VoiceProviderHealthService {
           key: 'twilio_account',
           label: 'Telephony account',
           status: account.data.status === 'active' ? 'ok' : 'error',
-          detail: `Twilio account status: ${account.data.status}.`,
+          detail: `Phone line account status: ${account.data.status}.`,
         });
       } catch (error) {
         const status = axios.isAxiosError(error)
@@ -96,8 +97,8 @@ export class VoiceProviderHealthService {
           status: 'error',
           detail:
             status === 401
-              ? 'Twilio rejected the saved credentials.'
-              : 'Twilio could not be reached just now.',
+              ? 'The phone line rejected the saved credentials.'
+              : 'The phone line could not be reached just now.',
         });
       }
     }
@@ -153,7 +154,7 @@ export class VoiceProviderHealthService {
           key: 'business_line',
           label: 'Business number',
           status: 'error',
-          detail: `${line.phoneNumber} was not found in the connected Twilio account.`,
+          detail: `${line.phoneNumber} was not found on this account's phone lines.`,
         });
       }
     }
@@ -167,23 +168,20 @@ export class VoiceProviderHealthService {
       label: 'Recording storage',
       status: s3 ? 'ok' : 'warning',
       detail: s3
-        ? 'Recordings are stored in S3 with signed links.'
-        : 'Recordings are stored on this server’s local disk with signed, expiring links (no S3 credentials).',
+        ? 'Recordings are stored in secure cloud storage with signed links.'
+        : 'Recordings are stored on this server’s local disk with signed, expiring links (no cloud storage credentials).',
     });
     const speech = !!this.config.get<string>('OPENAI_API_KEY');
     // Recorded-turn AI replies run on the routed `voice_entry` operation (primary + fallback).
     const aiReplies = this.aiRouter.isConfigured('voice_entry');
-    const aiReplyProviders = this.aiRouter
-      .configuredProviders('voice_entry')
-      .join(' and ');
     checks.push({
       key: 'realtime_voice',
       label: 'Live AI audio',
       status: speech && publicUrl ? 'warning' : 'not_configured',
       detail:
         speech && publicUrl
-          ? 'OpenAI credentials and public HTTPS are present. Published agents can select live audio; an actual stream is still required to verify account access, audio and interruption behavior.'
-          : 'Live audio requires OpenAI credentials and a public HTTPS address that forwards the media WebSocket. Recorded-turn mode remains separate.',
+          ? 'Live voice credentials and public HTTPS are present. Published agents can select live audio; an actual stream is still required to verify account access, audio and interruption behavior.'
+          : 'Live audio requires live voice credentials and a public HTTPS address that forwards the media WebSocket. Recorded-turn mode remains separate.',
     });
     const turns = Array.isArray(lastCall?.transcript)
       ? (lastCall.transcript as unknown as {
@@ -214,26 +212,26 @@ export class VoiceProviderHealthService {
       label: 'Speech transcription',
       status: !speech ? 'not_configured' : speechFailure ? 'error' : 'warning',
       detail: !speech
-        ? 'The OpenAI speech transcription key is not set.'
+        ? 'The speech transcription key is not set.'
         : speechFailure
           ? `Last saved call reported a transcription failure: ${speechFailure.serviceFailure?.message} Provider access has not been rechecked.`
-          : 'The OpenAI speech transcription key is set. Provider access and available credit are not verified by this check.',
+          : 'The speech transcription key is set. Access and available credit are not verified by this check.',
     });
     checks.push({
       key: 'ai_replies',
-      label: 'AI reply provider',
+      label: 'AI replies',
       status: !aiReplies
         ? 'not_configured'
         : latestReplyFailure
           ? 'error'
           : 'warning',
       detail: !aiReplies
-        ? 'No AI provider key is set for AI replies (the routed reply operation has neither its primary nor its fallback provider configured).'
+        ? 'AI replies are not set up on this server.'
         : latestReplyFailure
-          ? `Last saved AI result: ${latestReplyFailure} Provider access has not been rechecked.`
+          ? `Last saved AI result: ${withoutVendorNames(latestReplyFailure, 'The AI reply service did not answer.')} Access has not been rechecked.`
           : latestAiTest?.passed
             ? `Last saved sandbox test passed at ${latestAiTest.createdAt.toISOString()}. Current provider access and credit are not rechecked here.`
-            : `AI reply provider key set (${aiReplyProviders}). Provider access and available credit are not verified by this check.`,
+            : 'AI replies are set up. Access and available credit are not verified by this check.',
     });
     const email =
       !!this.config.get<string>('EMAIL_PROVIDER_KEY') &&

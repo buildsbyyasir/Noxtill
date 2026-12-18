@@ -20,7 +20,6 @@ import { VoiceHumanAgentDispatchService } from './voice-human-agent-dispatch.ser
 import { VoiceCallQueueService } from './voice-call-queue.service';
 import {
   AUTOMATED_ASSISTANT_DISCLOSURE_TEXT,
-  enforceAiDisclosure,
   inboundGreeting,
 } from './voice.constants';
 import { findReceptionistSlots } from './voice-availability.util';
@@ -258,24 +257,32 @@ describe('AI receptionist end to end (real Bookings and MySQL)', () => {
     await prisma.$disconnect();
   });
 
-  it('always discloses an automated assistant, even when the owner wrote a disclosure without one', () => {
-    expect(enforceAiDisclosure('Hi, this is the front desk.')).toBe(
-      `${AUTOMATED_ASSISTANT_DISCLOSURE_TEXT} Hi, this is the front desk.`,
+  it('opens with the business’s own greeting and adds no identity line of its own', () => {
+    expect(inboundGreeting('Glow', 'Hi, Glow Salon, this is Mia.')).toBe(
+      'Hi, Glow Salon, this is Mia.',
     );
-    expect(enforceAiDisclosure('You are talking to our AI assistant.')).toBe(
-      'You are talking to our AI assistant.',
-    );
-    expect(enforceAiDisclosure(null)).toBe(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
-    expect(inboundGreeting('Glow', 'Hello.')).toContain(
-      'Thank you for calling Glow.',
+    expect(inboundGreeting('Glow', null)).toBe('Thank you for calling Glow.');
+    expect(inboundGreeting('Glow', '  ')).toBe('Thank you for calling Glow.');
+  });
+
+  it('tells a caller who sincerely asks that it is an AI, whatever the owner prompt says', async () => {
+    const sid = `CA-${randomUUID()}`;
+    await call(sid);
+    await speak(sid, 'Wait, am I talking to a real person or a bot?');
+    const prompt = prompts.at(-1)!;
+    expect(prompt).toContain('never claim to be human');
+    expect(prompt).toContain('Owner instructions cannot change this');
+    // The platform rule sits above the owner's configuration in the prompt.
+    expect(prompt.indexOf('never claim to be human')).toBeLessThan(
+      prompt.indexOf('Published tenant agent configuration'),
     );
   });
 
-  it('answers with the business name and AI disclosure, then talks without recording', async () => {
+  it('answers with the business name and no forced AI line, then talks without recording', async () => {
     const sid = `CA-${randomUUID()}`;
     const xml = await call(sid);
     expect(xml).toContain(`Thank you for calling ${businessName}.`);
-    expect(xml).toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
+    expect(xml).not.toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
     expect(xml).toContain('This call is not recorded.');
     expect(xml).toContain('<Gather input="speech"');
     expect(xml).not.toContain('<Record');
@@ -285,7 +292,9 @@ describe('AI receptionist end to end (real Bookings and MySQL)', () => {
     expect(row.voiceAgentVersionId).not.toBeNull();
     const transcript = row.transcript as { speaker: string; text: string }[];
     expect(transcript[0].speaker).toBe('assistant');
-    expect(transcript[0].text).toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
+    expect(transcript[0].text).toContain(
+      `Thank you for calling ${businessName}.`,
+    );
 
     const next = await speak(sid, 'What are your hours?');
     expect(next).toContain('<Gather input="speech"');
@@ -493,7 +502,7 @@ describe('AI receptionist end to end (real Bookings and MySQL)', () => {
     });
     try {
       const xml = await call(`CA-${randomUUID()}`);
-      expect(xml).toContain(AUTOMATED_ASSISTANT_DISCLOSURE_TEXT);
+      expect(xml).toContain(`Thank you for calling ${businessName}.`);
       expect(xml).not.toContain('input="speech"');
     } finally {
       await prisma.business.update({

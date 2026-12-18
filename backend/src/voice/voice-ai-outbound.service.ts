@@ -728,7 +728,7 @@ export class VoiceAiOutboundService {
       );
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'Twilio account credentials and a public HTTPS BACKEND_URL are required for AI campaigns.',
+        'Calling and a public HTTPS backend address must be set up for AI campaigns.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -766,7 +766,7 @@ export class VoiceAiOutboundService {
       );
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'Twilio rejected this AI campaign call. The attempt was recorded and no further contact was dialed.',
+        'The phone line rejected this AI campaign call. The attempt was recorded and no further contact was dialed.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -830,7 +830,7 @@ export class VoiceAiOutboundService {
     if (!sid || !token || !this.publicBackendUrl()) {
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'Twilio account credentials and a public HTTPS BACKEND_URL are required for AI campaigns.',
+        'Calling and a public HTTPS backend address must be set up for AI campaigns.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -860,7 +860,7 @@ export class VoiceAiOutboundService {
     } catch {
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'Twilio could not end the active AI call. Retry the stop action.',
+        'The phone line could not end the active AI call. Retry the stop action.',
         HttpStatus.BAD_GATEWAY,
       );
     }

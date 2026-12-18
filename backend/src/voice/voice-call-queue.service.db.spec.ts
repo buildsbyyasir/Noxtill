@@ -74,7 +74,7 @@ describe('VoiceCallQueueService (real MySQL)', () => {
       maxWaitSeconds: 60,
       holdMusic: 'not_configured',
     });
-    expect(status.reason).toContain('Twilio Voice credentials');
+    expect(status.reason).toContain('Calling is not set up');
     await expect(service.enqueue(businessId, callId)).resolves.toBeNull();
     await expect(
       prisma.voiceCallQueueEntry.count({ where: { callId } }),

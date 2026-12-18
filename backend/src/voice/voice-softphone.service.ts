@@ -32,7 +32,7 @@ export class VoiceSoftphoneService {
         ? 'Link your account to an active voice-agent profile first.'
         : missing.length
           ? `Browser softphone is not configured. Missing: ${missing.join(', ')}.`
-          : 'Twilio browser voice is configured for this agent.',
+          : 'Browser calling is set up for this agent.',
     };
   }
 
@@ -240,7 +240,7 @@ export class VoiceSoftphoneService {
     if (!username || !password) {
       throw new AppException(
         'VOICE_SOFTPHONE_NOT_CONFIGURED',
-        'Twilio Voice control is not configured on this server.',
+        'Call control is not set up on this server.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }

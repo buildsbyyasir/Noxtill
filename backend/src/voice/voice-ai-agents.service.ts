@@ -14,7 +14,10 @@ import {
   VOICE_AI_TEST_INTENTS,
   VOICE_REALTIME_VOICES,
 } from './dto/voice-ai-agent.dto';
-import { VOICE_ERROR_CODES } from './voice.constants';
+import {
+  RECEPTIONIST_PROMPT_MAX_CHARS,
+  VOICE_ERROR_CODES,
+} from './voice.constants';
 import type { VoiceAgentControls } from './voice-agent-controls.util';
 import { VoiceRealtimeSandboxService } from './voice-realtime-sandbox.service';
 import {
@@ -31,6 +34,7 @@ import {
   parseSafetyReview,
   type SafetyReview,
 } from './voice-safety-review.util';
+import { withoutVendorNames } from './voice-white-label.util';
 
 type AgentConfig = VoiceAgentControls & {
   agentName: string;
@@ -357,7 +361,7 @@ export class VoiceAiAgentsService {
     if (!this.realtimeSandbox)
       throw new AppException(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'OpenAI Realtime voice preview is not available on the server.',
+        'Live voice preview is not available on the server.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     const config = version.config as unknown as AgentConfig;
@@ -441,7 +445,7 @@ export class VoiceAiAgentsService {
                     role: 'user',
                     content: voicePromptData('Sandbox caller scenario', {
                       liveCall: false,
-                      text: this.cleanText(scenario, 1000),
+                      text: this.cleanText(scenario, 4000),
                     }),
                   },
                 ],
@@ -490,7 +494,10 @@ export class VoiceAiAgentsService {
     } catch (error) {
       const safe = describeAiProviderFailure(error);
       errorCode = safe.code;
-      errorMessage = safe.message;
+      errorMessage = withoutVendorNames(
+        safe.message,
+        'The AI reply service could not answer this test.',
+      );
     }
 
     const assertionFailures: string[] = [];
@@ -554,7 +561,7 @@ export class VoiceAiAgentsService {
       data: {
         businessId,
         versionId: version.id,
-        scenario: this.cleanText(scenario, 1000),
+        scenario: this.cleanText(scenario, 4000),
         response,
         expectedIntent: checks?.expectedIntent ?? null,
         actualIntent,
@@ -773,7 +780,7 @@ export class VoiceAiAgentsService {
     if (!this.realtimeSandbox)
       throw new AppException(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'OpenAI Realtime sandbox is not configured.',
+        'The live voice test is not set up.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     return this.realtimeSandbox.test(
@@ -1167,7 +1174,10 @@ export class VoiceAiAgentsService {
       template: dto.template,
       purpose: this.cleanText(dto.purpose, 240),
       voiceStyle: this.cleanText(dto.voiceStyle, 160),
-      instructions: this.cleanText(dto.instructions, 2000),
+      instructions: this.cleanText(
+        dto.instructions,
+        RECEPTIONIST_PROMPT_MAX_CHARS,
+      ),
       exclusions: [
         ...new Set(
           (dto.exclusions ?? [])
@@ -1231,7 +1241,8 @@ export class VoiceAiAgentsService {
       assignedOwnerBusinessUserId,
       maxTokensPerResponse: dto.maxTokensPerResponse ?? 320,
       monthlyBudgetUsd: dto.monthlyBudgetUsd ?? null,
-      runtimeMode: dto.runtimeMode ?? 'recorded_turns',
+      // OpenAI Realtime is the live voice engine for new versions (cheaper than turn-by-turn).
+      runtimeMode: dto.runtimeMode ?? 'realtime',
       inboundEnabled: dto.inboundEnabled ?? true,
       outboundEnabled: dto.outboundEnabled ?? true,
       timeZone,

@@ -5,36 +5,29 @@ export const VOICE_PROVIDER_COST_QUEUE = 'voice-provider-cost';
 export const MAX_ROUTING_RULES = 20;
 export const MAX_KNOWLEDGE_ENTRIES = 200;
 
+/**
+ * Spoken only on outbound AI calls, where the caller did not choose to ring the business. Inbound
+ * calls follow the business's own greeting; if a caller sincerely asks whether they are talking to
+ * an AI, the platform policy (VOICE_AGENT_AUTHORITY_POLICY rule 5) makes the assistant say so.
+ */
 export const AUTOMATED_ASSISTANT_DISCLOSURE_TEXT =
   'You are speaking with an automated AI assistant.';
 
 /**
- * Words that make a business-written disclosure an actual AI disclosure (EU AI Act Art. 50,
- * California B.O.T. Act). A configured text without one of these is never spoken alone: the fixed
- * platform disclosure is spoken in front of it.
+ * The first thing an inbound caller hears: the business's own greeting when it wrote one,
+ * otherwise "Thank you for calling <business>." No identity line is added by the platform.
  */
-export const AI_DISCLOSURE_PATTERN =
-  /\b(ai|a\.i\.|artificial intelligence|automated|virtual assistant|bot)\b/i;
-
-/** The configured disclosure if it really discloses the AI, otherwise the fixed text in front of it. */
-export function enforceAiDisclosure(configured?: string | null): string {
-  const text = configured?.trim() ?? '';
-  if (!text) return AUTOMATED_ASSISTANT_DISCLOSURE_TEXT;
-  return AI_DISCLOSURE_PATTERN.test(text)
-    ? text
-    : `${AUTOMATED_ASSISTANT_DISCLOSURE_TEXT} ${text}`;
-}
-
-/** "Thank you for calling <business>." plus the disclosure: the first thing every inbound caller hears. */
 export function inboundGreeting(
   businessName: string | null | undefined,
-  configuredDisclosure?: string | null,
+  configuredGreeting?: string | null,
 ): string {
+  const own = configuredGreeting?.trim();
+  if (own) return own;
   const name = businessName?.trim();
-  return `${name ? `Thank you for calling ${name}. ` : ''}${enforceAiDisclosure(configuredDisclosure)}`;
+  return name ? `Thank you for calling ${name}.` : 'Thank you for calling.';
 }
 
-/** The fixed spoken identity disclosure, separate from the business's policy-controlled recording notice. */
+/** Kept for the insights page, which shows the outbound identity line. */
 export const CALL_DISCLOSURE_TEXT = AUTOMATED_ASSISTANT_DISCLOSURE_TEXT;
 
 export const INBOUND_RECORDING_POLICY_PURPOSE = 'inbound_recording';
@@ -138,3 +131,6 @@ export const VOICE_PRESENCE_TTL_SECONDS = 45;
 
 /** Maximum internal human-agent offers for one inbound call before using its fallback. */
 export const VOICE_HUMAN_AGENT_MAX_ATTEMPTS = 3;
+
+/** Longest receptionist prompt a business can write (about two pages). */
+export const RECEPTIONIST_PROMPT_MAX_CHARS = 8000;

@@ -94,7 +94,7 @@ export class VoiceLiveJoinService {
     if (!assignment?.providerCallSid || !assignment.conferenceSid) {
       throw new AppException(
         VOICE_ERROR_CODES.SUPERVISOR_COACHING_UNAVAILABLE,
-        'Whisper and barge require an internal agent connected to a shared Twilio conference',
+        'Whisper and barge require an internal agent connected to a shared conference',
         HttpStatus.CONFLICT,
       );
     }
@@ -330,7 +330,7 @@ export class VoiceLiveJoinService {
       } else {
         throw new AppException(
           VOICE_ERROR_CODES.CONFERENCE_PARTICIPANT_FAILED,
-          'Twilio could not inspect the supervisor conference connection',
+          'The phone line could not inspect the supervisor conference connection',
           HttpStatus.BAD_GATEWAY,
         );
       }
@@ -361,7 +361,7 @@ export class VoiceLiveJoinService {
     } catch {
       throw new AppException(
         VOICE_ERROR_CODES.CONFERENCE_PARTICIPANT_FAILED,
-        'Twilio could not update the supervisor conference connection',
+        'The phone line could not update the supervisor conference connection',
         HttpStatus.BAD_GATEWAY,
       );
     }

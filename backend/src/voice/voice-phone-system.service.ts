@@ -92,7 +92,7 @@ export class VoicePhoneSystemService {
   async connectTrunk(businessId: string, sid: string) {
     if (!TRUNK_SID.test(sid.trim())) {
       throw this.invalid(
-        'A Twilio SIP trunk id starts with TK followed by 32 characters.',
+        'A SIP trunk id starts with TK followed by 32 characters.',
       );
     }
     const auth = this.auth();
@@ -110,7 +110,7 @@ export class VoicePhoneSystemService {
     } catch {
       throw new AppException(
         VOICE_ERROR_CODES.TRACKING_NUMBER_NOT_OWNED,
-        'That SIP trunk was not found in the connected Twilio account.',
+        'That SIP trunk was not found on this account.',
         HttpStatus.BAD_REQUEST,
       );
     }

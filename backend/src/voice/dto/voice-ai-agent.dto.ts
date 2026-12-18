@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { RECEPTIONIST_PROMPT_MAX_CHARS } from '../voice.constants';
 import type { VoiceAgentHours } from '../voice-agent-controls.util';
 
 export const VOICE_REALTIME_VOICES = [
@@ -120,8 +121,9 @@ export class SaveVoiceAiAgentDraftDto {
   @MaxLength(160)
   voiceStyle!: string;
 
+  /** The business's own receptionist prompt, written like instructions to ChatGPT or Claude. */
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(RECEPTIONIST_PROMPT_MAX_CHARS)
   instructions!: string;
 
   @IsOptional()
@@ -246,7 +248,7 @@ export class PreviewVoiceAiAgentVoiceDto {
 export class TestVoiceAiAgentDto {
   @IsString()
   @MinLength(3)
-  @MaxLength(1000)
+  @MaxLength(4000)
   scenario!: string;
 }
 

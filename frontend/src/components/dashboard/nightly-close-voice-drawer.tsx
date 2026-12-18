@@ -76,7 +76,7 @@ export function NightlyCloseVoiceDrawer({ open, onClose, current }: { open: bool
             </select>
             {current && !current.voiceCallConfigured && (
               <p className="mt-2 text-[11px]" style={{ color: "var(--app-warning-text)" }}>
-                Voice calling isn&apos;t configured on this server yet — this will save, but no call will actually be placed until Twilio credentials are added.
+                Voice calling isn&apos;t configured on this server yet — this will save, but no call will actually be placed until voice calling is set up.
               </p>
             )}
           </div>

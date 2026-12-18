@@ -1768,7 +1768,9 @@ export class VoiceController {
       body.From,
       body.To,
     );
-    res.type('text/xml').send(xml);
+    res
+      .type('text/xml')
+      .send(await this.realtimeVoice.maybeConnect(xml, body.CallSid));
   }
 
   @Public()

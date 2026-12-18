@@ -615,17 +615,17 @@ function sectionFor(name: CallSection, c: EnrichedCall, ctx: CallContext | undef
         rows: [],
         transcript: out,
         title: "What a transcript shows",
-        bullets: ["Caller speech and the AI's spoken replies, timed from the start of the call", "It never shows private model reasoning — only what was said", missed ? "For a missed call there is no speech to show" : "The assistant identifies itself as automated; recording notices are policy-specific and caller audio is captured only after consent"],
-        note: "The AI identifies itself as an automated assistant rather than implying it is a person.",
+        bullets: ["Caller speech and the AI's spoken replies, timed from the start of the call", "It never shows private model reasoning — only what was said", missed ? "For a missed call there is no speech to show" : "Recording notices are policy-specific and caller audio is captured only after consent"],
+        note: "If a caller sincerely asks, the assistant says it is an AI rather than claiming to be a person.",
       };
     }
 
     case "Caller":
       return {
-        lineage: "Telephony provider, call log and what the caller said",
+        lineage: "Noxtill phone line, call log and what the caller said",
         rows: [
           row("Number", c.fromNumber), row("Direction", "Inbound"), row("Time", when), row("Duration", fmtDuration(c.durationSeconds)),
-          row("Business", h.businessName), row("Provider", "Twilio"),
+          row("Business", h.businessName), row("Line", "Noxtill"),
           row("Name they gave", c.callerName ?? "Not given", c.callerName ? undefined : "muted"), row("Email they gave", c.callerEmail ?? "Not given", c.callerEmail ? undefined : "muted"),
           row("Caller ID name", "Not recorded", "muted"),
           row("Previous calls", String(ctx?.previousCallsTotal ?? c.previousCalls)), row("First-time caller", (ctx?.previousCallsTotal ?? c.previousCalls) === 0 ? "Yes" : "No"),
@@ -796,7 +796,7 @@ function sectionFor(name: CallSection, c: EnrichedCall, ctx: CallContext | undef
           row("Transfer number", h.transferConfigured ? "Configured" : "No fixed number — eligible staff may be rung for AI handoffs; otherwise a follow-up is queued; audio needs consent", h.transferConfigured ? "pos" : "neg"),
         ],
         title: "The rules that applied",
-        bullets: ["Every call identifies the assistant as automated; a regional policy notice asks for recording consent before audio is captured", `A consented conversation is capped at ${h.maxTurns} spoken lines (caller and AI combined); then the AI arranges a callback`, "Your routing rules are checked on every turn and override the AI's own choice", "A booking goes through the booking engine, so a time that isn't free is rejected", "The AI can read some records but has no access to change refunds, credit, stock, prices or permissions"],
+        bullets: ["The assistant follows your prompt; a regional policy notice asks for recording consent before audio is captured", `A consented conversation is capped at ${h.maxTurns} spoken lines (caller and AI combined); then the AI arranges a callback`, "Your routing rules are checked on every turn and override the AI's own choice", "A booking goes through the booking engine, so a time that isn't free is rejected", "The AI can read some records but has no access to change refunds, credit, stock, prices or permissions"],
         note: "Every one of these boundaries is fixed behaviour you can read, not a claim you have to trust.",
       };
 

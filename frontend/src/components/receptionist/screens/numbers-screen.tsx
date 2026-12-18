@@ -42,7 +42,7 @@ function Numbers() {
     try {
       await provisionVoiceNumber();
       await qc.invalidateQueries({ queryKey: ["rx-insights"] });
-      notify("Number provisioned", "Twilio returned a phone number and Noxtill saved it for this business.");
+      notify("Number provisioned", "Noxtill added a phone number for this business.");
     } catch (e) {
       notify("Couldn't provision a number", e instanceof ApiError ? e.message : "Please try again.", "error");
     } finally {
@@ -52,16 +52,16 @@ function Numbers() {
 
   const confirmProvision = () => {
     openConfirm({
-      title: "Provision a Twilio phone number?",
+      title: "Get a Noxtill phone number?",
       tone: "amber",
       icon: "phone",
-      body: "Continuing sends a request to Twilio to add a phone number to its account. The current server flow selects a US local number and connects its incoming-call webhook to Noxtill. Twilio may charge for the number and call usage; this screen cannot quote the final price. Check the Twilio account's rates before continuing.",
+      body: "Noxtill will add a US local phone number for this business and connect it to your receptionist. The number and call usage may be charged; this screen cannot quote the final price.",
       rows: [
-        { label: "Provider", value: "Twilio" },
+        { label: "Line", value: "Noxtill" },
         { label: "Number region", value: "US local (selected by the server)" },
         { label: "Business limit", value: "One number per business" },
       ],
-      primary: "Continue to Twilio provisioning",
+      primary: "Get the number",
       cancel: "Cancel",
       onConfirm: provision,
     });
@@ -89,7 +89,7 @@ function Numbers() {
   ];
 
   const account: { label: string; value: string; meta: string; muted?: boolean }[] = [
-    { label: "Provider", value: "Twilio", meta: num ? `Number connected ${fmtDateTime(num.provisionedAt, rx.timezone)}` : "No number connected yet" },
+    { label: "Line", value: "Noxtill", meta: num ? `Number connected ${fmtDateTime(num.provisionedAt, rx.timezone)}` : "No number connected yet" },
     { label: "Numbers", value: num ? "1" : "0", meta: "One primary number per business" },
     { label: "Call handling", value: "Consent-based recording", meta: "Recording requires a published policy and caller consent. Transcription also needs its provider. Missed-call SMS follows business settings and suppression/opt-out checks." },
     { label: "Call minutes today", value: mins(durationOf(t.calls)), meta: "Calculated from call start and end times" },
@@ -98,13 +98,13 @@ function Numbers() {
     {
       label: "Provider cost today",
       value: costToday.text ?? "Not priced yet",
-      meta: costToday.text ? `${costToday.priced} of ${costToday.ended} ended call${costToday.ended === 1 ? "" : "s"} priced by Twilio` : costToday.ended ? "Twilio hasn't priced today's calls yet — Noxtill asks hourly" : "No finished calls today",
+      meta: costToday.text ? `${costToday.priced} of ${costToday.ended} ended call${costToday.ended === 1 ? "" : "s"} priced so far` : costToday.ended ? "Today's calls are not priced yet. Noxtill checks hourly" : "No finished calls today",
       muted: !costToday.text,
     },
     {
       label: "Provider cost · 30 days",
       value: cost30.text ?? "Not priced yet",
-      meta: cost30.text ? `${cost30.priced} of ${cost30.ended} ended calls priced by Twilio` : cost30.ended ? "Twilio prices a call a little after it ends" : "No finished business calls in this period",
+      meta: cost30.text ? `${cost30.priced} of ${cost30.ended} ended calls priced so far` : cost30.ended ? "A call is priced a little after it ends" : "No finished business calls in this period",
       muted: !cost30.text,
     },
     { label: "Latest business call", value: latest ? relAgo(latest.startedAt, rx.now) : "None yet", meta: latest ? "Most recent non-test call in the log" : "No non-test calls recorded" },
@@ -123,7 +123,7 @@ function Numbers() {
                 badgeTone: "green",
                 rows: [
                   { label: "Assignment", value: `${rx.insights?.businessName ?? "Your business"} · general reception` },
-                  { label: "Provider", value: "Twilio" },
+                  { label: "Line", value: "Noxtill" },
                   { label: "Inbound handling", value: routing?.detail ?? "Routing has not been verified. Check Provider health in Settings." },
                   { label: "AI response", value: "Uses the configured AI provider; falls back if unavailable" },
                   { label: "Recording and transcript", value: "Recording starts only after a published regional policy and the caller's consent; transcription also needs its configured provider." },
@@ -131,7 +131,7 @@ function Numbers() {
                   { label: "Calls today", value: String(t.calls.length) },
                 ],
                 bulletsTitle: "How this number behaves",
-                bullets: [routing?.detail ?? "Routing has not been verified. Check Provider health in Settings.", "The call handler identifies the assistant as automated; it reads the published regional recording notice and starts recording only after the caller presses 1", "Without an approved policy, a public consent callback, or caller consent, no caller audio is recorded; the AI can still answer live from speech recognition", "AI responses depend on the configured AI service; when it is unavailable, the handler uses its fallback response"],
+                bullets: [routing?.detail ?? "Routing has not been verified. Check Provider health in Settings.", "The call handler follows your receptionist prompt; it reads the published regional recording notice and starts recording only after the caller presses 1", "Without an approved policy, a public consent callback, or caller consent, no caller audio is recorded; the AI can still answer live from speech recognition", "AI responses depend on the configured AI service; when it is unavailable, the handler uses its fallback response"],
                 note: "Recording follows the retention shown in Settings; Noxtill makes no claim about legal compliance.",
                 secondary: "Close",
               })
@@ -165,7 +165,7 @@ function Numbers() {
           </div>
         ) : (
           <Card overflow>
-            <EmptyState icon="phone" title="No number yet" body="No Noxtill phone number is connected, so inbound calls cannot reach this receptionist. Provisioning uses the configured Twilio account and currently selects a US local number. Twilio charges may apply; the final price is not shown here." />
+            <EmptyState icon="phone" title="No number yet" body="No Noxtill phone number is connected, so inbound calls cannot reach this receptionist. Getting a number currently gives you a US local number. Charges may apply; the final price is not shown here." />
             <div className="flex justify-center pb-6">
               <PrimaryBtn onClick={confirmProvision} disabled={busy} height={36}>
                 Review number provisioning
@@ -194,7 +194,7 @@ function Numbers() {
             </div>
           ))}
         </div>
-        <div className="mt-[13px] text-[11px] leading-[1.5] text-[color:var(--app-text-faintest,#667085)]">Test calls are excluded from these business metrics. Minutes are calculated from each call&apos;s start and end time. Cost is the price Twilio reports, checked hourly after the call ends; unpriced calls are left out, never estimated. One primary number is connected per business. Additional campaign numbers are managed in Tracking &amp; Attribution; per-branch primary-number routing is not supported.</div>
+        <div className="mt-[13px] text-[11px] leading-[1.5] text-[color:var(--app-text-faintest,#667085)]">Test calls are excluded from these business metrics. Minutes are calculated from each call&apos;s start and end time. Cost is the price recorded for each call, checked hourly after the call ends; unpriced calls are left out, never estimated. One primary number is connected per business. Additional campaign numbers are managed in Tracking &amp; Attribution; per-branch primary-number routing is not supported.</div>
       </Card>
     </div>
   );

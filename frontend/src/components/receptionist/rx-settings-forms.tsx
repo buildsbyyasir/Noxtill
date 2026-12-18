@@ -90,7 +90,7 @@ export function VoiceForm() {
         </button>
       </div>
       {preview ? <audio controls autoPlay src={preview} className="mt-2.5 h-9 w-full" /> : null}
-      {noPreview ? <div className="mt-2 text-[11px] leading-[1.5] text-[color:var(--app-text-faintest,#667085)]">No preview exists for this voice — it is one of Twilio&apos;s legacy names. Every “Polly” voice previews with the same engine used on a real call.</div> : null}
+      {noPreview ? <div className="mt-2 text-[11px] leading-[1.5] text-[color:var(--app-text-faintest,#667085)]">This basic voice has no preview. Every other voice previews exactly as callers hear it.</div> : null}
       <button
         type="button"
         disabled={busy || voice === (rx.settings?.voiceId ?? "")}

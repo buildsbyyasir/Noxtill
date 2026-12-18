@@ -400,7 +400,7 @@ describe('VoiceAiOutboundService (real MySQL)', () => {
       attempt.callSid!,
       'Please tell me about the service',
     );
-    expect(xml).toContain('automated assistant is unavailable');
+    expect(xml).toContain('can&apos;t help with that right now');
     expect(xml).toContain('<Hangup/>');
     expect(xml).not.toContain('<Gather');
     expect(xml).not.toContain('<Record');

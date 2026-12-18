@@ -256,7 +256,7 @@ export class VoiceCallWorkspaceService {
       });
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'A public backend URL is required to track the transfer with Twilio',
+        'A public backend URL is required to track the transfer',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -287,7 +287,7 @@ export class VoiceCallWorkspaceService {
       });
       throw new AppException(
         'VOICE_TRANSFER_FAILED',
-        'Twilio did not accept the transfer request',
+        'The phone line did not accept the transfer request',
         HttpStatus.BAD_GATEWAY,
       );
     }
