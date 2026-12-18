@@ -199,6 +199,17 @@ describe('AssistantService (BE-074)', () => {
         url: `/help/${helpSlug}`,
       },
     });
+    // InnoDB full-text relevance uses inverse document frequency, so a word found in every row
+    // scores 0 and MATCH filters it out. An unrelated second article keeps the search realistic
+    // when the test database holds no other help articles.
+    await prisma.helpArticle.create({
+      data: {
+        slug: `${helpSlug}-other`,
+        title: 'Printing receipts at the counter',
+        body: 'Connect a receipt printer and choose it under Settings to print every counter sale.',
+        url: `/help/${helpSlug}-other`,
+      },
+    });
   });
 
   afterEach(() => {
@@ -223,7 +234,9 @@ describe('AssistantService (BE-074)', () => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=1');
     });
     await prisma.user.delete({ where: { id: userId } });
-    await prisma.helpArticle.delete({ where: { slug: helpSlug } });
+    await prisma.helpArticle.deleteMany({
+      where: { slug: { in: [helpSlug, `${helpSlug}-other`] } },
+    });
     await prisma.$disconnect();
   });
 
