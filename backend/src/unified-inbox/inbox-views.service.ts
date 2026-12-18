@@ -52,6 +52,14 @@ export function fmtMinutes(min: number | null): string {
 
 type Tone = 'Holding' | 'Slipping' | 'Broken' | 'No data';
 
+/** Older skip notes kept the raw provider error after "AI could not be reached:"; show Noxtill's words instead. */
+function neutralSkipNote(detail: string): string {
+  const at = detail.indexOf('AI could not be reached:');
+  return at < 0
+    ? detail
+    : `${detail.slice(0, at)}Noxtill could not write a draft just now.`;
+}
+
 @Injectable()
 export class InboxViewsService {
   constructor(
@@ -1425,7 +1433,8 @@ export class InboxViewsService {
       log: log.map((l) => ({
         id: l.id,
         when: `${this.dayLabel(l.createdAt, b)} ${this.facts.time(l.createdAt, b)}`,
-        t: l.detail ?? l.kind,
+        // Older skip notes stored the raw provider error; show them in Noxtill's own words.
+        t: l.detail ? neutralSkipNote(l.detail) : l.kind,
         conversationId: l.conversationId,
         ...stateOf(l),
       })),

@@ -84,19 +84,24 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
  * EU AI Act transparency requirement (UPD-BE-115) — shown verbatim on the AI Settings screen.
  * The provider list follows `routing/ai-routing.config.ts`.
  */
+/**
+ * Owner-facing disclosure. The owner decided (18 Dec 2026) that it names no AI vendor: it speaks of
+ * Noxtill AI and the Noxtill Receptionist, and which providers process data is set out on the
+ * legal pages instead.
+ */
 export const AI_USAGE_DISCLOSURE_TEXT =
-  'Noxtill uses AI from OpenAI and Anthropic for text features (each AI operation runs on one ' +
-  'provider and automatically falls back to the other if it is unavailable), Google Gemini for ' +
-  'reading photos and documents (with Anthropic as fallback), and OpenAI for live voice, ' +
-  "transcription and image generation. AI-generated text and suggestions are based on this business's own " +
-  'data and are clearly presented as AI-generated. Bank-transaction category suggestions are ' +
-  'never applied without a person confirming them. Workflow AI drafts are saved to run history ' +
-  'and are not sent automatically. Meeting audio is transcribed and summarized only when the ' +
-  'published policy allows it and every participant consents; those results are for human review. ' +
-  'AI features never take an irreversible action ' +
-  '(sending a message, writing a sale, changing stock) without a human explicitly confirming it ' +
-  'first. Usage is metered per business against the monthly cost cap and per-minute rate limit set ' +
-  'below. Voice QA suggestions send the selected transcript (with email, phone and payment-card-like numbers masked) and rubric to the AI provider; a human reviewer must verify every suggestion before saving.';
+  'Noxtill AI powers text features, reading photos and documents, transcription and image ' +
+  'generation, and the Noxtill Receptionist answers calls with live voice. Our AI service ' +
+  'providers are listed on our legal pages. AI-generated text and suggestions are based on this ' +
+  "business's own data and are clearly presented as AI-generated. Bank-transaction category " +
+  'suggestions are never applied without a person confirming them. Workflow AI drafts are saved ' +
+  'to run history and are not sent automatically. Meeting audio is transcribed and summarized ' +
+  'only when the published policy allows it and every participant consents; those results are ' +
+  'for human review. AI features never take an irreversible action (sending a message, writing a ' +
+  'sale, changing stock) without a human explicitly confirming it first. Usage is metered per ' +
+  'business against the monthly cost cap and per-minute rate limit set below. Voice QA ' +
+  'suggestions send the selected transcript (with email, phone and payment-card-like numbers ' +
+  'masked) and rubric to Noxtill AI; a human reviewer must verify every suggestion before saving.';
 
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 

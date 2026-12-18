@@ -127,8 +127,8 @@ export class VoiceCopilotService {
       throw new AppException(
         VOICE_ERROR_CODES.COPILOT_PROVIDER_UNAVAILABLE,
         missingKey
-          ? 'The AI provider is not configured on the server. No suggestion was generated.'
-          : 'The AI provider could not generate a suggestion. Check provider configuration, model access, and available credit.',
+          ? 'Noxtill AI is not set up on this server. No suggestion was generated.'
+          : 'Noxtill AI could not make a suggestion just now. Please try again in a few minutes.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -142,7 +142,7 @@ export class VoiceCopilotService {
     if (!suggestion) {
       throw new AppException(
         VOICE_ERROR_CODES.COPILOT_EMPTY_RESPONSE,
-        'The AI provider returned no suggestion. Nothing was sent to the caller.',
+        'Noxtill AI returned no suggestion. Nothing was sent to the caller.',
         HttpStatus.BAD_GATEWAY,
       );
     }

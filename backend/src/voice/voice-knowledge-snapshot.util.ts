@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { isQuestionFillerWord } from '../common/utils/mysql-fulltext.util';
 
 export type VoiceKnowledgeSnapshot = {
   id: string;
@@ -30,22 +31,27 @@ export function selectKnowledgeSnapshot(
   snapshots: VoiceKnowledgeSnapshot[],
   text: string,
 ) {
+  // Filler words ("are", "you", "can") are skipped, and a word only counts where it starts a
+  // word in the entry ("open" matches "opening", but "you" never matches inside "your"), so a
+  // caller's question is never answered from an unrelated FAQ.
   const words = [
     ...new Set(text.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []),
-  ];
+  ].filter((word) => !isQuestionFillerWord(word));
   if (!words.length) return null;
+  const entryWords = (value: string) =>
+    value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const has = (tokens: string[], word: string) =>
+    tokens.some((token) => token.startsWith(word));
   return (
     snapshots
       .map((snapshot) => {
-        const title = snapshot.title.toLocaleLowerCase();
-        const body = snapshot.content.toLocaleLowerCase();
+        const title = entryWords(snapshot.title);
+        const body = entryWords(snapshot.content);
         return {
           snapshot,
           score: words.reduce(
             (total, word) =>
-              total +
-              (title.includes(word) ? 2 : 0) +
-              (body.includes(word) ? 1 : 0),
+              total + (has(title, word) ? 2 : 0) + (has(body, word) ? 1 : 0),
             0,
           ),
         };

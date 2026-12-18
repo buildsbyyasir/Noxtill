@@ -9,6 +9,11 @@ import axios from 'axios';
 import { PhoneCallStatus } from '@prisma/client';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
+import {
+  allowInternationalTransfers,
+  assertDialDestination,
+  homeTelephonyOf,
+} from './voice-geo-permissions.util';
 import { AuditService } from '../common/audit/audit.service';
 import { S3Service } from '../common/storage/s3.service';
 import { escapeXml, twiml } from './twiml.util';
@@ -179,6 +184,15 @@ export class VoiceCallWorkspaceService {
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
+    const business = await this.tenantPrisma.client.business.findUnique({
+      where: { id: businessId },
+      select: { country: true, policies: true },
+    });
+    assertDialDestination(
+      toNumber,
+      homeTelephonyOf(callerId, business?.country),
+      allowInternationalTransfers(business ?? {}),
+    );
 
     const actionUrlBase = this.transferResultUrl();
     if (!actionUrlBase) {
@@ -242,7 +256,7 @@ export class VoiceCallWorkspaceService {
       });
       throw new AppException(
         VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
-        'A public backend URL is required to track the transfer with Twilio',
+        'A public backend URL is required to track the transfer',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -273,7 +287,7 @@ export class VoiceCallWorkspaceService {
       });
       throw new AppException(
         'VOICE_TRANSFER_FAILED',
-        'Twilio did not accept the transfer request',
+        'The phone line did not accept the transfer request',
         HttpStatus.BAD_GATEWAY,
       );
     }

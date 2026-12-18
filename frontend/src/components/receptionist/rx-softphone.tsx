@@ -138,7 +138,7 @@ export function RxSoftphone() {
       setError(
         holdError instanceof ApiError
           ? holdError.message
-          : "Twilio did not confirm the hold change.",
+          : "The phone network did not confirm the hold change.",
       );
     } finally {
       setBusy(false);
@@ -159,7 +159,7 @@ export function RxSoftphone() {
       setError(
         endError instanceof ApiError
           ? endError.message
-          : "Twilio did not confirm ending the call.",
+          : "The phone network did not confirm ending the call.",
       );
     } finally {
       setBusy(false);
@@ -184,8 +184,8 @@ export function RxSoftphone() {
           <div className="flex-1 rounded-[9px] border border-[#E6E8EC] bg-[#FAFBFC] px-3 py-2 text-[11.5px] text-[#667085]">
             {status.data?.message ??
               (status.isPending
-                ? "Checking Twilio browser-voice setup…"
-                : "Not configured. Twilio browser-voice keys and an active agent profile are required.")}
+                ? "Checking browser calling setup…"
+                : "Browser calling is not set up yet. An active agent profile is also required.")}
           </div>
         ) : null}
         {deviceState !== "Ready" ? (

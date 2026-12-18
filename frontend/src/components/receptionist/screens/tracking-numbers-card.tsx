@@ -49,7 +49,7 @@ export function TrackingNumbersCard({ campaignOptions }: { campaignOptions: Voic
           ...(form.campaignId ? { campaignId: form.campaignId } : {}),
           ...(form.mode === "connect" ? { phoneNumber: form.phoneNumber.trim() } : form.areaCode.trim() ? { areaCode: form.areaCode.trim() } : {}),
         });
-        return `${added.phoneNumber} ${added.provisionedVia === "connected" ? "verified in your Twilio account and connected" : "purchased from Twilio"}. New calls to it are attributed to ${form.source.trim()}.`;
+        return `${added.phoneNumber} ${added.provisionedVia === "connected" ? "verified and connected" : "added to your account"}. New calls to it are attributed to ${form.source.trim()}.`;
       }
       if (editing?.kind === "assign") {
         await assignVoiceTrackingNumber(editing.number.id, {
@@ -62,7 +62,7 @@ export function TrackingNumbersCard({ campaignOptions }: { campaignOptions: Voic
       }
       if (editing?.kind === "deactivate") {
         await deactivateVoiceTrackingNumber(editing.number.id, form.reason.trim());
-        return "Deactivated. Calls to this number still reach your business but are no longer attributed. It is not released at Twilio.";
+        return "Deactivated. Calls to this number still reach your business but are no longer attributed. The number stays on your account.";
       }
       throw new Error("Nothing to save.");
     },
@@ -107,8 +107,8 @@ export function TrackingNumbersCard({ campaignOptions }: { campaignOptions: Voic
               <label className="flex flex-col gap-1 text-[11px] font-bold text-[#475467]">
                 How
                 <select className={field} value={form.mode} onChange={set("mode")}>
-                  <option value="purchase">Buy a new local number (billed by Twilio)</option>
-                  <option value="connect">Connect a number already in our Twilio account</option>
+                  <option value="purchase">Buy a new local number</option>
+                  <option value="connect">Connect a Noxtill number you already have</option>
                 </select>
               </label>
               {form.mode === "connect" ? (

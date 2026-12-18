@@ -67,7 +67,7 @@ function CallControls({ call }: { call: VoiceSupervisorLiveCall }) {
       body: listen
         ? connectedHumanAgent
           ? "Noxtill rings your saved phone and adds you to the live agent conference muted. This is not a silent background tap."
-          : "Noxtill rings your saved phone and bridges it into a Twilio conference with the caller. You join muted. This is not a silent background tap, and the AI turn-based loop stops when the caller is moved into the conference."
+          : "Noxtill rings your saved phone and bridges it into a conference with the caller. You join muted. This is not a silent background tap, and the AI turn-based loop stops when the caller is moved into the conference."
         : "Noxtill rings your saved phone and joins you to the call unmuted. The AI turn-based loop stops when the caller is moved into the conference.",
       rows: [
         { label: "Caller", value: call.caller },
@@ -291,7 +291,7 @@ export function SupervisorCenterScreen() {
           sub={
             metrics.longestWaitSeconds
               ? `Longest measured wait ${elapsed(metrics.longestWaitSeconds)}`
-              : "Twilio hold-queue records"
+              : "Hold-queue records"
           }
           tone={metrics.waitingCalls ? "amber" : "neutral"}
         />
@@ -320,12 +320,12 @@ export function SupervisorCenterScreen() {
           icon="headset"
           iconColor="#1D4ED8"
           title="Caller hold queue"
-          sub="Twilio-measured waiting calls · estimates are labeled"
+          sub="Measured waiting calls · estimates are labeled"
         />
         {snapshot.queues.length === 0 ? (
           <div className="p-4 text-[12px] text-[#667085]">
             No hold-queue entries have been recorded. New callers enter only
-            when the wait limit, Twilio callbacks and public hold-music URL are
+            when the wait limit, call status updates and public hold-music URL are
             configured.
           </div>
         ) : (

@@ -224,7 +224,7 @@ export class VoiceTrackingService {
       line: line
         ? {
             phoneNumber: line.phoneNumber,
-            provider: 'Twilio',
+            provider: 'Noxtill',
             provisionedAt: line.provisionedAt.toISOString(),
             scope: 'Shared business voice line; not campaign-specific',
           }

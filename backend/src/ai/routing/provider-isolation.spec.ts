@@ -20,8 +20,11 @@ import { PRICES, SERVICES, TIERS } from './ai-routing.config';
  */
 const SRC = path.join(__dirname, '..', '..');
 
-/** Spec §4 realtime audio talks to the OpenAI Realtime API directly (sub-second latency). */
+/** Spec §4 realtime audio talks to the live voice API (Gemini Live, or OpenAI Realtime as the
+ * fallback) directly, for sub-second latency. */
 const ALLOW = [
+  'voice/voice-gemini-live.adapter.ts',
+  'voice/voice-live-provider.util.ts',
   'voice/voice-realtime.gateway.ts',
   'voice/voice-realtime.protocol.ts',
   'voice/voice-realtime.service.ts',

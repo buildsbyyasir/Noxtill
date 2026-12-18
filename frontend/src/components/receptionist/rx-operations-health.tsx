@@ -102,7 +102,7 @@ export function VoiceOperationsHealth() {
             <div className="border-t border-[#E6E8EC] pt-3">
               <h3 className="font-bold text-[#344054]">Provider callback recovery</h3>
               <p className="mt-1">
-                Signed Twilio call, transfer and agent-leg status, conference usage and
+                Signed phone-network call, transfer and agent-leg status, conference usage and
                 completed realtime-recording events retry automatically and move
                 to the dead-letter list after five consecutive failures.
                 Replaying a failure is audited.

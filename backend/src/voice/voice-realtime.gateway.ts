@@ -23,6 +23,12 @@ import {
   realtimeSessionUpdate,
   decodeVoiceSocketMessage,
 } from './voice-realtime.protocol';
+import { GeminiLiveSocket } from './voice-gemini-live.adapter';
+import {
+  DEFAULT_OPENAI_REALTIME_MODEL,
+  providerForModel,
+  voiceLiveApiKey,
+} from './voice-live-provider.util';
 
 /** Server-only audio bridge. The Twilio signature and one-use call-bound token are both required. */
 @Injectable()
@@ -80,6 +86,13 @@ export class VoiceRealtimeGateway
   }
 
   protected openProviderSocket(model: string, apiKey: string): WebSocket {
+    if (providerForModel(model) === 'gemini')
+      // Same events as the OpenAI socket, so the bridge below drives either one.
+      return new GeminiLiveSocket(
+        apiKey,
+        model,
+        this.config.get<string>('GEMINI_LIVE_VOICE'),
+      ) as unknown as WebSocket;
     return new WebSocket(
       `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`,
       {
@@ -458,8 +471,13 @@ export class VoiceRealtimeGateway
             return;
           }
           clearTimeout(handshakeTimer);
-          const apiKey = this.config.get<string>('OPENAI_API_KEY');
-          if (!apiKey || runtime.session.model !== 'gpt-realtime') {
+          const model = runtime.session.model;
+          const apiKey = voiceLiveApiKey(this.config, model);
+          if (
+            !apiKey ||
+            (providerForModel(model) === 'openai' &&
+              model !== DEFAULT_OPENAI_REALTIME_MODEL)
+          ) {
             await fail('VOICE_REALTIME_NOT_CONFIGURED');
             return;
           }

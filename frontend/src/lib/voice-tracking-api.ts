@@ -40,7 +40,7 @@ export interface VoiceTrackingOverview {
   generatedAt: string;
   line: {
     phoneNumber: string;
-    provider: "Twilio";
+    provider: "Noxtill";
     provisionedAt: string;
     scope: string;
   } | null;
@@ -117,7 +117,7 @@ export interface VoiceTrackingNumber {
   id: string;
   phoneNumber: string;
   label: string;
-  provider: "Twilio";
+  provider: "Noxtill";
   provisionedVia: "purchased" | "connected";
   source: string;
   channel: string;

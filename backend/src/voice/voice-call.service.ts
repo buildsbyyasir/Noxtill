@@ -23,7 +23,15 @@ import {
   INBOUND_RECORDING_POLICY_PURPOSE,
   MAX_CALL_TURNS,
   RECORDING_RETENTION_DAYS,
+  inboundGreeting,
 } from './voice.constants';
+import {
+  describeSlotsForPrompt,
+  findReceptionistSlots,
+  resolveSpokenStaff,
+  speakableTime,
+} from './voice-availability.util';
+import { SendGateService } from '../messaging/send-gate.service';
 import { conferenceUsageAttributes, escapeXml, say, twiml } from './twiml.util';
 import {
   maskVoicePrivateReferences,
@@ -46,6 +54,12 @@ import {
   voiceSpendState,
 } from './voice-usage-metering.service';
 import { MetersService } from '../usage/meters.service';
+import {
+  allowInternationalTransfers,
+  dialDestinationRefusal,
+  type DialRefusal,
+  homeTelephonyOf,
+} from './voice-geo-permissions.util';
 import {
   voiceAgentAdmissionReason,
   type VoiceAgentControls,
@@ -94,6 +108,8 @@ interface CallTurn {
   /** Only present on assistant turns — what the AI reported about the turn it is answering. */
   analysis?: TurnAnalysis;
   serviceFailure?: CallServiceFailure;
+  /** Assistant re-prompt after the caller said nothing (speech path); two in a row end the call. */
+  noInput?: boolean;
 }
 
 interface CustomIntent {
@@ -137,6 +153,7 @@ interface ResolvedBusiness {
   timezone: string;
   workingHours: WorkingHours;
   address: string | null;
+  policies?: unknown;
 }
 
 interface AiCallResponse {
@@ -145,6 +162,8 @@ interface AiCallResponse {
   intent: string;
   service?: string;
   startsAt?: string;
+  /** Staff member the caller asked for, by name, if any. */
+  staff?: string;
   customerName?: string;
   callerEmail?: string;
   confidence?: string;
@@ -165,6 +184,7 @@ interface PublishedVoiceAiAgent {
     purpose?: string;
     voiceStyle?: string;
     instructions?: string;
+    dialogue?: { greeting?: string };
     escalationGuidance?: string;
     languages?: string[];
     toolPermissions?: string[];
@@ -184,6 +204,25 @@ interface IvrRuntimeInput {
 
 function recordNext(timeoutSeconds: number): string {
   return `<Record action="/api/v1/voice/webhook/recording" method="POST" maxLength="30" timeout="${timeoutSeconds}" playBeep="true" trim="trim-silence" />`;
+}
+
+/** Where Twilio posts a live speech-recognition turn when the call is not being recorded. */
+const SPEECH_TURN_ACTION = '/api/v1/voice/webhook/speech-turn';
+
+/**
+ * Speak `prompt` and listen with Twilio's live speech recognition. No audio is stored. The prompt
+ * is nested in the Gather so the caller can talk over it (barge-in) and still be heard.
+ */
+function speechTurn(
+  prompt: string,
+  voiceId: string | null | undefined,
+  timeoutSeconds: number,
+): string {
+  return `<Gather input="speech" action="${SPEECH_TURN_ACTION}" method="POST" speechTimeout="auto" speechModel="phone_call" timeout="${Math.max(3, Math.min(10, timeoutSeconds))}" actionOnEmptyResult="true">${say(prompt, voiceId)}</Gather>`;
+}
+
+function callerTurns(transcript: CallTurn[]): number {
+  return transcript.filter((turn) => turn.speaker === 'caller').length;
 }
 
 const CONSENT_PROMPT_TEXT =
@@ -233,7 +272,84 @@ export class VoiceCallService {
     @Optional() private readonly usageMetering?: VoiceUsageMeteringService,
     /** Usage & Limits: AI Receptionist admission + per-minute charges. Optional for unit specs. */
     @Optional() private readonly meters?: MetersService,
+    /** Booking confirmations to the caller (WhatsApp first). Optional only for unit specs. */
+    @Optional() private readonly sendGate?: SendGateService,
   ) {}
+
+  /** The caller's next turn: a consented recording when recorded, live speech recognition otherwise. */
+  private replyAndListen(
+    call: Pick<PhoneCall, 'recordingConsentStatus'>,
+    text: string,
+    settings: ResolvedVoiceSettings,
+  ): string {
+    return call.recordingConsentStatus === VoiceRecordingConsentStatus.granted
+      ? say(text, settings.voiceId) +
+          recordNext(settings.responseTimeoutSeconds)
+      : speechTurn(text, settings.voiceId, settings.responseTimeoutSeconds);
+  }
+
+  /** The AI may talk to an unrecorded caller only when an admitted agent answers and the owner allows it. */
+  private mayConverseUnrecorded(
+    call: Pick<PhoneCall, 'voiceAgentVersionId' | 'quotaRejectedAt'>,
+    business: Pick<ResolvedBusiness, 'policies'>,
+  ): boolean {
+    return Boolean(
+      call.voiceAgentVersionId &&
+      !call.quotaRejectedAt &&
+      resolvePolicies({ policies: business.policies }).bool(
+        'voice.aiConversationWithoutRecording',
+      ),
+    );
+  }
+
+  /** Opens an unrecorded AI conversation; the spoken disclosure is kept in the transcript as evidence. */
+  private async startUnrecordedConversation(
+    call: PhoneCall,
+    settings: ResolvedVoiceSettings,
+    opening: string,
+  ): Promise<string> {
+    const transcript = (call.transcript as unknown as CallTurn[]) ?? [];
+    transcript.push({
+      speaker: 'assistant',
+      text: opening,
+      at: new Date().toISOString(),
+    });
+    await this.persist(call.callSid, transcript);
+    return twiml(
+      speechTurn(opening, settings.voiceId, settings.responseTimeoutSeconds),
+    );
+  }
+
+  /** Silence on the unrecorded path: ask once more, then end the call politely for a callback. */
+  private async handleNoSpeech(
+    call: PhoneCall,
+    transcript: CallTurn[],
+    settings: ResolvedVoiceSettings,
+  ): Promise<string> {
+    const last = transcript.at(-1);
+    if (last?.speaker === 'assistant' && last.noInput) {
+      const closing =
+        "I didn't hear anything, so I'll end the call here. The team can call you back.";
+      transcript.push({
+        speaker: 'assistant',
+        text: closing,
+        at: new Date().toISOString(),
+      });
+      await this.persist(call.callSid, transcript, PhoneCallOutcome.message);
+      return twiml(say(closing, settings.voiceId) + '<Hangup/>');
+    }
+    const prompt = "Sorry, I didn't catch that. How can I help you today?";
+    transcript.push({
+      speaker: 'assistant',
+      text: prompt,
+      at: new Date().toISOString(),
+      noInput: true,
+    });
+    await this.persist(call.callSid, transcript);
+    return twiml(
+      speechTurn(prompt, settings.voiceId, settings.responseTimeoutSeconds),
+    );
+  }
 
   /** Twilio's inbound-call webhook. `toNumber` is the only way to know which business this is. */
   async handleIncoming(
@@ -257,6 +373,7 @@ export class VoiceCallService {
     }
 
     const settings = await this.getSettings(phoneNumber.businessId);
+    const business = await this.getBusiness(phoneNumber.businessId);
     const testCall = await isTestCaller(
       this.prisma,
       phoneNumber.businessId,
@@ -267,10 +384,16 @@ export class VoiceCallService {
       fromNumber,
     );
     const consentActionUrl = this.webhookUrl('recording-consent');
+    // The plan decides whether recordings can be kept at all (Starter keeps none), so a
+    // plan with no recording days never asks the caller to be recorded.
+    const planRecordingDays = recordingPolicy?.recordingAllowed
+      ? await this.planRecordingDays(phoneNumber.businessId)
+      : null;
     const canRequestRecordingConsent = Boolean(
       recordingPolicy?.recordingAllowed &&
       recordingPolicy.recordingNoticeText?.trim() &&
-      consentActionUrl,
+      consentActionUrl &&
+      planRecordingDays !== 0,
     );
     const activeAgent = await this.prisma.voiceAiAgent.findFirst({
       where: {
@@ -295,6 +418,10 @@ export class VoiceCallService {
       : null;
     const agentControls = (admissionVersion?.config ??
       {}) as VoiceAgentControls;
+    // The business's own opening line from its published receptionist prompt, if it wrote one.
+    const ownGreeting =
+      (admissionVersion?.config as { dialogue?: { greeting?: string } } | null)
+        ?.dialogue?.greeting ?? null;
     let agentDeclineReason = activeAgent
       ? voiceAgentAdmissionReason(agentControls, callSid, 'inbound')
       : null;
@@ -425,8 +552,11 @@ export class VoiceCallService {
             : (recordingPolicy?.id ?? null),
           recordingRetentionDays: capReached
             ? null
-            : (recordingPolicy?.recordingRetentionDays ??
-              RECORDING_RETENTION_DAYS),
+            : cappedRetentionDays(
+                recordingPolicy?.recordingRetentionDays ??
+                  RECORDING_RETENTION_DAYS,
+                planRecordingDays,
+              ),
           quotaRejectedAt: capReached ? callStartedAt : null,
           quotaRejectedReason: capReached
             ? spending.reached
@@ -461,8 +591,7 @@ export class VoiceCallService {
       await this.meters?.releaseHold(usageHoldId, 'call not handled by AI');
     }
     if (call.quotaRejectedAt || agentDeclineReason) {
-      const reply =
-        'The automated assistant is unavailable right now. I will try to connect you with the team.';
+      const reply = `${inboundGreeting(business.name, ownGreeting)} I will connect you with the team.`;
       return this.handleTransferIntent(
         call,
         [],
@@ -480,7 +609,14 @@ export class VoiceCallService {
           : !recordingPolicy.recordingNoticeText?.trim()
             ? 'The published recording policy is missing its notice.'
             : 'The public recording-consent callback is not configured.';
-      const reply = `${AUTOMATED_ASSISTANT_DISCLOSURE_TEXT} ${reason} No recording will be made. I will try to connect you with the team.`;
+      const greeting = inboundGreeting(business.name, ownGreeting);
+      if (!call.ivrFlowVersionId && this.mayConverseUnrecorded(call, business))
+        return this.startUnrecordedConversation(
+          call,
+          settings,
+          `${greeting} This call is not recorded. How can I help you today?`,
+        );
+      const reply = `${greeting} ${reason} No recording will be made. I will try to connect you with the team.`;
       if (call.ivrFlowVersionId) {
         return this.executePinnedIvr(call, settings, [], { prefix: reply });
       }
@@ -494,7 +630,7 @@ export class VoiceCallService {
     }
 
     return twiml(
-      say(recordingPolicy!.aiDisclosureText, settings.voiceId) +
+      say(inboundGreeting(business.name, ownGreeting), settings.voiceId) +
         say(recordingPolicy!.recordingNoticeText!, settings.voiceId) +
         `<Gather input="dtmf" numDigits="1" timeout="6" actionOnEmptyResult="true" action="${escapeXml(consentActionUrl)}" method="POST">${say(CONSENT_PROMPT_TEXT, settings.voiceId)}</Gather><Hangup/>`,
     );
@@ -625,7 +761,7 @@ export class VoiceCallService {
       text: maskVoicePrivateReferences(callerText),
       at: new Date().toISOString(),
     });
-    if (transcript.length >= MAX_CALL_TURNS) {
+    if (callerTurns(transcript) > MAX_CALL_TURNS) {
       const closing = 'Thank you for your time. Goodbye.';
       transcript.push({
         speaker: 'assistant',
@@ -892,8 +1028,10 @@ export class VoiceCallService {
         );
       }
       return twiml(
-        say('Thank you. The call will now be recorded.', settings.voiceId) +
-          recordNext(settings.responseTimeoutSeconds),
+        say(
+          'Thank you. The call will now be recorded. How can I help you today? Please speak after the tone.',
+          settings.voiceId,
+        ) + recordNext(settings.responseTimeoutSeconds),
       );
     }
 
@@ -918,6 +1056,19 @@ export class VoiceCallService {
       where: { callSid },
     });
     if (!updatedCall) return twiml('<Hangup/>');
+    if (
+      !updatedCall.ivrFlowVersionId &&
+      this.mayConverseUnrecorded(
+        updatedCall,
+        await this.getBusiness(updatedCall.businessId),
+      )
+    ) {
+      const opening =
+        consentStatus === VoiceRecordingConsentStatus.declined
+          ? 'No problem, this call will not be recorded. How can I help you today?'
+          : 'I did not hear a choice, so this call will not be recorded. How can I help you today?';
+      return this.startUnrecordedConversation(updatedCall, settings, opening);
+    }
     const reply =
       consentStatus === VoiceRecordingConsentStatus.declined
         ? 'You chose not to be recorded. I will try to connect you with a person without recording this call.'
@@ -973,6 +1124,26 @@ export class VoiceCallService {
     recordingUrl: string,
     ivrNodeId?: string,
   ): Promise<string> {
+    return this.handleCallerTurn(callSid, { recordingUrl }, ivrNodeId);
+  }
+
+  /**
+   * Twilio's live speech-recognition turn (`<Gather input="speech">`) for a call the caller did
+   * not agree to record. Twilio sends text only; no audio is fetched or stored.
+   */
+  async handleSpeechTurn(
+    callSid: string,
+    speechResult: string | undefined,
+  ): Promise<string> {
+    return this.handleCallerTurn(callSid, { speech: speechResult ?? '' });
+  }
+
+  private async handleCallerTurn(
+    callSid: string,
+    input: { recordingUrl?: string; speech?: string },
+    ivrNodeId?: string,
+  ): Promise<string> {
+    const unrecorded = input.recordingUrl === undefined;
     const call = await this.prisma.phoneCall.findUnique({
       where: { callSid },
     });
@@ -992,9 +1163,24 @@ export class VoiceCallService {
     if (ivrNodeId && call.ivrCurrentNodeId !== ivrNodeId) {
       return twiml('<Hangup/>');
     }
-    if (call.recordingConsentStatus !== VoiceRecordingConsentStatus.granted) {
+    if (
+      !unrecorded &&
+      call.recordingConsentStatus !== VoiceRecordingConsentStatus.granted
+    ) {
       this.logger.warn(
         `Ignored a recording callback without recorded caller consent for call ${callSid}`,
+      );
+      return twiml('<Hangup/>');
+    }
+    if (
+      unrecorded &&
+      (call.recordingConsentStatus === VoiceRecordingConsentStatus.granted ||
+        call.recordingConsentStatus === VoiceRecordingConsentStatus.pending ||
+        !call.voiceAgentVersionId ||
+        call.quotaRejectedAt)
+    ) {
+      this.logger.warn(
+        `Ignored a speech turn for a call that is not an unrecorded AI conversation: ${callSid}`,
       );
       return twiml('<Hangup/>');
     }
@@ -1037,11 +1223,20 @@ export class VoiceCallService {
       return twiml(say(reply, settings.voiceId) + '<Hangup/>');
     }
 
-    const { text: callerText, recordingKey } = await this.transcribeRecording(
-      call.businessId,
-      callSid,
-      recordingUrl,
-    );
+    let callerText: string | null;
+    let recordingKey: string | undefined;
+    if (unrecorded) {
+      callerText = (input.speech ?? '').trim().slice(0, 2000);
+      if (!callerText) return this.handleNoSpeech(call, transcript, settings);
+    } else {
+      const transcribed = await this.transcribeRecording(
+        call.businessId,
+        callSid,
+        input.recordingUrl!,
+      );
+      callerText = transcribed.text;
+      recordingKey = transcribed.recordingKey;
+    }
     if (callerText === null) {
       const unavailable =
         "I'm sorry, speech recognition is unavailable right now. Please call again later.";
@@ -1065,14 +1260,15 @@ export class VoiceCallService {
       speaker: 'caller',
       text: maskVoicePrivateReferences(callerText),
       at: new Date().toISOString(),
-      recordingKey,
+      ...(recordingKey ? { recordingKey } : {}),
     });
-    await this.prisma.phoneCall.update({
-      where: { callSid },
-      data: { recordingKey },
-    });
+    if (recordingKey)
+      await this.prisma.phoneCall.update({
+        where: { callSid },
+        data: { recordingKey },
+      });
 
-    if (transcript.length >= MAX_CALL_TURNS) {
+    if (callerTurns(transcript) > MAX_CALL_TURNS) {
       const closing =
         settings.queueHoldMessage ??
         "I'm having trouble helping with this over the phone — let me get someone to call you back.";
@@ -1094,6 +1290,11 @@ export class VoiceCallService {
       callerText,
       settings,
       pinnedAgent,
+      transcript
+        .filter((turn) => turn.speaker === 'caller')
+        .slice(-4)
+        .map((turn) => turn.text)
+        .join(' '),
     );
     const aiResponse = await this.classifyAndReply(
       call.businessId,
@@ -1101,6 +1302,7 @@ export class VoiceCallService {
       settings,
       context.block,
       pinnedAgent,
+      business,
     );
     if (aiResponse.serviceFailure) {
       transcript.push({
@@ -1244,12 +1446,13 @@ export class VoiceCallService {
       default:
         await this.persist(callSid, transcript);
         return twiml(
-          say(
+          this.replyAndListen(
+            call,
             toolBlocked
               ? (transcript.at(-1)?.text ?? aiResponse.reply)
               : aiResponse.reply,
-            settings.voiceId,
-          ) + recordNext(settings.responseTimeoutSeconds),
+            settings,
+          ),
         );
     }
   }
@@ -1321,13 +1524,11 @@ export class VoiceCallService {
         callStatus === 'failed' ||
         callStatus === 'canceled');
 
-    const policyDays = call.recordingRetentionDays ?? RECORDING_RETENTION_DAYS;
     // The plan caps how long call recordings are kept (pricing page C8: 60 / 90 / 180 days).
-    const planDays = (
-      await this.meters?.planLimit(call.businessId, METRICS.CALL_RECORDING_DAYS)
-    )?.limit;
-    const retentionDays =
-      planDays == null ? policyDays : Math.min(policyDays, planDays);
+    const retentionDays = cappedRetentionDays(
+      call.recordingRetentionDays ?? RECORDING_RETENTION_DAYS,
+      await this.planRecordingDays(call.businessId),
+    );
     const updated = await this.prisma.phoneCall.updateMany({
       where: {
         id: call.id,
@@ -1489,7 +1690,19 @@ export class VoiceCallService {
           ? { phone: reserved.phone, attemptNumber: reserved.attemptNumber }
           : null;
       }
-      if (nextAgent) {
+      const nextAgentRefusal = nextAgent
+        ? await this.transferRefusal(call, nextAgent.phone)
+        : null;
+      if (nextAgent && nextAgentRefusal) {
+        this.logger.warn(
+          `Next team member for call ${call.callSid} not rung: destination refused (${nextAgentRefusal}).`,
+        );
+        await this.humanAgentDispatch.release(
+          call.id,
+          'destination_not_allowed',
+          nextAgent.attemptNumber,
+        );
+      } else if (nextAgent) {
         const actionUrl = this.webhookUrl('transfer-result');
         const dialStatusUrl = this.webhookUrl('dial-status');
         if (actionUrl && dialStatusUrl) {
@@ -1937,7 +2150,7 @@ export class VoiceCallService {
     if (!accountSid || !authToken)
       throw new AppException(
         'VOICE_PROVIDER_NOT_CONFIGURED',
-        'Twilio is not configured to finish this human transfer.',
+        'Calling is not set up to finish this human transfer.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     try {
@@ -1951,11 +2164,11 @@ export class VoiceCallService {
       );
     } catch {
       this.logger.warn(
-        `Twilio could not close the conference for call ${callSid}`,
+        `The phone line could not close the conference for call ${callSid}`,
       );
       throw new AppException(
         'VOICE_TRANSFER_FINISH_PENDING',
-        'Twilio has not confirmed the end of this transfer. The callback remains pending for recovery.',
+        'The phone line has not confirmed the end of this transfer. The callback remains pending for recovery.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
@@ -2027,7 +2240,12 @@ export class VoiceCallService {
     continuePrompt?: (prompt: string) => string,
     callerConfirmed = false,
     confirmedServiceId?: string,
+    confirmedStaffId?: string,
   ): Promise<string> {
+    const listen = (text: string) =>
+      continuePrompt
+        ? continuePrompt(text)
+        : twiml(this.replyAndListen(call, text, settings));
     const service =
       callerConfirmed && confirmedServiceId
         ? await this.prisma.product.findFirst({
@@ -2056,12 +2274,7 @@ export class VoiceCallService {
             : 'start_time_not_provided',
       );
       await this.persist(call.callSid, transcript);
-      return continuePrompt
-        ? continuePrompt(aiResponse.reply)
-        : twiml(
-            say(aiResponse.reply, settings.voiceId) +
-              recordNext(settings.responseTimeoutSeconds),
-          );
+      return listen(aiResponse.reply);
     }
 
     const proposedTime = new Date(aiResponse.startsAt);
@@ -2077,13 +2290,48 @@ export class VoiceCallService {
       );
       const message =
         'Please choose a future booking time. No booking has been made.';
-      return continuePrompt
-        ? continuePrompt(message)
-        : twiml(
-            say(message, settings.voiceId) +
-              recordNext(settings.responseTimeoutSeconds),
-          );
+      return listen(message);
     }
+
+    // The receptionist books a real person's calendar: the stylist the caller asked for, or the
+    // first eligible staff member who is genuinely free at that time.
+    let staff: { id: string; name: string } | null = null;
+    if (callerConfirmed && confirmedStaffId) {
+      const row = await this.prisma.businessUser.findFirst({
+        where: { id: confirmedStaffId, businessId: call.businessId },
+        select: { id: true, user: { select: { name: true } } },
+      });
+      staff = row ? { id: row.id, name: row.user.name } : null;
+    } else if (!callerConfirmed && aiResponse.staff?.trim()) {
+      staff = await resolveSpokenStaff(
+        this.prisma,
+        call.businessId,
+        aiResponse.staff,
+      );
+      if (!staff) {
+        await this.recordFailedBookingAttempt(
+          call,
+          transcript,
+          aiResponse,
+          'staff_not_found',
+        );
+        return listen(
+          `I couldn't find a team member called ${aiResponse.staff.trim().slice(0, 40)}. Who would you like, or shall I book whoever is free?`,
+        );
+      }
+    } else if (!callerConfirmed) {
+      const free = await findReceptionistSlots(this.prisma, {
+        businessId: call.businessId,
+        serviceId: service.id,
+        days: 60,
+        limit: 2000,
+      });
+      const slot = free?.slots.find(
+        (s) => s.startsAt.getTime() === proposedTime.getTime(),
+      );
+      staff = slot?.staff[0] ?? null;
+    }
+
     if (!callerConfirmed) {
       const requestId = randomUUID();
       const business = await this.getBusiness(call.businessId);
@@ -2092,7 +2340,7 @@ export class VoiceCallService {
         dateStyle: 'full',
         timeStyle: 'short',
       });
-      const prompt = `You requested ${service.name} on ${label}, ${business.timezone}. Press 1 to confirm this booking request, or 2 to cancel it. Nothing is booked until the booking engine confirms.`;
+      const prompt = `You requested ${service.name}${staff ? ` with ${staff.name}` : ''} on ${label}, ${business.timezone}. Press 1 to confirm this booking request, or 2 to cancel it. Nothing is booked until the booking engine confirms.`;
       await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM phone_calls WHERE id = ${call.id} FOR UPDATE`;
         await tx.voiceUsageRecord.updateMany({
@@ -2118,6 +2366,8 @@ export class VoiceCallService {
               serviceId: service.id,
               serviceName: service.name,
               startsAt: proposedTime.toISOString(),
+              staffId: staff?.id ?? null,
+              staffName: staff?.name ?? null,
               voiceAgentVersionId: call.voiceAgentVersionId,
               expiresAt: new Date(Date.now() + 120000).toISOString(),
             },
@@ -2164,6 +2414,7 @@ export class VoiceCallService {
           call.callerName ??
           'Phone caller',
         customerPhone: call.fromNumber,
+        ...(staff ? { staffId: staff.id } : {}),
       };
       appointment = await this.appointments.createWalkIn(
         call.businessId,
@@ -2187,18 +2438,32 @@ export class VoiceCallService {
         aiResponse,
         'booking_engine_rejected',
       );
-      return continuePrompt
-        ? continuePrompt(fallback)
-        : twiml(
-            say(fallback, settings.voiceId) +
-              recordNext(settings.responseTimeoutSeconds),
-          );
+      return listen(fallback);
     }
 
+    const bookedBusiness = await this.getBusiness(call.businessId);
+    const when = speakableTime(appointment.startsAt, bookedBusiness.timezone);
+    const sentOn =
+      appointment.status === 'requested'
+        ? null
+        : await this.sendBookingConfirmation(
+            call.businessId,
+            appointment,
+            service.name,
+            when,
+            staff?.name ?? null,
+            bookedBusiness,
+          );
     const confirmation =
       appointment.status === 'requested'
-        ? `Your request for ${service.name} has been saved for staff review and any required deposit. It is not confirmed yet.`
-        : `You're booked for ${service.name}. See you then!`;
+        ? `Your request for ${service.name} on ${when} has been saved for staff review and any required deposit. It is not confirmed yet.`
+        : `You're booked for ${service.name}${staff ? ` with ${staff.name}` : ''} on ${when}.${
+            sentOn === 'whatsapp'
+              ? ' I am sending the details to you on WhatsApp.'
+              : sentOn
+                ? ' I am sending you a confirmation message.'
+                : ''
+          } See you then!`;
     transcript.push({
       speaker: 'assistant',
       text: confirmation,
@@ -2255,6 +2520,7 @@ export class VoiceCallService {
         serviceName: string;
         startsAt: string;
         expiresAt: string;
+        staffId?: string | null;
         resultXml?: string;
       };
       if (request.state !== 'awaiting_confirmation')
@@ -2348,6 +2614,7 @@ export class VoiceCallService {
         continuePrompt,
         true,
         claimed.evidence.serviceId,
+        claimed.evidence.staffId ?? undefined,
       );
       const result = await this.prisma.phoneCall.findUniqueOrThrow({
         where: { id: call.id },
@@ -2385,6 +2652,54 @@ export class VoiceCallService {
           'I cannot confirm the final booking result. Please contact the team before trying again.',
         ) + '<Hangup/>',
       );
+    }
+  }
+
+  /**
+   * Confirms a phone booking to the caller on WhatsApp (the send gate falls back to the business's
+   * other connected channel when WhatsApp is not available). Returns the channel used, or null
+   * when nothing was sent, so the caller is never told about a message that is not on its way.
+   */
+  private async sendBookingConfirmation(
+    businessId: string,
+    appointment: {
+      id: string;
+      customerId: string | null;
+      customer?: { name: string } | null;
+    },
+    serviceName: string,
+    when: string,
+    staffName: string | null,
+    business: ResolvedBusiness,
+  ): Promise<string | null> {
+    if (!this.sendGate || !appointment.customerId) return null;
+    if (
+      !resolvePolicies({ policies: business.policies }).bool(
+        'voice.sendBookingConfirmation',
+      )
+    )
+      return null;
+    try {
+      const message = await this.sendGate.send({
+        businessId,
+        customerId: appointment.customerId,
+        templateKey: 'booking_confirm',
+        channel: 'whatsapp',
+        idempotencyKey: `voice-booking-confirm:${appointment.id}`,
+        variables: {
+          customerName: appointment.customer?.name ?? 'there',
+          serviceName: staffName
+            ? `${serviceName} with ${staffName}`
+            : serviceName,
+          dateTime: `${when} (${business.timezone})`,
+        },
+      });
+      return message.channel;
+    } catch (error) {
+      this.logger.warn(
+        `Phone booking confirmation not sent for appointment ${appointment.id}: ${(error as Error).message}`,
+      );
+      return null;
     }
   }
 
@@ -2455,6 +2770,32 @@ export class VoiceCallService {
         preferredStaffUserId,
       );
       transferNumber = assignedAgent?.phone;
+    }
+    if (transferNumber) {
+      const refusal = await this.transferRefusal(call, transferNumber);
+      if (refusal) {
+        this.logger.warn(
+          `Transfer for call ${call.callSid} not placed: destination refused (${refusal}).`,
+        );
+        await this.prisma.auditLog.create({
+          data: {
+            businessId: call.businessId,
+            entity: 'PhoneCall',
+            entityId: call.id,
+            action: 'voice.transfer_destination_refused',
+            after: { reason: refusal },
+          },
+        });
+        if (assignedAgent) {
+          await this.humanAgentDispatch.release(
+            call.id,
+            'destination_not_allowed',
+            assignedAgent.attemptNumber,
+          );
+        }
+        assignedAgent = null;
+        transferNumber = undefined;
+      }
     }
     if (!transferNumber) {
       const queued = await this.callQueue.enqueue(call.businessId, call.id);
@@ -2566,6 +2907,25 @@ export class VoiceCallService {
     );
   }
 
+  /** Gate 26: refuse transfers abroad or to premium-rate numbers unless the owner opened them. */
+  private async transferRefusal(
+    call: PhoneCall,
+    destination: string,
+  ): Promise<DialRefusal | null> {
+    const [business, callerId] = await Promise.all([
+      this.prisma.business.findUnique({
+        where: { id: call.businessId },
+        select: { country: true, policies: true },
+      }),
+      this.outboundCallerId(call),
+    ]);
+    return dialDestinationRefusal(
+      destination,
+      homeTelephonyOf(callerId, business?.country),
+      allowInternationalTransfers(business ?? {}),
+    );
+  }
+
   private async outboundCallerId(call: PhoneCall): Promise<string | null> {
     const primary = await this.prisma.phoneNumber.findUnique({
       where: { businessId: call.businessId },
@@ -2625,7 +2985,7 @@ export class VoiceCallService {
       call.recordingConsentStatus === VoiceRecordingConsentStatus.granted
     ) {
       const resume =
-        'The wait is longer than expected. I can continue helping you with the automated assistant.';
+        'The wait is longer than expected. I can keep helping you in the meantime.';
       transcript.push({
         speaker: 'assistant',
         text: resume,
@@ -2778,7 +3138,7 @@ export class VoiceCallService {
         if (reconciled?.providerCallSid) return true;
       }
       this.logger.warn(
-        `Twilio could not place an internal agent in conference for call ${call.callSid}`,
+        `The phone line could not place an internal agent in conference for call ${call.callSid}`,
       );
       if (rejected) return false;
       throw this.uncertainHumanDispatch();
@@ -2816,7 +3176,7 @@ export class VoiceCallService {
   private uncertainHumanDispatch() {
     return new AppException(
       'VOICE_AGENT_DISPATCH_UNCERTAIN',
-      'The agent call request has no confirmed provider result. Check the Twilio leg or wait for its signed callback before retrying; another call has not been placed.',
+      'The agent call request has no confirmed provider result. Check the call leg or wait for its signed callback before retrying; another call has not been placed.',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
   }
@@ -3223,6 +3583,22 @@ export class VoiceCallService {
     }
   }
 
+  /** Recording days the plan allows; null when unlimited or the plan cannot be read. */
+  private async planRecordingDays(businessId: string): Promise<number | null> {
+    if (!this.meters) return null;
+    try {
+      return (
+        (await this.meters.planLimit(businessId, METRICS.CALL_RECORDING_DAYS))
+          .limit ?? null
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Could not read the recording-days limit for business ${businessId}: ${(err as Error).message}`,
+      );
+      return null;
+    }
+  }
+
   private async getInboundRecordingPolicy(businessId: string, from: string) {
     const countryCode = parsePhoneNumberFromString(from)?.country;
     if (!countryCode) return null;
@@ -3283,13 +3659,20 @@ export class VoiceCallService {
   private async getBusiness(businessId: string): Promise<ResolvedBusiness> {
     const row = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: { name: true, timezone: true, workingHours: true, address: true },
+      select: {
+        name: true,
+        timezone: true,
+        workingHours: true,
+        address: true,
+        policies: true,
+      },
     });
     return {
       name: row?.name ?? 'the business',
       timezone: row?.timezone ?? 'UTC',
       workingHours: (row?.workingHours ?? {}) as WorkingHours,
       address: row?.address ?? null,
+      policies: row?.policies ?? {},
     };
   }
 
@@ -3306,6 +3689,7 @@ export class VoiceCallService {
     callerText: string,
     settings: ResolvedVoiceSettings,
     agent?: PublishedVoiceAiAgent,
+    recentCallerText?: string,
   ): Promise<{ block: string; sources: string[] }> {
     const lines: string[] = [];
     const sources: string[] = [];
@@ -3406,7 +3790,50 @@ export class VoiceCallService {
       );
     }
 
+    // Live calendar: when the caller is talking about a bookable service, the receptionist is
+    // given the real free slots (with the staff free for each), never left to guess a time.
+    const bookingService =
+      (await this.findService(businessId, callerText)) ??
+      (recentCallerText && recentCallerText !== callerText
+        ? await this.findService(businessId, recentCallerText)
+        : null);
+    if (bookingService) {
+      const found = await findReceptionistSlots(this.prisma, {
+        businessId,
+        serviceId: bookingService.id,
+      });
+      if (found) {
+        const labels = await this.businessTerms(businessId);
+        lines.push(describeSlotsForPrompt(found, labels.staff));
+        sources.push(`Calendar: ${found.serviceName}`);
+      }
+    }
+
     return { block: lines.join('\n'), sources };
+  }
+
+  /** The business's own words (Terminology Engine label overrides) for what the AI says aloud. */
+  private async businessTerms(businessId: string): Promise<{
+    appointment: string;
+    staff: string;
+    customer: string;
+  }> {
+    const rows = await this.prisma.labelOverride.findMany({
+      where: {
+        businessId,
+        area: 'general',
+        key: { in: ['appointment', 'staff', 'customer'] },
+      },
+      select: { key: true, value: true },
+      orderBy: { key: 'asc' },
+    });
+    const value = (key: string, fallback: string) =>
+      rows.find((r) => r.key === key)?.value?.trim() || fallback;
+    return {
+      appointment: value('appointment', 'Appointment'),
+      staff: value('staff', 'Staff'),
+      customer: value('customer', 'Customer'),
+    };
   }
 
   private formatHours(hours: WorkingHours): string {
@@ -3641,7 +4068,13 @@ export class VoiceCallService {
     settings: ResolvedVoiceSettings,
     contextBlock: string,
     agent?: PublishedVoiceAiAgent,
+    business?: ResolvedBusiness,
   ): Promise<AiCallResponse> {
+    const terms = await this.businessTerms(businessId);
+    const now = new Date();
+    const clockLine = business
+      ? `Current date and time at the business (${business.timezone}): ${speakableTime(now, business.timezone)}. Server time ${now.toISOString()}. Resolve words like "tomorrow" or "next Tuesday" from this, never from your own idea of today.`
+      : `Current server time: ${now.toISOString()}.`;
     const conversation = transcript.map((turn) => ({
       speaker: turn.speaker,
       text: maskVoicePrivateReferences(turn.text),
@@ -3691,10 +4124,17 @@ export class VoiceCallService {
     const systemPrompt = [
       VOICE_AGENT_AUTHORITY_POLICY,
       agentInstructions,
-      'Speak as the disclosed phone assistant. Use the supplied call input to decide what to say next.',
+      'Speak as this business’s phone receptionist, following the owner’s instructions for greeting, persona and tone. Use the supplied call input to decide what to say next.',
+      clockLine,
+      voicePromptConfiguration('Business vocabulary to use when speaking', {
+        appointment: terms.appointment,
+        staff: terms.staff,
+        customer: terms.customer,
+      }),
+      'When the call input has a "Live calendar" line, offer only times from it (two or three at a time, spoken naturally), and copy the chosen time\'s exact ISO value into "startsAt". Never invent or adjust a time. If the caller asks for a particular staff member, offer only slots that list them and put their name in "staff". If the live calendar has no free slots, say so and offer a message or a transfer.',
       contextInstructions,
       'Reply with ONLY a JSON object (no other text) shaped exactly like this:',
-      '{"reply": "what to say next, 1-2 short sentences", "intent": "continue" | "book" | "message" | "transfer" | "end", "service": "service name if booking, else omit", "startsAt": "ISO8601 datetime if booking, else omit", "customerName": "caller name if clearly given, else omit", "callerEmail": "caller email if clearly given, else omit", "confidence": "high" | "medium" | "low" (how sure you are about this reply), "sentiment": "positive" | "neutral" | "negative" | "frustrated" (how the CALLER sounds, your best estimate), "topic": one of ' +
+      '{"reply": "what to say next, 1-2 short sentences", "intent": "continue" | "book" | "message" | "transfer" | "end", "service": "service name if booking, else omit", "startsAt": "ISO8601 datetime if booking, else omit", "staff": "the staff member the caller asked for, if any, else omit", "customerName": "caller name if clearly given, else omit", "callerEmail": "caller email if clearly given, else omit", "confidence": "high" | "medium" | "low" (how sure you are about this reply), "sentiment": "positive" | "neutral" | "negative" | "frustrated" (how the CALLER sounds, your best estimate), "topic": one of ' +
         TOPIC_KEYS.map((k) => `"${k}"`).join(' | ') +
         ' if the caller asked a factual question this turn, else omit, "answered": true if you answered a factual question from a record above, false if you had to say you don\'t have that information, else omit}',
       'Use "book" only once you have both a clear service and a clear date/time from the caller.',
@@ -3741,14 +4181,14 @@ export class VoiceCallService {
         errorBody.code === 'VOICE_AI_VERSION_BUDGET_REACHED'
       ) {
         const reply =
-          'This automated assistant has reached its monthly budget. Please call back later or contact the business directly.';
+          "I'm sorry, I can't take this call right now. Please call back later or contact the business directly.";
         return { reply, intent: 'message', budgetExceeded: true };
       }
       const failure = describeAiProviderFailure(error);
       this.logger.warn(`Call intent classification failed: ${failure.code}`);
       return {
         reply:
-          "The automated assistant is unavailable right now. Your call has been added to the team's follow-up list.",
+          "I'm sorry, I can't help with that right now. Your call has been added to the team's follow-up list.",
         intent: 'message',
         serviceFailure: { stage: 'ai_reply', ...failure },
       };
@@ -3782,6 +4222,10 @@ export class VoiceCallService {
         intent: response.intent,
         service: response.service,
         startsAt: response.startsAt,
+        staff:
+          typeof response.staff === 'string'
+            ? response.staff.slice(0, 80)
+            : undefined,
         customerName: response.customerName,
         callerEmail: response.callerEmail,
         confidence: response.confidence,
@@ -3816,4 +4260,12 @@ export class VoiceCallService {
         }
       : null;
   }
+}
+
+/** Keeps a recording no longer than the plan allows. */
+export function cappedRetentionDays(
+  policyDays: number,
+  planDays: number | null,
+): number {
+  return planDays == null ? policyDays : Math.min(policyDays, planDays);
 }

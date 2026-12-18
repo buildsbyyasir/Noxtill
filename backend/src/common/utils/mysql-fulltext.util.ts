@@ -98,6 +98,16 @@ const QUESTION_FILLER_WORDS = new Set([
 ]);
 
 /**
+ * True for a word that carries no meaning on its own in a spoken or typed question (MySQL's own
+ * stopwords plus common filler like "you" or "can"). Shared with in-memory matchers so they skip
+ * the same words the database search skips.
+ */
+export function isQuestionFillerWord(word: string): boolean {
+  const lower = word.toLowerCase();
+  return STOPWORDS.has(lower) || QUESTION_FILLER_WORDS.has(lower);
+}
+
+/**
  * Builds a MySQL `MATCH() AGAINST(... IN BOOLEAN MODE)` query expression: strips boolean-mode
  * operator characters and real stopwords out of the raw user query, then builds one
  * prefix-wildcard (`word*`) term per remaining word for search-as-you-type matching. Returns

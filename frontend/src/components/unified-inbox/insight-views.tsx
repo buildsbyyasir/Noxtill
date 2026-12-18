@@ -13,6 +13,7 @@ function statusColors(st: string) {
   if (st === "Not receiving") return { bg: "#FEF6E7", fg: "#B54708", bd: "#FDE3B3" };
   if (st === "Reconnect needed") return { bg: "#FEF3F2", fg: "#B42318", bd: "#FDD9D6" };
   if (st === "Not configured") return { bg: "#FEF6E7", fg: "#B54708", bd: "#E6EAF0" };
+  if (st === "Not in your plan") return { bg: "#F4F3FF", fg: "#5925DC", bd: "#E6EAF0" };
   return { bg: "#F2F4F7", fg: "#475467", bd: "#E6EAF0" };
 }
 
@@ -20,7 +21,7 @@ export function ChannelsView() {
   const router = useRouter();
   const { data, isLoading } = useQuery({ queryKey: ["inbox-channels"], queryFn: fetchInboxChannels });
   if (isLoading || !data) return <Loading />;
-  const broken = data.cards.filter((c) => c.st !== "Connected" && c.st !== "Not connected" && c.st !== "Not available");
+  const broken = data.cards.filter((c) => c.st !== "Connected" && c.st !== "Not connected" && c.st !== "Not available" && c.st !== "Not in your plan");
   const unavailable = data.cards.filter((c) => c.st === "Not available");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "15px" }}>

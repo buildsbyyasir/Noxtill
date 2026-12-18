@@ -166,7 +166,8 @@ describe('VoiceProviderHealthService (real MySQL)', () => {
       ).toMatchObject({ status: 'warning' });
       const replies = withOpenAi.checks.find((c) => c.key === 'ai_replies');
       expect(replies).toMatchObject({ status: 'warning' });
-      expect(replies?.detail).toContain('OpenAI');
+      expect(replies?.detail).toContain('AI replies are set up');
+      expect(replies?.detail).not.toMatch(/openai|anthropic|claude/i);
       expect(mockedAxios.post.mock.calls).toHaveLength(0);
     } finally {
       delete config.OPENAI_API_KEY;

@@ -51,7 +51,9 @@ describe('VoiceAiAgentsService (MySQL)', () => {
       estimatedCostUsd: 0.001,
     }),
   };
+  // These tests drive the turn-by-turn path; new agents default to the live (Realtime) engine.
   const draft = {
+    runtimeMode: 'recorded_turns' as const,
     name: 'QA Receptionist',
     template: 'receptionist' as const,
     purpose: 'Answer the caller and route their request',
@@ -146,6 +148,26 @@ describe('VoiceAiAgentsService (MySQL)', () => {
   });
 
   afterEach(() => jest.clearAllMocks());
+
+  it('answers new agents on the live OpenAI Realtime voice and takes a long owner prompt', async () => {
+    const longPrompt = `You are Mia at the front desk. ${'Be warm and brief. '.repeat(300)}`;
+    expect(longPrompt.length).toBeGreaterThan(2000);
+    const created = await service.create(businessId, ownerUserId, {
+      ...draft,
+      runtimeMode: undefined,
+      name: `QA live default ${randomUUID()}`,
+      instructions: longPrompt,
+    });
+    const version = await prisma.voiceAiAgentVersion.findFirstOrThrow({
+      where: { agentId: created.id },
+    });
+    const config = version.config as {
+      runtimeMode: string;
+      instructions: string;
+    };
+    expect(config.runtimeMode).toBe('realtime');
+    expect(config.instructions).toBe(longPrompt.trim());
+  });
 
   it('binds an agent to the selected business branch and validates its internal owner', async () => {
     const list = await service.list(businessId);

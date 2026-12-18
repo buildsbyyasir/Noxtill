@@ -23,6 +23,14 @@ export const VOICE_REALTIME_VOICES = [
   "verse",
   "marin",
   "cedar",
+  "kore",
+  "aoede",
+  "leda",
+  "zephyr",
+  "puck",
+  "charon",
+  "fenrir",
+  "orus",
 ] as const;
 export type VoiceRealtimeVoice = (typeof VOICE_REALTIME_VOICES)[number];
 export const VOICE_AI_TOOLS = [
@@ -54,7 +62,7 @@ export interface VoiceAiAgentControls {
 }
 
 export const voiceAiControls = (config: VoiceAiAgentControls = {}) => ({
-  runtimeMode: config.runtimeMode ?? "recorded_turns",
+  runtimeMode: config.runtimeMode ?? "realtime",
   realtimeVoice: config.realtimeVoice ?? "marin",
   inboundEnabled: config.inboundEnabled ?? true,
   outboundEnabled: config.outboundEnabled ?? true,
