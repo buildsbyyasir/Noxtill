@@ -94,6 +94,7 @@ describe('PublicOrderingService — delivery zone rules', () => {
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.deliverySettings.deleteMany({ where: { businessId } });
     await prisma.deliveryZone.deleteMany({ where: { businessId } });
+    await prisma.stockMovement.deleteMany({ where: { businessId } });
     await prisma.product.deleteMany({ where: { businessId } });
     await prisma.customer.deleteMany({ where: { businessId } });
     await prisma.business.delete({ where: { id: businessId } });
@@ -230,6 +231,9 @@ describe('PublicOrderingService — delivery zone rules', () => {
   });
 
   it('returns a public-safe order confirmation that says payment is still unpaid', async () => {
+    const stockBefore = (
+      await prisma.product.findUniqueOrThrow({ where: { id: productId } })
+    ).stockQty;
     const result = await service.createOrder(
       slug,
       {
@@ -248,6 +252,17 @@ describe('PublicOrderingService — delivery zone rules', () => {
     });
     expect(result).not.toHaveProperty('businessId');
     expect(result).not.toHaveProperty('cogs');
+    // LEDGER S2-11: an online order takes its stock, with a movement, like a till sale.
+    expect(
+      (await prisma.product.findUniqueOrThrow({ where: { id: productId } }))
+        .stockQty,
+    ).toBe(stockBefore - 1);
+    expect(
+      await prisma.stockMovement.findMany({
+        where: { productId, reason: `order:${result.id}` },
+        select: { kind: true, qty: true },
+      }),
+    ).toEqual([{ kind: 'sale', qty: -1 }]);
   });
 
   it('replays the same public order for concurrent retries and rejects key reuse with changed input', async () => {

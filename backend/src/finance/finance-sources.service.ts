@@ -534,7 +534,19 @@ export class FinanceSourcesService {
       const fromOrder = e.kind === 'credit' && !!e.orderId;
       const fromReturn =
         e.kind === 'payment' && !!e.orderId && /^Return /.test(e.note ?? '');
-      if (!fromOrder && !fromReturn) {
+      // A void reverses the order's own credit debt; the order never posted (only completed
+      // orders post), so the reversal implies no journal either — it is not cash received.
+      const fromVoid =
+        e.kind === 'payment' &&
+        !!e.orderId &&
+        /^Void of order #/.test(e.note ?? '');
+      // An invoice payment's receipt posts from its Payment row; this entry only clears the
+      // customer's credit balance, so posting it too would count the cash twice.
+      const fromInvoice =
+        e.kind === 'payment' &&
+        !!e.orderId &&
+        /^Invoice payment on order #/.test(e.note ?? '');
+      if (!fromOrder && !fromReturn && !fromVoid && !fromInvoice) {
         if (e.kind === 'credit') {
           label = `Opening / imported balance · ${who}`;
           lines = [

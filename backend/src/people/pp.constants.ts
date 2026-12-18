@@ -25,7 +25,19 @@ export const PP_ERRORS = {
   BLOCKING: 'PAYROLL_BLOCKING_EXCEPTION',
   SOD: 'SEPARATION_OF_DUTIES',
   NOT_CONFIGURED: 'NOT_CONFIGURED',
+  PAYOUT_DISABLED: 'PAYROLL_PAYOUT_DISABLED',
 } as const;
+
+/** LEDGER S1-3: what payroll does and doesn't do, shown wherever money would seem to move. */
+export const PP_SCOPE_LINE =
+  'Noxtill calculates and records. You file and you pay.';
+/** Run statuses where payments made outside Noxtill can be recorded against the run. */
+export const RECORDABLE = [
+  'Finance Posted',
+  'Payout Submitted',
+  'Partially Paid',
+  'Payout Failed',
+];
 
 /** [key, label, path, title, subtitle, icon] */
 export const PP_TABS: [string, string, string, string, string, string][] = [
@@ -223,6 +235,8 @@ export const PP_CST: Record<string, [string, string, string]> = {
   Failed: ['#B42318', '#FEF3F2', '✕'],
   Processing: ['#175CD3', '#EFF8FF', '…'],
   Pending: ['#475467', '#F2F4F7', '○'],
+  'Not paid': ['#B42318', '#FEF3F2', '✕'],
+  'Not recorded': ['#475467', '#F2F4F7', '○'],
   Generated: ['#175CD3', '#EFF8FF', '▤'],
   Delivered: ['#0E8442', '#ECFDF3', '✓'],
   'Delivery Failed': ['#B42318', '#FEF3F2', '✕'],

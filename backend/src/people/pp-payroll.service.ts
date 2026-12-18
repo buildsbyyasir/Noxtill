@@ -1,6 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Prisma, StaffAdvanceStatus } from '@prisma/client';
-import ExcelJS from 'exceljs';
 import { FinanceSourcesService } from '../finance/finance-sources.service';
 import { dayKey } from '../field-service/fs-time';
 import {
@@ -30,6 +29,8 @@ import {
   RUN_T,
   TAX_TREATMENTS,
   TaxTable,
+  PP_SCOPE_LINE,
+  RECORDABLE,
 } from './pp.constants';
 
 type Run = Prisma.PpRunGetPayload<{ include: { lines: true } }>;
@@ -396,9 +397,8 @@ export class PpPayrollService {
           throw ppErr(PP_ERRORS.STATUS, `${r.number} is ${r.status}.`);
         return this.postCheck(a, r.id);
       case 'payout':
-        return this.payout(a, r, false);
       case 'retry':
-        return this.payout(a, r, true);
+        return this.payoutDisabled();
       case 'paycheck':
         return this.record(a, r, body.results ?? []);
       case 'rollback': {
@@ -488,8 +488,14 @@ export class PpPayrollService {
           'No tax table configured — withholding cannot be calculated',
           'Blocking',
         );
+      // LEDGER S1-3: Noxtill no longer pays anyone, so a missing bank account is a reminder for
+      // whoever pays, not a reason to hold up the calculation.
       if (!i.bank)
-        add('bank', 'No payout/bank setup — payout will fail', 'Blocking');
+        add(
+          'bank',
+          'No bank details on file — you’ll need them when you pay this person',
+          'Warning',
+        );
       if (i.ot > otWarn)
         add(
           'ot',
@@ -825,134 +831,23 @@ export class PpPayrollService {
     };
   }
 
-  private async payout(a: PpActor, r: Run, retry: boolean) {
-    this.ctx.need(a, 'payout', 'Creating payout batches');
-    if (!retry && r.status !== 'Finance Posted')
-      throw ppErr(
-        PP_ERRORS.STATUS,
-        r.status === 'Finance Posting Pending'
-          ? 'Wait for Finance to post the journal first.'
-          : `INVALID_STATUS_TRANSITION — ${r.status} → Payout Submitted.`,
-      );
-    if (retry && !['Partially Paid', 'Payout Failed'].includes(r.status))
-      throw ppErr(PP_ERRORS.STATUS, 'No failed payouts to retry.');
-    const lines = r.lines.filter((l) =>
-      retry ? l.payout === 'Failed' : num(l.net) > 0,
+  /**
+   * LEDGER S1-3: payroll's scope is calculate, tax calculate, payslip, reminder and record.
+   * Noxtill does not create payout batches or bank transfer files (those held decrypted account
+   * numbers in object storage). Kept as an explicit refusal so old clients get a clear answer.
+   */
+  private payoutDisabled(): never {
+    throw ppErr(
+      PP_ERRORS.PAYOUT_DISABLED,
+      `${PP_SCOPE_LINE} Pay your team from your bank or payroll provider, then use “Record what you paid”.`,
+      HttpStatus.GONE,
     );
-    if (!lines.length)
-      throw ppErr(
-        PP_ERRORS.INVALID,
-        retry ? 'No failed payouts.' : 'No positive net pay to pay out.',
-      );
-    const profs = await this.db.ppEmployee.findMany({
-      where: { businessId: a.rootId },
-    });
-    const members = await this.ctx.members(a.rootId, true);
-    const prof = (uid: string) => {
-      const m = members.find((x) => x.id === uid);
-      return profs.find((p) => m?.buIds.includes(p.businessUserId));
-    };
-    const missing = lines.filter((l) => !prof(l.userId)?.bankAccountEnc);
-    if (missing.length)
-      throw ppErr(
-        'PAYOUT_SETUP_MISSING',
-        `PAYOUT_SETUP_MISSING — ${missing.map((l) => members.find((m) => m.id === l.userId)?.name ?? l.userId).join(', ')} ${missing.length > 1 ? 'have' : 'has'} no bank account on their payroll profile.`,
-      );
-    const n =
-      ((r.history as unknown as { file?: string }[]) ?? []).filter(
-        (h) => h.file,
-      ).length + 1;
-    const batch = `PB-${r.period}-${n}`;
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Payout');
-    ws.columns = [
-      { header: 'Employee', key: 'n', width: 28 },
-      { header: 'Bank', key: 'b', width: 20 },
-      { header: 'Account / IBAN', key: 'acc', width: 30 },
-      { header: 'Account title', key: 't', width: 28 },
-      { header: 'Amount', key: 'amt', width: 14 },
-      { header: 'Reference', key: 'ref', width: 26 },
-    ];
-    for (const l of lines) {
-      const p = prof(l.userId)!;
-      const acc = this.ctx.decrypt(p.bankAccountEnc);
-      if (!acc)
-        throw ppErr(
-          PP_ERRORS.NOT_CONFIGURED,
-          'A bank account couldn’t be decrypted — check the server encryption key (INTEGRATIONS_TOKEN_KEY).',
-          HttpStatus.SERVICE_UNAVAILABLE,
-        );
-      ws.addRow({
-        n: members.find((m) => m.id === l.userId)?.name ?? '',
-        b: p.bankName ?? '',
-        acc,
-        t: p.bankTitle ?? '',
-        amt: num(l.net),
-        ref: `${r.number} ${batch}`.slice(0, 26),
-      });
-    }
-    const key = `people/${a.rootId}/payouts/${batch}-${Date.now()}.xlsx`;
-    const url = await this.bridge.upload(
-      key,
-      Buffer.from(await wb.xlsx.writeBuffer()),
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    await this.db.$transaction(async (tx) => {
-      await tx.ppRunLine.updateMany({
-        where: { id: { in: lines.map((l) => l.id) } },
-        data: { payout: 'Processing', payoutRef: null },
-      });
-      await tx.ppRun.update({
-        where: { id: r.id },
-        data: {
-          status: retry ? r.status : 'Payout Submitted',
-          batchRef: batch,
-          version: { increment: 1 },
-          history: this.histAdd(
-            r,
-            `${retry ? 'Retry' : 'Payout'} batch ${batch} · ${lines.length} transfer(s) · bank file created — upload it to your bank`,
-            a.name,
-            { file: key },
-          ),
-        },
-      });
-      await this.ctx.audit(
-        a.rootId,
-        a,
-        retry ? 'Payout retry batch created' : 'Payout batch created',
-        'run',
-        r.id,
-        `${r.number} · ${batch} · ${lines.length} transfer(s)`,
-        { tx },
-      );
-    });
-    return { status: retry ? r.status : 'Payout Submitted', batch, url };
   }
 
-  async bankFile(a: PpActor, id: string) {
+  async bankFile(a: PpActor, id: string): Promise<never> {
     this.ctx.need(a, 'payout', 'Downloading bank files');
-    const r = await this.run(a, id);
-    const f = [...((r.history as unknown as { file?: string }[]) ?? [])]
-      .reverse()
-      .find((h) => h.file)?.file;
-    if (!f)
-      throw ppErr(
-        PP_ERRORS.NOT_FOUND,
-        'No bank file yet.',
-        HttpStatus.NOT_FOUND,
-      );
-    await this.ctx.audit(
-      a.rootId,
-      a,
-      'Bank file downloaded',
-      'run',
-      r.id,
-      r.number,
-    );
-    return {
-      url: await this.bridge.signed(f),
-      name: f.split('/').pop() ?? 'payout.xlsx',
-    };
+    await this.run(a, id);
+    return this.payoutDisabled();
   }
 
   private async record(
@@ -960,43 +855,43 @@ export class PpPayrollService {
     r: Run,
     results: { uid: string; status: string; ref?: string }[],
   ) {
-    this.ctx.need(a, 'payout', 'Recording bank confirmations');
-    if (
-      !['Payout Submitted', 'Partially Paid', 'Payout Failed'].includes(
-        r.status,
-      )
-    )
-      throw ppErr(PP_ERRORS.STATUS, `${r.number} is ${r.status}.`);
+    this.ctx.need(a, 'payout', 'Recording what you paid');
+    if (!RECORDABLE.includes(r.status))
+      throw ppErr(
+        PP_ERRORS.STATUS,
+        r.status === 'Finance Posting Pending'
+          ? 'Wait for Finance to post the journal first.'
+          : `${r.number} is ${r.status}.`,
+      );
     const todo = results.filter((x) => ['Paid', 'Failed'].includes(x.status));
     if (!todo.length)
-      throw ppErr(
-        PP_ERRORS.INVALID,
-        'Record at least one result from the bank.',
-      );
+      throw ppErr(PP_ERRORS.INVALID, 'Record at least one payment.');
     for (const x of todo) {
       const l = r.lines.find((y) => y.userId === x.uid);
-      if (!l || l.payout !== 'Processing')
+      if (!l || num(l.net) <= 0 || l.payout === 'Paid')
         throw ppErr(
           PP_ERRORS.INVALID,
-          'Only transfers in the current batch can be confirmed.',
+          'Only people with net pay that isn’t recorded as paid yet can be recorded.',
         );
       if (x.status === 'Paid' && !(x.ref ?? '').trim())
         throw ppErr(
           PP_ERRORS.INVALID,
-          'Each paid transfer needs the bank’s reference.',
+          'Each payment needs a reference (cheque, transfer or receipt number).',
         );
     }
     const now = new Date();
-    const after = r.lines.map(
+    const due = r.lines.filter((l) => num(l.net) > 0);
+    const after = due.map(
       (l) => todo.find((x) => x.uid === l.userId)?.status ?? l.payout,
     );
+    const open = after.some((s) => s !== 'Paid' && s !== 'Failed');
     const st = after.every((s) => s === 'Paid')
       ? 'Paid'
-      : after.some((s) => s === 'Processing')
-        ? r.status
-        : after.some((s) => s === 'Paid')
-          ? 'Partially Paid'
-          : 'Payout Failed';
+      : after.some((s) => s === 'Paid')
+        ? 'Partially Paid'
+        : !open
+          ? 'Payout Failed'
+          : r.status;
     await this.db.$transaction(async (tx) => {
       for (const x of todo)
         await tx.ppRunLine.update({
@@ -1014,7 +909,7 @@ export class PpPayrollService {
           version: { increment: 1 },
           history: this.histAdd(
             r,
-            `Bank result recorded: ${todo.filter((x) => x.status === 'Paid').length} paid · ${todo.filter((x) => x.status === 'Failed').length} failed${st === 'Paid' ? ' · every transfer confirmed' : ''}`,
+            `Payments recorded: ${todo.filter((x) => x.status === 'Paid').length} paid · ${todo.filter((x) => x.status === 'Failed').length} not paid${st === 'Paid' ? ' · everyone recorded as paid' : ''}`,
             a.name,
           ),
         },
@@ -1022,7 +917,7 @@ export class PpPayrollService {
       await this.ctx.audit(
         a.rootId,
         a,
-        'Payout results recorded',
+        'Payroll payments recorded',
         'run',
         r.id,
         `${r.number} · ${st}`,

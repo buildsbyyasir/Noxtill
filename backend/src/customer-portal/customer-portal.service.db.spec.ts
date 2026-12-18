@@ -236,6 +236,9 @@ describe('CustomerPortalService (real MySQL)', () => {
         businessId,
         customerId,
         orderNo: 700001,
+        // Refunds are a share of what was paid (LEDGER S1-1), so the order carries its real total.
+        subtotal: 50,
+        total: 50,
         items: {
           create: [
             { productId, name: product.name, price: 25, cost: 7, qty: 2 },

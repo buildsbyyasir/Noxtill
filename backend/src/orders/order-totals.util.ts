@@ -1,6 +1,5 @@
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
+import { Prisma } from '@prisma/client';
+import { dec, roundCents } from '../common/utils/money.util';
 
 export interface OrderTotals {
   subtotal: number;
@@ -56,26 +55,75 @@ export function computeOrderTotals(
   /** Prices already contain tax: tax is extracted from them and the total does not add it again. */
   taxInclusive = false,
 ): OrderTotals {
-  const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const cogs = items.reduce((sum, item) => sum + item.cost * item.qty, 0);
-  const discountRatio = subtotal > 0 ? discount / subtotal : 0;
-
-  const tax = round2(
-    items.reduce((sum, item) => {
-      const lineAmount = item.price * item.qty;
-      const rate = item.taxRatePercent ?? defaultTaxRatePercent;
-      const afterDiscount = lineAmount * (1 - discountRatio);
-      return (
-        sum +
-        (taxInclusive
-          ? (afterDiscount * rate) / (100 + rate)
-          : afterDiscount * (rate / 100))
-      );
-    }, 0),
+  const lines = computeLineAmounts(
+    items,
+    discount,
+    defaultTaxRatePercent,
+    taxInclusive,
   );
-  const total = round2(
-    taxInclusive ? subtotal - discount : subtotal - discount + tax,
+  const subtotal = lines.reduce((a, l) => a.plus(l.gross), dec(0));
+  const cogs = items.reduce(
+    (sum, item) => sum.plus(dec(item.cost).times(item.qty)),
+    dec(0),
   );
+  // LEDGER S2-1: tax is summed exactly across lines and rounded ONCE, half away from zero.
+  // (It used to be JS float maths rounded with Math.round, which gave 1.02 for 10.00 at 10.25%.)
+  const tax = roundCents(lines.reduce((a, l) => a.plus(l.tax), dec(0)));
+  const net = subtotal.minus(dec(discount));
+  const total = roundCents(taxInclusive ? net : net.plus(tax));
 
-  return { subtotal: round2(subtotal), tax, total, cogs: round2(cogs) };
+  return {
+    subtotal: roundCents(subtotal).toNumber(),
+    tax: tax.toNumber(),
+    total: total.toNumber(),
+    cogs: roundCents(cogs).toNumber(),
+  };
+}
+
+export interface LineAmounts {
+  /** price × qty, exact */
+  gross: Prisma.Decimal;
+  /** the line's share of the order discount, exact */
+  discount: Prisma.Decimal;
+  /** tax on the discounted line, exact (inside the price when tax-inclusive) */
+  tax: Prisma.Decimal;
+  /** what the customer pays for this line, exact: gross − discount (+ tax when exclusive) */
+  paid: Prisma.Decimal;
+}
+
+/**
+ * Exact (unrounded) per-line amounts behind `computeOrderTotals`. Discount is allocated across
+ * lines in proportion to their value before tax. Returns use these as weights so a refund gives
+ * back the line's real share of what was paid, discount and tax included (LEDGER S1-1).
+ */
+export function computeLineAmounts(
+  items: {
+    price: number | Prisma.Decimal;
+    qty: number;
+    taxRatePercent?: number | Prisma.Decimal | null;
+  }[],
+  discount: number | Prisma.Decimal,
+  defaultTaxRatePercent: number | Prisma.Decimal,
+  taxInclusive: boolean,
+): LineAmounts[] {
+  const grosses = items.map((i) => dec(i.price).times(i.qty));
+  const subtotal = grosses.reduce((a, g) => a.plus(g), dec(0));
+  const disc = dec(discount);
+  return items.map((item, idx) => {
+    const gross = grosses[idx];
+    const lineDiscount = subtotal.isZero()
+      ? dec(0)
+      : disc.times(gross).dividedBy(subtotal);
+    const after = gross.minus(lineDiscount);
+    const rate = dec(item.taxRatePercent ?? defaultTaxRatePercent);
+    const tax = taxInclusive
+      ? after.times(rate).dividedBy(rate.plus(100))
+      : after.times(rate).dividedBy(100);
+    return {
+      gross,
+      discount: lineDiscount,
+      tax,
+      paid: taxInclusive ? after : after.plus(tax),
+    };
+  });
 }

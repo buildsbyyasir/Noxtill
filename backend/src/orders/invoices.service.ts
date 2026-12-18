@@ -3,7 +3,9 @@ import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
 import { LocaleService } from '../common/localization/locale.service';
 import { SendGateService } from '../messaging/send-gate.service';
-import { OrderStatus, PaymentMethod, Role } from '@prisma/client';
+import { OrderStatus, PaymentMethod, Prisma, Role } from '@prisma/client';
+import { withDeadlockRetry } from '../common/utils/prisma-transaction-retry.util';
+import { dec, roundCents } from '../common/utils/money.util';
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -101,8 +103,12 @@ export class InvoicesService {
     );
 
     return orders.map((o) => {
+      // A voucher is part of what was paid; a 'credit' payment row is not money received.
       const amountPaid = round2(
-        o.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+        o.payments
+          .filter((p) => p.method !== PaymentMethod.credit)
+          .reduce((sum, p) => sum + Number(p.amount), 0) +
+          Number(o.voucherAmountApplied ?? 0),
       );
       const total = Number(o.total);
       const status: InvoiceStatus =
@@ -187,33 +193,119 @@ export class InvoicesService {
     return { counts, totals, trend };
   }
 
-  /** UPD-FE-066's record-payment popup — a real `Payment` row against this specific order/invoice, the same figure `amountPaid` is derived from. */
+  /**
+   * UPD-FE-066's record-payment popup — a real `Payment` row against this specific order/invoice,
+   * the same figure `amountPaid` is derived from.
+   *
+   * LEDGER S2-8: written under a lock on the order row, refused on an order that isn't a
+   * completed sale, capped at the balance still due, audited, and for a sale on credit it also
+   * settles the customer's credit debt so Invoices and Customer Credit agree.
+   */
   async recordPayment(
     businessId: string,
     orderId: string,
     dto: { method: PaymentMethod; amount: number; note?: string },
+    actorUserId?: string,
   ) {
-    const order = await this.tenantPrisma.client.order.findFirst({
-      where: { id: orderId, businessId },
-    });
-    if (!order) {
-      throw new NotFoundException('Invoice (order) not found');
-    }
-    if (dto.amount <= 0) {
+    const amount = roundCents(dto.amount ?? 0);
+    if (!amount.greaterThan(0)) {
       throw new AppException(
         'INVALID_PAYMENT_AMOUNT',
         'Payment amount must be greater than zero',
         HttpStatus.BAD_REQUEST,
       );
     }
+    if (dto.method === PaymentMethod.credit) {
+      throw new AppException(
+        'INVALID_PAYMENT_METHOD',
+        'A payment on an invoice must be cash, card or online.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
 
-    return this.tenantPrisma.client.payment.create({
-      data: {
-        orderId,
-        method: dto.method,
-        amount: dto.amount,
-      },
-    });
+    return withDeadlockRetry(() =>
+      this.tenantPrisma.client.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+        const order = await tx.order.findFirst({
+          where: { id: orderId, businessId },
+          include: { payments: true, creditEntries: true },
+        });
+        if (!order) {
+          throw new NotFoundException('Invoice (order) not found');
+        }
+        if (order.status !== OrderStatus.completed || order.isQuotation) {
+          throw new AppException(
+            'INVOICE_NOT_PAYABLE',
+            `Order #${order.orderNo} is ${order.isQuotation ? 'a quotation' : order.status}, so it can't take a payment.`,
+            HttpStatus.CONFLICT,
+          );
+        }
+        const due = invoiceDue(order);
+        if (!due.greaterThan(0)) {
+          throw new AppException(
+            'INVOICE_ALREADY_PAID',
+            `Order #${order.orderNo} is already paid in full.`,
+            HttpStatus.CONFLICT,
+          );
+        }
+        if (amount.greaterThan(due)) {
+          throw new AppException(
+            'PAYMENT_OVER_BALANCE',
+            `Only ${due.toFixed(2)} is still due on order #${order.orderNo}.`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+
+        const payment = await tx.payment.create({
+          data: { orderId, method: dto.method, amount },
+        });
+
+        // A sale on credit put the balance on the customer's account; this payment settles that
+        // much of it. Not posted to the ledger again: the Payment above is the receipt.
+        let settled = new Prisma.Decimal(0);
+        if (order.customerId) {
+          const owed = order.creditEntries.reduce(
+            (sum, e) =>
+              e.kind === 'credit' ? sum.plus(e.amount) : sum.minus(e.amount),
+            new Prisma.Decimal(0),
+          );
+          settled = Prisma.Decimal.min(owed, amount);
+          if (settled.greaterThan(0)) {
+            await tx.creditEntry.create({
+              data: {
+                businessId,
+                customerId: order.customerId,
+                kind: 'payment',
+                amount: settled,
+                method: dto.method,
+                note: `${INVOICE_PAYMENT_NOTE}${order.orderNo}`,
+                orderId,
+              },
+            });
+          }
+        }
+
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            actorUserId: actorUserId ?? null,
+            action: 'invoice.payment',
+            entity: 'Order',
+            entityId: orderId,
+            after: {
+              paymentId: payment.id,
+              method: dto.method,
+              amount: amount.toFixed(2),
+              creditSettled: settled.toFixed(2),
+              dueBefore: due.toFixed(2),
+              note: dto.note ?? null,
+            },
+          },
+        });
+
+        return payment;
+      }),
+    );
   }
 
   /** UPD-FE-066's bulk-send-reminders — every unpaid/overdue invoice with a real, opted-in customer. */
@@ -257,4 +349,19 @@ export class InvoicesService {
 
     return { sent, skipped };
   }
+}
+
+/** Note on the credit entry an invoice payment writes; the ledger sweep skips these. */
+export const INVOICE_PAYMENT_NOTE = 'Invoice payment on order #';
+
+/** What is still owed on a completed order: total, less voucher, less money received. */
+export function invoiceDue(order: {
+  total: Prisma.Decimal;
+  voucherAmountApplied: Prisma.Decimal | null;
+  payments: { method: PaymentMethod; amount: Prisma.Decimal }[];
+}): Prisma.Decimal {
+  const paid = order.payments
+    .filter((p) => p.method !== PaymentMethod.credit)
+    .reduce((sum, p) => sum.plus(p.amount), new Prisma.Decimal(0));
+  return dec(order.total).minus(dec(order.voucherAmountApplied)).minus(paid);
 }

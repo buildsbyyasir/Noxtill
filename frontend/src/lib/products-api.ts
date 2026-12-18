@@ -134,10 +134,11 @@ export async function createProduct(draft: ProductDraft): Promise<Product> {
   return toProduct(raw);
 }
 
-export async function updateProduct(id: string, draft: ProductDraft): Promise<Product> {
+/** `stockWas` is the stock the form showed when it opened, so a sale made meanwhile isn't wiped out. */
+export async function updateProduct(id: string, draft: ProductDraft, stockWas?: number): Promise<Product> {
   const raw = await apiFetch<RawProduct>(`/products/${id}`, {
     method: "PATCH",
-    body: JSON.stringify(toPayload(draft)),
+    body: JSON.stringify({ ...toPayload(draft), ...(stockWas !== undefined ? { stockQtyWas: stockWas } : {}) }),
   });
   return toProduct(raw);
 }

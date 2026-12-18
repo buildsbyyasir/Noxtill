@@ -60,7 +60,12 @@ export class InvoicesController {
     @Param('id') id: string,
     @Body() dto: RecordInvoicePaymentDto,
   ) {
-    return this.invoicesService.recordPayment(user.businessId, id, dto);
+    return this.invoicesService.recordPayment(
+      user.businessId,
+      id,
+      dto,
+      user.sub,
+    );
   }
 
   @Post('remind-all')

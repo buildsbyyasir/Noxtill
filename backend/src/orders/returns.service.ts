@@ -18,7 +18,15 @@ import { ModuleRef } from '@nestjs/core';
 import { PayRefundsService } from '../payments/pay-refunds.service';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { RETURN_ERROR_CODES } from './returns.constants';
+import { computeLineAmounts } from './order-totals.util';
 import {
+  allocateCents,
+  dec,
+  fromCents,
+  toCents,
+} from '../common/utils/money.util';
+import {
+  OrderStatus,
   Prisma,
   ProductKind,
   Return,
@@ -46,102 +54,152 @@ export class ReturnsService {
 
   async create(businessId: string, dto: CreateReturnDto) {
     const actorUserId = this.cls.get<string>(CLS_KEY_USER_ID);
-    const order = await this.tenantPrisma.client.order.findUnique({
-      where: { id: dto.orderId },
-      include: {
-        items: true,
-        payments: true,
-        creditEntries: true,
-        returns: {
-          where: { status: { not: ReturnStatus.rejected } },
-          include: { items: true },
-        },
-      },
-    });
-    if (!order || order.businessId !== businessId) {
-      throw new NotFoundException('Order not found');
-    }
-
-    // Owner policy: refund the way the customer paid. An order with no recorded payment
-    // (e.g. still unpaid) has no "original method" to hold the refund to.
-    if (
-      (await this.policies(businessId)).bool('returns.refundToOriginalMethod')
-    ) {
-      const original = new Set<string>(order.payments.map((p) => p.method));
-      if (order.creditEntries.some((e) => e.kind === 'credit'))
-        original.add('credit');
-      if (original.size > 0 && !original.has(dto.refundMethod)) {
-        throw new AppException(
-          RETURN_ERROR_CODES.METHOD_NOT_ORIGINAL,
-          `This order was paid by ${[...original].join(' / ')}; refunds must go back the same way`,
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-    }
-
-    if (
-      (dto.refundMethod === 'credit' || dto.refundMethod === 'store_credit') &&
-      !order.customerId
-    ) {
-      throw new AppException(
-        RETURN_ERROR_CODES.CUSTOMER_REQUIRED,
-        'A credit/store-credit refund requires the order to have a customer',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    const alreadyReturned = new Map<string, number>();
-    for (const ret of order.returns) {
-      for (const item of ret.items) {
-        alreadyReturned.set(
-          item.productId,
-          (alreadyReturned.get(item.productId) ?? 0) + item.qty,
-        );
-      }
-    }
-    const orderItemByProduct = new Map(
-      order.items
-        .filter((i) => i.productId)
-        .map((i) => [i.productId as string, i]),
+    const refundToOriginal = (await this.policies(businessId)).bool(
+      'returns.refundToOriginalMethod',
     );
 
-    let refundAmount = 0;
-    const itemsData = dto.items.map((item) => {
-      const orderItem = orderItemByProduct.get(item.productId);
-      if (!orderItem) {
+    // LEDGER S3-3: the returnable quantity is checked and the return written under a lock on the
+    // order row, so two returns raised at once can't give back more than was sold.
+    return this.tenantPrisma.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${dto.orderId} FOR UPDATE`;
+      const order = await tx.order.findUnique({
+        where: { id: dto.orderId },
+        include: {
+          items: true,
+          payments: true,
+          creditEntries: true,
+          returns: {
+            where: { status: { not: ReturnStatus.rejected } },
+            include: { items: true },
+          },
+        },
+      });
+      if (!order || order.businessId !== businessId) {
+        throw new NotFoundException('Order not found');
+      }
+      if (
+        order.status === OrderStatus.cancelled ||
+        order.status === OrderStatus.draft ||
+        order.isQuotation
+      ) {
         throw new AppException(
-          RETURN_ERROR_CODES.ITEM_NOT_IN_ORDER,
-          `Product ${item.productId} was not part of order ${order.id}`,
+          RETURN_ERROR_CODES.ORDER_NOT_RETURNABLE,
+          `Order #${order.orderNo} is ${order.isQuotation ? 'a quotation' : order.status}, so nothing on it can be returned.`,
           HttpStatus.BAD_REQUEST,
         );
       }
-      const returnedSoFar = alreadyReturned.get(item.productId) ?? 0;
-      if (returnedSoFar + item.qty > orderItem.qty) {
-        throw new AppException(
-          RETURN_ERROR_CODES.QTY_EXCEEDS_SOLD,
-          `Cannot return ${item.qty} of "${orderItem.name}" — only ${orderItem.qty - returnedSoFar} left returnable`,
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-      const amount = Math.round(Number(orderItem.price) * item.qty * 100) / 100;
-      refundAmount += amount;
-      return { productId: item.productId, qty: item.qty, amount };
-    });
-    refundAmount = Math.round(refundAmount * 100) / 100;
 
-    return this.tenantPrisma.client.return.create({
-      data: {
-        businessId,
-        orderId: order.id,
-        customerId: order.customerId,
-        reason: dto.reason,
-        refundMethod: dto.refundMethod,
-        refundAmount,
-        restock: dto.restock ?? true,
-        requestedByUserId: actorUserId,
-        items: { create: itemsData },
-      },
-      include: { items: true },
+      // Owner policy: refund the way the customer paid. An order with no recorded payment
+      // (e.g. still unpaid) has no "original method" to hold the refund to.
+      if (refundToOriginal) {
+        const original = new Set<string>(order.payments.map((p) => p.method));
+        if (order.creditEntries.some((e) => e.kind === 'credit'))
+          original.add('credit');
+        if (original.size > 0 && !original.has(dto.refundMethod)) {
+          throw new AppException(
+            RETURN_ERROR_CODES.METHOD_NOT_ORIGINAL,
+            `This order was paid by ${[...original].join(' / ')}; refunds must go back the same way`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+      }
+
+      if (
+        (dto.refundMethod === 'credit' ||
+          dto.refundMethod === 'store_credit') &&
+        !order.customerId
+      ) {
+        throw new AppException(
+          RETURN_ERROR_CODES.CUSTOMER_REQUIRED,
+          'A credit/store-credit refund requires the order to have a customer',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      const business = await tx.business.findUnique({
+        where: { id: order.businessId },
+        select: { taxRate: true },
+      });
+      const shares = refundSharesByProduct(
+        order,
+        Number(business?.taxRate ?? 0),
+      );
+
+      const alreadyReturned = new Map<string, { qty: number; cents: number }>();
+      for (const ret of order.returns) {
+        for (const item of ret.items) {
+          const prev = alreadyReturned.get(item.productId) ?? {
+            qty: 0,
+            cents: 0,
+          };
+          alreadyReturned.set(item.productId, {
+            qty: prev.qty + item.qty,
+            cents: prev.cents + toCents(item.amount),
+          });
+        }
+      }
+
+      // Same product twice in one request is combined, so the returnable check sees the total.
+      const requested = new Map<string, number>();
+      for (const item of dto.items) {
+        requested.set(
+          item.productId,
+          (requested.get(item.productId) ?? 0) + item.qty,
+        );
+      }
+
+      let refundCents = 0;
+      const itemsData = [...requested].map(([productId, qty]) => {
+        const share = shares.get(productId);
+        if (!share) {
+          throw new AppException(
+            RETURN_ERROR_CODES.ITEM_NOT_IN_ORDER,
+            `Product ${productId} was not part of order ${order.id}`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        const before = alreadyReturned.get(productId) ?? { qty: 0, cents: 0 };
+        if (before.qty + qty > share.qty) {
+          throw new AppException(
+            RETURN_ERROR_CODES.QTY_EXCEEDS_SOLD,
+            `Cannot return ${qty} of "${share.name}" — only ${share.qty - before.qty} left returnable`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        // LEDGER S1-1: the refund is this unit range's share of what the customer actually paid
+        // for the line (after the order discount, with its tax), not list price × qty. Shares are
+        // cumulative, so returning every unit gives back exactly what was paid, to the cent.
+        const upTo = (q: number) =>
+          new Prisma.Decimal(share.cents)
+            .times(q)
+            .dividedBy(share.qty)
+            .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+            .toNumber();
+        const cents = Math.max(
+          0,
+          Math.min(
+            upTo(before.qty + qty) - upTo(before.qty),
+            share.cents - before.cents,
+          ),
+        );
+        refundCents += cents;
+        return { productId, qty, amount: fromCents(cents) };
+      });
+
+      return tx.return.create({
+        data: {
+          businessId,
+          orderId: order.id,
+          customerId: order.customerId,
+          reason: dto.reason,
+          refundMethod: dto.refundMethod,
+          refundAmount: fromCents(refundCents),
+          restock: dto.restock ?? true,
+          requestedByUserId: actorUserId,
+          items: { create: itemsData },
+        },
+        include: { items: true },
+      });
     });
   }
 
@@ -174,6 +232,18 @@ export class ReturnsService {
     }
 
     const updated = await this.tenantPrisma.client.$transaction(async (tx) => {
+      // Claim the return first: two approvals of the same return can't both restock and refund.
+      const claimed = await tx.return.updateMany({
+        where: { id: ret.id, businessId, status: ReturnStatus.pending },
+        data: { status: ReturnStatus.approved, approvedByUserId: actorUserId },
+      });
+      if (claimed.count !== 1) {
+        throw new AppException(
+          RETURN_ERROR_CODES.ALREADY_DECIDED,
+          'This return was already approved or rejected.',
+          HttpStatus.CONFLICT,
+        );
+      }
       if (ret.restock) {
         for (const item of ret.items) {
           const product = await tx.product.findUnique({
@@ -213,9 +283,8 @@ export class ReturnsService {
         });
       }
 
-      const row = await tx.return.update({
+      const row = await tx.return.findUniqueOrThrow({
         where: { id: ret.id },
-        data: { status: ReturnStatus.approved, approvedByUserId: actorUserId },
         include: { items: true },
       });
 
@@ -331,4 +400,56 @@ export class ReturnsService {
       return null;
     }
   }
+}
+
+/**
+ * What the customer paid for each product on the order, in cents, plus how many units that covers.
+ * The order's stored total (less any voucher, which is not cash and is not refunded as cash) is
+ * split across lines by their exact discounted, taxed value, so the shares add up to the total.
+ */
+export function refundSharesByProduct(
+  order: {
+    total: Prisma.Decimal;
+    discount: Prisma.Decimal;
+    taxInclusive: boolean;
+    voucherAmountApplied: Prisma.Decimal | null;
+    items: {
+      productId: string | null;
+      name: string;
+      price: Prisma.Decimal;
+      qty: number;
+      taxRatePercent: Prisma.Decimal | null;
+    }[];
+  },
+  fallbackTaxRatePercent: number,
+): Map<string, { qty: number; cents: number; name: string }> {
+  const lines = computeLineAmounts(
+    order.items.map((i) => ({
+      price: i.price,
+      qty: i.qty,
+      taxRatePercent: i.taxRatePercent,
+    })),
+    order.discount,
+    fallbackTaxRatePercent,
+    order.taxInclusive,
+  );
+  const refundable = Math.max(
+    0,
+    toCents(dec(order.total).minus(dec(order.voucherAmountApplied))),
+  );
+  const cents = allocateCents(
+    refundable,
+    lines.map((l) => l.paid),
+  );
+  const out = new Map<string, { qty: number; cents: number; name: string }>();
+  order.items.forEach((item, idx) => {
+    if (!item.productId) return;
+    const prev = out.get(item.productId);
+    out.set(item.productId, {
+      qty: (prev?.qty ?? 0) + item.qty,
+      cents: (prev?.cents ?? 0) + cents[idx],
+      name: prev?.name ?? item.name,
+    });
+  });
+  return out;
 }

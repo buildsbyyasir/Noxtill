@@ -7,7 +7,12 @@ import { validateUploadedFile } from '../common/utils/file-validation.util';
 import { PoliciesService } from '../common/policies/policies.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { Product, Prisma, ProductKind } from '@prisma/client';
+import {
+  Product,
+  Prisma,
+  ProductKind,
+  StockMovementKind,
+} from '@prisma/client';
 
 export interface ProductQuery {
   q?: string;
@@ -118,34 +123,71 @@ export class ProductsService {
   }
 
   async update(id: string, dto: UpdateProductDto) {
-    await this.findRaw(id);
+    const current = await this.findRaw(id);
     try {
-      const product = await this.tenantPrisma.client.product.update({
-        where: { id },
-        data: {
-          kind: dto.kind,
-          name: dto.name,
-          category: dto.category,
-          categoryId: dto.categoryId,
-          sku: dto.sku,
-          variations: dto.variations
-            ? (dto.variations as unknown as Prisma.InputJsonValue)
-            : undefined,
-          costPrice: dto.costPrice,
-          sellingPrice: dto.sellingPrice,
-          stockQty: dto.stockQty,
-          lowStockThreshold: dto.lowStockThreshold,
-          durationMin: dto.durationMin,
-          active: dto.active,
-          eligibleStaffIds: dto.eligibleStaffIds
-            ? (dto.eligibleStaffIds as unknown as Prisma.InputJsonValue)
-            : undefined,
-          bufferBeforeMin: dto.bufferBeforeMin,
-          bufferAfterMin: dto.bufferAfterMin,
-          depositRequired: dto.depositRequired,
-          depositAmount: dto.depositAmount,
+      const product = await this.tenantPrisma.client.$transaction(
+        async (tx) => {
+          // LEDGER S2-13: a stock change on the edit form is an adjustment with a movement, made
+          // against the live figure under a row lock, never a silent overwrite.
+          let stockQty: number | undefined;
+          if (dto.stockQty !== undefined) {
+            const [row] = await tx.$queryRaw<
+              { stock_qty: number; kind: string }[]
+            >`
+            SELECT stock_qty, kind FROM products WHERE id = ${id} FOR UPDATE`;
+            const live = Number(row.stock_qty);
+            const was = dto.stockQtyWas;
+            const touched = was === undefined || dto.stockQty !== was;
+            if (was !== undefined && live !== was && dto.stockQty !== was) {
+              throw new AppException(
+                'STOCK_CHANGED',
+                `Stock changed to ${live} while you were editing. Check the count and save again.`,
+                HttpStatus.CONFLICT,
+              );
+            }
+            if (touched && dto.stockQty !== live) {
+              stockQty = dto.stockQty;
+              if (row.kind === 'product') {
+                await tx.stockMovement.create({
+                  data: {
+                    businessId: current.businessId,
+                    productId: id,
+                    kind: StockMovementKind.adjustment,
+                    qty: dto.stockQty - live,
+                    reason: `Edited on product form (${live} → ${dto.stockQty})`,
+                  },
+                });
+              }
+            }
+          }
+          return tx.product.update({
+            where: { id },
+            data: {
+              kind: dto.kind,
+              name: dto.name,
+              category: dto.category,
+              categoryId: dto.categoryId,
+              sku: dto.sku,
+              variations: dto.variations
+                ? (dto.variations as unknown as Prisma.InputJsonValue)
+                : undefined,
+              costPrice: dto.costPrice,
+              sellingPrice: dto.sellingPrice,
+              stockQty,
+              lowStockThreshold: dto.lowStockThreshold,
+              durationMin: dto.durationMin,
+              active: dto.active,
+              eligibleStaffIds: dto.eligibleStaffIds
+                ? (dto.eligibleStaffIds as unknown as Prisma.InputJsonValue)
+                : undefined,
+              bufferBeforeMin: dto.bufferBeforeMin,
+              bufferAfterMin: dto.bufferAfterMin,
+              depositRequired: dto.depositRequired,
+              depositAmount: dto.depositAmount,
+            },
+          });
         },
-      });
+      );
       return this.withPhotoUrl(product);
     } catch (err) {
       throw this.mapDuplicateSkuError(err, dto.sku);

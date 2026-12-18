@@ -395,7 +395,7 @@ export class ProfitService {
             isQuotation: false,
             createdAt: { gte: start, lt: end },
           },
-          _sum: { total: true, cogs: true },
+          _sum: { total: true, tax: true, cogs: true },
         }),
         this.prisma.expense.groupBy({
           by: ['category'],
@@ -419,8 +419,44 @@ export class ProfitService {
         }),
       ]);
 
-    const revenue = round2(Number(orderTotals._sum.total ?? 0));
-    const cogs = round2(Number(orderTotals._sum.cogs ?? 0));
+    // LEDGER S2-6: revenue is net of sales tax (tax is owed to the government, not earned) and of
+    // approved refunds; goods that came back to the shelf come off cost of sales.
+    const [refunds, restocked] = await Promise.all([
+      this.prisma.return.findMany({
+        where: {
+          businessId: { in: ids },
+          status: 'approved',
+          updatedAt: { gte: start, lt: end },
+        },
+        select: {
+          refundAmount: true,
+          order: { select: { total: true, tax: true } },
+        },
+      }),
+      this.prisma.stockMovement.findMany({
+        where: {
+          businessId: { in: ids },
+          kind: 'return',
+          createdAt: { gte: start, lt: end },
+        },
+        select: { qty: true, unitCost: true },
+      }),
+    ]);
+    const refundedRevenue = refunds.reduce((sum, r) => {
+      const total = Number(r.order.total);
+      const exTax = total > 0 ? (total - Number(r.order.tax)) / total : 1;
+      return sum + Number(r.refundAmount) * exTax;
+    }, 0);
+    const returnedCost = restocked.reduce(
+      (sum, m) => sum + Math.abs(m.qty) * Number(m.unitCost ?? 0),
+      0,
+    );
+    const revenue = round2(
+      Number(orderTotals._sum.total ?? 0) -
+        Number(orderTotals._sum.tax ?? 0) -
+        refundedRevenue,
+    );
+    const cogs = round2(Number(orderTotals._sum.cogs ?? 0) - returnedCost);
     const expenseBreakdown = expensesByCategory.map((row) => ({
       category: row.category,
       amount: round2(Number(row._sum.amount ?? 0)),
