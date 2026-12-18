@@ -12,6 +12,11 @@ export type SignInStep =
   /** A second factor is needed. */
   | { status: "mfa"; ticket: string; methods: ("totp" | "passkey" | "recovery")[] };
 
+export type SignupResult = Extract<SignInStep, { status: "authenticated" }> & {
+  /** True only when the mail provider accepted the verification email. */
+  verificationEmailSent: boolean;
+};
+
 export interface SignupPayload {
   businessName?: string;
   name?: string;
@@ -37,7 +42,7 @@ export interface MeResponse {
   business: AuthBusiness;
 }
 
-export function signup(payload: SignupPayload): Promise<Extract<SignInStep, { status: "authenticated" }>> {
+export function signup(payload: SignupPayload): Promise<SignupResult> {
   return apiFetch("/auth/signup", { method: "POST", body: JSON.stringify(payload) }, { skipAuth: true });
 }
 

@@ -2,6 +2,7 @@ import { apiFetch } from "@/lib/api-client";
 
 export interface PublicBookingBusiness {
   businessName: string;
+  currency: string;
   branding: Record<string, unknown>;
   welcomeText: string | null;
   brandColor: string | null;

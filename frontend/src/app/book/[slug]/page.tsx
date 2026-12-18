@@ -52,6 +52,7 @@ export default function PublicBookingPage({ params }: { params: Promise<{ slug: 
     <PublicBookingFlow
       slug={slug}
       businessName={business.businessName}
+      currency={business.currency}
       welcomeText={business.welcomeText}
       brandColor={business.brandColor}
     />

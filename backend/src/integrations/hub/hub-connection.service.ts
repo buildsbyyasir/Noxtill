@@ -75,6 +75,13 @@ const ACTION_LABELS: Record<string, string> = {
   'integration.mapping_changed': 'Mapping changed',
   'integration.source_of_truth_changed': 'Source of truth changed',
   'integration.conflict_resolved': 'Conflict resolved',
+  'whatsapp.embedded_signup_connected': 'WhatsApp connected through Meta',
+  'whatsapp.embedded_signup_failed': 'WhatsApp setup failed',
+  'whatsapp.disconnect_failed': 'WhatsApp disconnect needs retry',
+  'whatsapp.connection_check_succeeded': 'WhatsApp connection checked',
+  'whatsapp.connection_check_failed': 'WhatsApp health check failed',
+  'whatsapp.meta_account_needs_attention': 'Meta account needs attention',
+  'whatsapp.meta_account_updated': 'Meta account updated',
 };
 
 /** "1 inbox item" / "2 inbox items": the first plural word of the unit loses its s at exactly one. */
@@ -231,6 +238,16 @@ export class HubConnectionService {
       failed.length > 0 &&
       log[0] &&
       !log[0].success;
+    const integrationMeta =
+      integration?.meta &&
+      typeof integration.meta === 'object' &&
+      !Array.isArray(integration.meta)
+        ? (integration.meta as Record<string, unknown>)
+        : {};
+    const whatsappTemplates = Array.isArray(integrationMeta.templates)
+      ? integrationMeta.templates
+      : [];
+    const isWhatsApp = provider === IntegrationProvider.whatsapp;
 
     const overview: HubRow[] = connected
       ? [
@@ -248,9 +265,13 @@ export class HubConnectionService {
             value: card.connectedAt ? stamp(card.connectedAt) : 'Not recorded',
           },
           {
-            label: 'Last successful sync',
+            label: isWhatsApp ? 'Last successful send' : 'Last successful sync',
             value:
-              card.syncMode === 'event'
+              isWhatsApp
+                ? card.lastSuccessAt
+                  ? when(card.lastSuccessAt)
+                  : 'No outbound send yet'
+                : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastSuccessAt
                   ? when(card.lastSuccessAt)
@@ -265,7 +286,7 @@ export class HubConnectionService {
           },
           { label: 'Direction', value: card.direction },
           {
-            label: 'Sync errors today',
+            label: isWhatsApp ? 'Outbound send errors today' : 'Sync errors today',
             value: String(card.errorsToday),
             tone: card.errorsToday > 0 ? 'neg' : 'pos',
           },
@@ -300,6 +321,63 @@ export class HubConnectionService {
           },
         ];
 
+    if (provider === IntegrationProvider.whatsapp && connected) {
+      const mode = integrationMeta.connectionMode;
+      overview.push(
+        {
+          label: 'WhatsApp connection mode',
+          value:
+            mode === 'coexistence'
+              ? 'Business app + Cloud API'
+              : mode === 'standard_cloud_api'
+                ? 'Dedicated Cloud API'
+                : 'Not recorded',
+        },
+        {
+          label: 'WhatsApp number',
+          value:
+            typeof integrationMeta.displayPhoneNumber === 'string'
+              ? integrationMeta.displayPhoneNumber
+              : 'Not returned by Meta',
+        },
+        {
+          label: 'Webhook subscription',
+          value:
+            typeof integrationMeta.webhookSubscribedAt === 'string'
+              ? `Subscribed ${when(integrationMeta.webhookSubscribedAt)}`
+              : 'Not verified',
+          tone:
+            typeof integrationMeta.webhookSubscribedAt === 'string'
+              ? 'pos'
+              : 'neg',
+        },
+        {
+          label: 'Message templates',
+          value:
+            integrationMeta.templateSyncStatus === 'synced'
+              ? `${whatsappTemplates.length} template${whatsappTemplates.length === 1 ? '' : 's'} read from Meta`
+              : 'Template list could not be read',
+          tone:
+            integrationMeta.templateSyncStatus === 'synced' ? 'pos' : 'neg',
+        },
+        {
+          label: 'Meta phone quality',
+          value:
+            typeof integrationMeta.qualityRating === 'string'
+              ? integrationMeta.qualityRating
+              : 'Not returned by Meta',
+          tone: integrationMeta.qualityRating === 'RED' ? 'neg' : 'muted',
+        },
+        ...(typeof integrationMeta.lastMetaAccountEvent === 'string'
+          ? [{
+              label: 'Last Meta account event',
+              value: `${integrationMeta.lastMetaAccountEvent}${typeof integrationMeta.lastMetaAccountReason === 'string' ? ` · ${integrationMeta.lastMetaAccountReason}` : ''}`,
+              tone: card.status === 'needs_attention' ? 'neg' as const : 'muted' as const,
+            }]
+          : []),
+      );
+    }
+
     const health: HubRow[] = connected
       ? [
           { label: 'Connection', value: 'Established', tone: 'pos' },
@@ -314,18 +392,26 @@ export class HubConnectionService {
                   : 'neg',
           },
           {
-            label: 'Last attempted sync',
+            label: isWhatsApp ? 'Last outbound attempt' : 'Last attempted sync',
             value:
-              card.syncMode === 'event'
+              isWhatsApp
+                ? card.lastAttemptAt
+                  ? when(card.lastAttemptAt)
+                  : 'No outbound attempt yet'
+                : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastAttemptAt
                   ? when(card.lastAttemptAt)
                   : 'Never',
           },
           {
-            label: 'Last successful sync',
+            label: isWhatsApp ? 'Last successful send' : 'Last successful sync',
             value:
-              card.syncMode === 'event'
+              isWhatsApp
+                ? card.lastSuccessAt
+                  ? when(card.lastSuccessAt)
+                  : 'No outbound send yet'
+                : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastSuccessAt
                   ? when(card.lastSuccessAt)
@@ -333,22 +419,56 @@ export class HubConnectionService {
             tone: attemptDiffers ? 'neg' : card.lastSuccessAt ? 'pos' : 'muted',
           },
           {
-            label: 'Attempted and successful differ',
-            value: attemptDiffers ? 'Yes · syncs are failing' : 'No',
+            label: isWhatsApp ? 'Latest send failed' : 'Attempted and successful differ',
+            value: attemptDiffers
+              ? isWhatsApp
+                ? 'Yes · the latest outbound message failed'
+                : 'Yes · syncs are failing'
+              : 'No',
             tone: attemptDiffers ? 'neg' : 'pos',
           },
           {
-            label: 'Sync state',
+            label: isWhatsApp ? 'Sending state' : 'Sync state',
             value:
               card.status === 'paused'
                 ? `Paused by owner · ${when(integration?.pausedAt)}`
                 : 'Active',
           },
-          { label: 'Provider status', value: 'Not tracked', tone: 'muted' },
           {
-            label: 'Provider rate-limit headroom',
-            value: 'Not tracked',
-            tone: 'muted',
+            label: isWhatsApp ? 'Meta connection check' : 'Provider status',
+            value:
+              isWhatsApp
+                ? card.status !== 'needs_attention' && integrationMeta.status === 'healthy'
+                  ? typeof integrationMeta.lastHealthCheckAt === 'string'
+                    ? `Healthy · checked ${when(integrationMeta.lastHealthCheckAt)}`
+                    : 'Healthy · verified by Meta'
+                  : card.status === 'needs_attention'
+                    ? 'Needs attention · run a connection check'
+                  : typeof integrationMeta.lastHealthCheckAt === 'string'
+                    ? `Not confirmed · checked ${when(integrationMeta.lastHealthCheckAt)}`
+                    : 'Not checked yet'
+                : 'Not tracked',
+            tone:
+              isWhatsApp
+                ? card.status !== 'needs_attention' && integrationMeta.status === 'healthy'
+                  ? 'pos'
+                  : card.status === 'needs_attention' || integrationMeta.lastHealthCheckAt
+                    ? 'neg'
+                    : 'muted'
+                : 'muted',
+          },
+          {
+            label: isWhatsApp ? 'Meta messaging limit' : 'Provider rate-limit headroom',
+            value:
+              isWhatsApp
+                ? typeof integrationMeta.currentMessagingLimit === 'string'
+                  ? integrationMeta.currentMessagingLimit
+                  : 'Not returned by Meta'
+                : 'Not tracked',
+            tone:
+              isWhatsApp && integrationMeta.qualityRating === 'RED'
+                ? 'neg'
+                : 'muted',
           },
         ]
       : [
@@ -358,20 +478,20 @@ export class HubConnectionService {
 
     const activity: HubRow[] = connected
       ? [
-          { label: 'Successful syncs', value: String(ok.length), tone: 'pos' },
+          { label: isWhatsApp ? 'Successful outbound sends' : 'Successful syncs', value: String(ok.length), tone: 'pos' },
           {
-            label: 'Failed syncs',
+            label: isWhatsApp ? 'Failed outbound sends' : 'Failed syncs',
             value: String(failed.length),
             tone: failed.length ? 'neg' : undefined,
           },
           {
-            label: 'Records processed',
+            label: isWhatsApp ? 'Outbound messages sent' : 'Records processed',
             value: ok
               .reduce((n, l) => n + l.records, 0)
               .toLocaleString('en-US'),
           },
           {
-            label: 'Records that failed',
+            label: isWhatsApp ? 'Outbound messages failed' : 'Records that failed',
             value: log
               .reduce((n, l) => n + l.failed, 0)
               .toLocaleString('en-US'),
@@ -386,16 +506,16 @@ export class HubConnectionService {
             tone: conflicts ? 'neg' : 'muted',
           },
           {
-            label: 'Average sync duration',
+            label: isWhatsApp ? 'Average send duration' : 'Average sync duration',
             value:
               avgMs === null
                 ? 'Not tracked'
                 : `${(avgMs / 1000).toFixed(1)} seconds`,
             tone: avgMs === null ? 'muted' : undefined,
           },
-          { label: 'Sync schedule', value: this.schedule(def, provider) },
+          { label: isWhatsApp ? 'Message log coverage' : 'Sync schedule', value: isWhatsApp ? 'One log entry per outbound message sent through this business number' : this.schedule(def, provider) },
         ]
-      : [{ label: 'Sync activity', value: 'None yet', tone: 'muted' }];
+      : [{ label: isWhatsApp ? 'Outbound messages' : 'Sync activity', value: 'None yet', tone: 'muted' }];
     if (provider === IntegrationProvider.google_analytics && connected) {
       const traffic = await db.webTrafficDaily.aggregate({
         where: { businessId, provider, day: { gte: since } },
@@ -697,13 +817,6 @@ export class HubConnectionService {
   async pause(businessId: string, actorUserId: string, key: string) {
     const def = this.def(key);
     const provider = this.requireIntegrationProvider(def, 'pause');
-    if (provider === IntegrationProvider.whatsapp) {
-      throw new AppException(
-        'INTEGRATION_ACTION_UNSUPPORTED',
-        'WhatsApp sends your messages rather than syncing — disconnect it to send from the shared number instead',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
     const row = await this.tenantPrisma.client.integration.findUnique({
       where: { businessId_provider: { businessId, provider } },
     });

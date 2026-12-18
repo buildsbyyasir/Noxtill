@@ -101,5 +101,16 @@ export function callbackUrl(
   config: ConfigService,
   provider: SocialProvider,
 ): string {
-  return `${backendUrl(config)}/auth/${provider}/callback`;
+  // The client-provided provider registrations use the earlier
+  // `/auth/social/:provider/callback` route. Keep the current route as the
+  // default for existing deployments and select the registered legacy path
+  // explicitly where needed. This value is used for both authorization and
+  // code exchange, so the two requests always send the same redirect URI.
+  const legacy =
+    config
+      .get<string>('AUTH_OAUTH_CALLBACK_STYLE')
+      ?.trim()
+      .toLowerCase() === 'legacy';
+  const namespace = legacy ? 'auth/social' : 'auth';
+  return `${backendUrl(config)}/${namespace}/${provider}/callback`;
 }

@@ -84,7 +84,7 @@
 .nl-footer .nxf-container {
   max-width: 1440px;
   margin: 0 auto;
-  padding: clamp(40px, 5vw, 64px) clamp(20px, 4vw, 56px) 36px;
+  padding: clamp(32px, 4vw, 48px) clamp(20px, 4vw, 56px) 26px;
   box-sizing: border-box;
 }
 
@@ -94,8 +94,8 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 36px 48px;
-  padding-bottom: 40px;
+  gap: 26px 40px;
+  padding-bottom: 26px;
 }
 
 .nl-footer .nxf-brand-col {
@@ -291,8 +291,8 @@
 /* 6 Columns Grid */
 .nl-footer .nxf-cols-grid {
   display: grid;
-  gap: 32px 20px;
-  padding: 36px 0 40px;
+  gap: 22px 18px;
+  padding: 24px 0 28px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -309,7 +309,7 @@
 }
 
 .nl-footer .nxf-col-title {
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -323,10 +323,13 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 5px;
 }
 
 .nl-footer .nxf-col-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   font-size: 13.5px;
   line-height: 1.3;
   color: #D1E2DA;
@@ -343,8 +346,8 @@
   border-radius: 16px;
   border: 1px solid rgba(47, 227, 166, 0.22);
   background: rgba(2, 28, 22, 0.45);
-  padding: clamp(20px, 2.5vw, 28px) clamp(20px, 3vw, 32px) clamp(24px, 3vw, 32px);
-  margin-bottom: 36px;
+  padding: clamp(18px, 2vw, 24px) clamp(20px, 3vw, 32px);
+  margin-bottom: 24px;
 }
 
 .nl-footer .nxf-needs-title {
@@ -356,14 +359,14 @@
 }
 
 .nl-footer .nxf-needs-sub {
-  margin: 4px 0 24px;
+  margin: 4px 0 16px;
   font-size: 13.5px;
   color: #8EAE9F;
 }
 
 .nl-footer .nxf-needs-grid {
   display: grid;
-  gap: 24px 20px;
+  gap: 18px 16px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -380,7 +383,7 @@
 }
 
 .nl-footer .nxf-cluster-title {
-  margin: 0 0 10px;
+  margin: 0 0 7px;
   font-size: 13.5px;
   font-weight: 600;
   color: #FFFFFF;
@@ -402,10 +405,13 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
 }
 
 .nl-footer .nxf-cluster-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
   font-size: 12.5px;
   line-height: 1.35;
   color: #8EAE9F;
@@ -419,7 +425,7 @@
 
 /* Meet Your AI Agents Section */
 .nl-footer .nxf-agents-section {
-  margin-bottom: 36px;
+  margin-bottom: 24px;
 }
 
 .nl-footer .nxf-agents-title {
@@ -431,7 +437,7 @@
 }
 
 .nl-footer .nxf-agents-sub {
-  margin: 4px 0 16px;
+  margin: 4px 0 12px;
   font-size: 13.5px;
   color: #8EAE9F;
 }
@@ -466,7 +472,7 @@
   background: rgba(3, 30, 23, 0.55);
   border: 1px solid rgba(47, 227, 166, 0.18);
   border-radius: 10px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   transition: background 0.15s, border-color 0.15s, transform 0.15s;
 }
 
@@ -492,12 +498,12 @@
 /* Bottom Bar */
 .nl-footer .nxf-bottom-bar {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 24px;
+  padding-top: 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
 }
 
 /* The floating chat button (fixed, 28px from the corner, ~64px wide) would sit on the language
@@ -575,6 +581,9 @@
 }
 
 .nl-footer .nxf-legal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
   font-size: 11.5px;
   color: #8EAE9F;
   text-decoration: none;
@@ -584,6 +593,14 @@
 .nl-footer .nxf-legal-link:hover {
   color: #FFFFFF;
   text-decoration: underline;
+}
+
+@media (max-width: 639px) {
+  .nl-footer .nxf-col-link,
+  .nl-footer .nxf-cluster-link,
+  .nl-footer .nxf-legal-link {
+    min-height: 44px;
+  }
 }
 
 .nl-footer .nxf-lang-wrap {

@@ -111,7 +111,7 @@ export function SiteFooter() {
                 <ul className="nxf-col-list">
                   {col.links.map((link) => (
                     <li key={link.label}>
-                      <Link href={link.href} className="nxf-col-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+                      <Link href={link.href} className="nxf-col-link">
                         {link.label}
                       </Link>
                     </li>
@@ -138,7 +138,7 @@ export function SiteFooter() {
                   <ul className="nxf-cluster-list">
                     {cluster.links.map((item) => (
                       <li key={item.label}>
-                        <Link href={item.href} className="nxf-cluster-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+                        <Link href={item.href} className="nxf-cluster-link">
                           {item.label}
                         </Link>
                       </li>
@@ -194,7 +194,7 @@ export function SiteFooter() {
                         |
                       </span>
                     )}
-                    <Link href={b.href} className="nxf-legal-link" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+                    <Link href={b.href} className="nxf-legal-link">
                       {b.label}
                     </Link>
                   </span>

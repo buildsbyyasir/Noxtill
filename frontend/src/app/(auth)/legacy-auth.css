@@ -1,0 +1,459 @@
+/*
+  Sign in / Sign up screen. Measurements taken 1:1 from the supplied reference
+  (2x screenshot halved). Scoped to `.nx-legacy-auth` so nothing leaks into the app or
+  marketing site.
+*/
+
+.nx-legacy-auth {
+  --auth-font: var(--font-nx-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --auth-green: #0e5c45;
+  --auth-green-top: #12694f;
+  --auth-green-bottom: #0a4434;
+  --auth-ink: #141c18;
+  --auth-text: #1d2521;
+  --auth-muted: #5d6460;
+  --auth-placeholder: #7b807c;
+  --auth-card: #fbfaf6;
+  --auth-field: #f8f6f1;
+  --auth-field-border: #e3e0d7;
+  --auth-line: #dcd9d1;
+  --auth-danger: #c0392b;
+
+  font-family: var(--auth-font);
+  --font-display: var(--auth-font);
+  --font-body: var(--auth-font);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 16px;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #ffffff 0%, transparent 60%),
+    #eeebe3;
+  color: var(--auth-text);
+}
+
+.nx-legacy-auth-card {
+  width: 100%;
+  max-width: 460px;
+  margin-block: auto;
+  background: var(--auth-card);
+  border: 1px solid #e8e5dd;
+  border-radius: 26px;
+  padding: 24px 36px 30px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 24px 60px -20px rgba(20, 30, 25, 0.18),
+    0 4px 14px rgba(20, 30, 25, 0.05);
+}
+
+/* Keep signup comfortable to read without letting the card dominate the page. */
+.nx-legacy-auth-card:has(#auth-signup-identifier) {
+  max-width: 500px;
+}
+
+.nx-legacy-auth-logo {
+  display: flex;
+  justify-content: center;
+}
+.nx-legacy-auth-logo img {
+  height: 34px;
+  width: auto;
+}
+
+.nx-legacy-auth-title {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--auth-ink);
+}
+.nx-legacy-auth-tagline {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--auth-muted);
+}
+
+/* Segmented Sign In / Sign Up switch */
+.nx-legacy-auth-switch {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 46px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f6f4ee;
+  border: 1px solid #e9e6de;
+  box-shadow: 0 8px 18px -8px rgba(20, 30, 25, 0.14);
+}
+.nx-legacy-auth-switch button {
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--auth-text);
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.nx-legacy-auth-switch button[aria-selected="true"] {
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--auth-green-top), var(--auth-green-bottom));
+  box-shadow: 0 8px 16px -6px rgba(10, 68, 52, 0.55);
+}
+
+.nx-legacy-auth-heading {
+  margin-top: 14px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--auth-ink);
+}
+.nx-legacy-auth-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--auth-muted);
+}
+
+.nx-legacy-auth-form {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+}
+.nx-legacy-auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Pill input with leading icon */
+.nx-legacy-auth-field {
+  position: relative;
+}
+.nx-legacy-auth-field > svg.nx-legacy-auth-lead {
+  position: absolute;
+  left: 16px;
+  top: 21px;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: #2a312d;
+  pointer-events: none;
+}
+.nx-legacy-auth-input {
+  width: 100%;
+  height: 42px;
+  border-radius: 20px;
+  background: var(--auth-field);
+  border: 1px solid var(--auth-field-border);
+  box-shadow: 0 2px 6px -2px rgba(20, 30, 25, 0.06);
+  font-size: 15px;
+  color: var(--auth-text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.nx-legacy-auth-input {
+  padding: 0 46px 0 48px;
+}
+.nx-legacy-auth-input::placeholder {
+  color: var(--auth-placeholder);
+}
+.nx-legacy-auth-input:focus {
+  border-color: var(--auth-green);
+  box-shadow: 0 0 0 3px rgba(14, 92, 69, 0.14);
+}
+.nx-legacy-auth-field[data-invalid="true"] .nx-legacy-auth-input {
+  border-color: var(--auth-danger);
+}
+.nx-legacy-auth-trail {
+  position: absolute;
+  right: 13px;
+  top: 21px;
+  transform: translateY(-50%);
+  display: flex;
+  padding: 4px;
+  color: #2a312d;
+}
+.nx-legacy-auth-trail svg {
+  width: 21px;
+  height: 21px;
+}
+.nx-legacy-auth-error {
+  margin: 6px 0 0 18px;
+  font-size: 13px;
+  color: var(--auth-danger);
+}
+
+/* Remember me row */
+.nx-legacy-auth-row {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nx-legacy-auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--auth-text);
+  cursor: pointer;
+  user-select: none;
+}
+.nx-legacy-auth-check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.nx-legacy-auth-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid #b9bdb7;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.nx-legacy-auth-box svg {
+  width: 14px;
+  height: 14px;
+  color: #ffffff;
+  opacity: 0;
+}
+.nx-legacy-auth-check input:checked + .nx-legacy-auth-box {
+  background: var(--auth-green);
+  border-color: var(--auth-green);
+  box-shadow: 0 2px 5px rgba(10, 68, 52, 0.35);
+}
+.nx-legacy-auth-check input:checked + .nx-legacy-auth-box svg {
+  opacity: 1;
+}
+.nx-legacy-auth-check input:focus-visible + .nx-legacy-auth-box {
+  box-shadow: 0 0 0 3px rgba(14, 92, 69, 0.25);
+}
+.nx-legacy-auth-link {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--auth-green);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+/* Primary action */
+.nx-legacy-auth-primary {
+  margin-top: 14px;
+  height: 48px;
+  width: 100%;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--auth-green-top), var(--auth-green-bottom));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    0 12px 22px -10px rgba(10, 68, 52, 0.6);
+  transition: filter 0.15s, transform 0.15s;
+}
+.nx-legacy-auth-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.nx-legacy-auth-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.nx-legacy-auth-primary:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.nx-legacy-auth-primary svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nx-legacy-auth-divider {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  color: #6b706c;
+}
+.nx-legacy-auth-divider::before,
+.nx-legacy-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--auth-line);
+}
+
+.nx-legacy-auth-social {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nx-legacy-auth-social button {
+  min-width: 0;
+  height: 40px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--auth-text);
+  background: #fdfcf9;
+  border: 1px solid #e5e2d9;
+  box-shadow: 0 4px 10px -4px rgba(20, 30, 25, 0.1);
+  transition: background 0.15s;
+}
+.nx-legacy-auth-social button:hover {
+  background: #ffffff;
+}
+.nx-legacy-auth-social button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.nx-legacy-auth-social svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nx-legacy-auth-foot {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--auth-muted);
+}
+.nx-legacy-auth-foot button {
+  margin-left: 10px;
+  font-weight: 700;
+  color: var(--auth-green);
+}
+.nx-legacy-auth-foot a {
+  font-weight: 700;
+  color: var(--auth-green);
+}
+
+.nx-reset-form {
+  margin-top: 30px;
+}
+.nx-reset-field {
+  display: block;
+  color: var(--auth-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.nx-reset-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.nx-reset-input-wrap > svg {
+  position: absolute;
+  left: 18px;
+  width: 19px;
+  height: 19px;
+  color: #43524b;
+}
+.nx-reset-input-wrap input {
+  width: 100%;
+  height: 49px;
+  padding: 0 18px 0 52px;
+  border: 1px solid var(--auth-field-border);
+  border-radius: 22px;
+  background: var(--auth-field);
+  color: var(--auth-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.nx-reset-input-wrap input:focus {
+  border-color: var(--auth-green);
+  box-shadow: 0 0 0 3px rgba(14, 92, 69, 0.14);
+}
+.nx-reset-error {
+  margin-top: 12px;
+  color: var(--auth-danger);
+  font-size: 13px;
+}
+.nx-reset-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 30px;
+  padding: 15px;
+  border: 1px solid #bddfce;
+  border-radius: 16px;
+  background: #effaf4;
+  color: #0e5c45;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.nx-reset-success svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.nx-legacy-auth-strength {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--auth-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.nx-legacy-auth-strength-bars {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+}
+.nx-legacy-auth-strength-bars span {
+  height: 5px;
+  flex: 1;
+  border-radius: 99px;
+}
+.nx-legacy-auth-ghost {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--auth-muted);
+}
+.nx-legacy-auth-ghost:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 520px) {
+  .nx-legacy-auth {
+    padding: 0;
+    align-items: stretch;
+  }
+  .nx-legacy-auth-card {
+    margin-block: 0;
+    border-radius: 0;
+    border: 0;
+    padding: 20px 20px 24px;
+  }
+  .nx-legacy-auth-title {
+    font-size: 28px;
+  }
+  .nx-legacy-auth-heading {
+    font-size: 24px;
+  }
+  .nx-legacy-auth-social {
+    grid-template-columns: 1fr;
+  }
+}

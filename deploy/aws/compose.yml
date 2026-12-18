@@ -58,10 +58,16 @@ services:
         # renders no Clarity tag.
         NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
     restart: unless-stopped
-    env_file: .env.production
     environment:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      # Keep the frontend container on an explicit allowlist. The production
+      # env file also contains backend-only secrets such as INTEGRATIONS_TOKEN_KEY.
+      INTERNAL_BACKEND_URL: ${INTERNAL_BACKEND_URL:-http://backend:5000/api/v1}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+      INDEXNOW_API_KEY: ${INDEXNOW_API_KEY:-}
+      INDEXNOW_SUBMIT_TOKEN: ${INDEXNOW_SUBMIT_TOKEN:-}
     depends_on:
       backend: { condition: service_healthy }
 

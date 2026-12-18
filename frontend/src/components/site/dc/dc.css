@@ -4,9 +4,9 @@
    own CSS (scoped to that class by the converter) and the inline styles then apply exactly as in the
    design file. SVG is excluded: its presentation attributes sit in the author cascade and would be
    reverted. */
-.dcx *:where(:not(svg, svg *)),
-.dcx *::before,
-.dcx *::after,
+.dcx *:where(:not(svg, svg *, [data-dc-native], [data-dc-native] *)),
+.dcx *:where(:not([data-dc-native], [data-dc-native] *))::before,
+.dcx *:where(:not([data-dc-native], [data-dc-native] *))::after,
 .dcxh *:where(:not(svg, svg *)),
 .dcxh *::before,
 .dcxh *::after {

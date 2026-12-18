@@ -87,6 +87,19 @@ export class HubStateService {
   ) {}
 
   isConfigured(def: HubProviderDef): boolean {
+    if (def.key === 'whatsapp') {
+      return !!(
+        (this.config.get<string>('META_APP_ID') ||
+          this.config.get<string>('META_WA_APP_ID')) &&
+        (this.config.get<string>('META_EMBEDDED_SIGNUP_CONFIG_ID') ||
+          this.config.get<string>('META_WA_EMBEDDED_SIGNUP_CONFIG_ID')) &&
+        (this.config.get<string>('META_APP_SECRET') ||
+          this.config.get<string>('META_WEBHOOK_APP_SECRET')) &&
+        (this.config.get<string>('META_WEBHOOK_VERIFY_TOKEN') ||
+          this.config.get<string>('META_WA_VERIFY_TOKEN')) &&
+        this.tokenCipher.isConfigured()
+      );
+    }
     return (def.envKeys ?? []).every((k) => !!this.config.get<string>(k));
   }
 
@@ -601,9 +614,9 @@ export class HubStateService {
         token = this.tokenState(tokens, row.status, ctx.now);
         connectedAt = row.connectedAt;
         externalAccountName = accountLabel(row.meta, tokens);
-        // WhatsApp is a sending channel, not a sync: pausing it would silently move a business's
-        // messages to the shared platform number, so it is not offered.
-        canPause = provider !== IntegrationProvider.whatsapp;
+        // WhatsApp sends explicitly fail while paused; they never fall through to the shared
+        // platform number, so the owner can safely pause this connection.
+        canPause = true;
         // Slack, WhatsApp and email act when something happens (a sale, a message) rather than on a
         // schedule, so there is no meaningful "sync now" for them.
         canSync = !EVENT_DRIVEN_PROVIDERS.includes(provider);

@@ -10,6 +10,7 @@ import {
   pauseConnection,
   resumeConnection,
   syncConnection,
+  testWhatsAppConnection,
   type HubProvider,
 } from "@/lib/integrations-hub-api";
 import { useIntegrations } from "./integrations-store";
@@ -118,23 +119,26 @@ export function useHubActions() {
 
   const pause = useCallback(
     (p: HubProvider) => {
+      const whatsapp = p.key === "whatsapp";
       openConfirm({
-        title: `Pause ${p.name} sync?`,
+        title: whatsapp ? "Pause WhatsApp sending?" : `Pause ${p.name} sync?`,
         tone: "amber",
         icon: "pause",
-        body: "Syncing stops until you resume it. The connection stays authorised and nothing is deleted.",
+        body: whatsapp
+          ? "Noxtill will stop sending from this connected number until you resume it. The Meta connection stays authorised and incoming updates can still arrive."
+          : "Syncing stops until you resume it. The connection stays authorised and nothing is deleted.",
         rows: [
-          { label: "Stops", value: p.modules.join(" · ") },
+          { label: whatsapp ? "Stops sending for" : "Stops", value: p.modules.join(" · ") },
           { label: "Stays connected", value: "Yes", tone: "pos" },
-          { label: "Data already imported", value: "Kept", tone: "pos" },
-          { label: "While paused", value: "The two systems can drift apart", tone: "neg" },
+          ...(whatsapp ? [] : [{ label: "Data already imported", value: "Kept", tone: "pos" as const }]),
+          { label: "While paused", value: whatsapp ? "WhatsApp sends are blocked; they do not switch to another number" : "The two systems can drift apart", tone: "neg" },
         ],
-        primary: "Pause sync",
-        cancel: "Keep syncing",
+        primary: whatsapp ? "Pause sending" : "Pause sync",
+        cancel: whatsapp ? "Keep sending" : "Keep syncing",
         onConfirm: async () => {
           try {
             await pauseConnection(p.key);
-            notify(`${p.name} paused`, "Syncing is stopped. Resume it any time.");
+            notify(`${p.name} paused`, whatsapp ? "Sending from this number is stopped. Resume it any time." : "Syncing is stopped. Resume it any time.");
           } catch (e) {
             notify("Could not pause", errorMessage(e));
           } finally {
@@ -151,7 +155,7 @@ export function useHubActions() {
     async (p: HubProvider) => {
       try {
         await resumeConnection(p.key);
-        notify(`${p.name} resumed`, "Syncing is running again.");
+        notify(`${p.name} resumed`, p.key === "whatsapp" ? "Sending from this number is active again." : "Syncing is running again.");
       } catch (e) {
         notify("Could not resume", errorMessage(e));
       } finally {
@@ -193,12 +197,31 @@ export function useHubActions() {
     [notify, openConfirm, openDrawer, refresh],
   );
 
+  const checkWhatsApp = useCallback(
+    async () => {
+      try {
+        const result = await testWhatsAppConnection();
+        notify(
+          'WhatsApp connection checked',
+          `${result.status} · ${result.displayPhoneNumber ?? 'number active'}`,
+        );
+      } catch (error) {
+        notify('WhatsApp needs attention', errorMessage(error));
+      } finally {
+        refresh();
+      }
+    },
+    [notify, refresh],
+  );
+
   /** The primary button on a provider: manage when connected, otherwise start connecting. */
   const primary = useCallback(
     (p: HubProvider) => {
       if (isConnected(p)) {
         if (p.status === "paused") return void resume(p);
-        if (p.status === "needs_attention") return startConnect(p);
+        if (p.status === "needs_attention") {
+          return p.key === "whatsapp" ? openDrawer(p.key) : startConnect(p);
+        }
         return openDrawer(p.key);
       }
       return startConnect(p);
@@ -206,5 +229,5 @@ export function useHubActions() {
     [openDrawer, resume, startConnect],
   );
 
-  return { startConnect, syncNow, pause, resume, disconnect, primary, refresh };
+  return { startConnect, syncNow, pause, resume, disconnect, checkWhatsApp, primary, refresh };
 }

@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { IntegrationsService } from './integrations.service';
 import { IntegrationsController } from './integrations.controller';
+import { WhatsAppEmbeddedSignupController } from './whatsapp-embedded-signup.controller';
+import { WhatsAppEmbeddedSignupService } from './whatsapp-embedded-signup.service';
 import { ConnectorRegistry } from './connector-registry';
 import { TokenCipherService } from './token-cipher.service';
 import { IntegrationAuditService } from './integration-audit.service';
@@ -41,7 +43,7 @@ import { EmailCampaignsModule } from './email/email-campaigns.module';
 
 @Module({
   imports: [EmailCampaignsModule],
-  controllers: [IntegrationsController],
+  controllers: [IntegrationsController, WhatsAppEmbeddedSignupController],
   providers: [
     IntegrationsService,
     ConnectorRegistry,
@@ -78,6 +80,7 @@ import { EmailCampaignsModule } from './email/email-campaigns.module';
     SlackConnector,
     ZoomConnector,
     WhatsAppConnector,
+    WhatsAppEmbeddedSignupService,
   ],
   exports: [
     IntegrationsService,

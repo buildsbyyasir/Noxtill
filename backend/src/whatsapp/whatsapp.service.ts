@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import {
@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TokenCipherService } from '../integrations/token-cipher.service';
 import type { OAuthTokens } from '../integrations/connector.interface';
 import { IntegrationProvider, IntegrationStatus } from '@prisma/client';
+import { AppException } from '../common/filters/app.exception';
 
 /**
  * Meta WhatsApp Cloud API adapter, direct (no BSP) — BE-016. Free-form text
@@ -45,19 +46,52 @@ export class WhatsappService implements ChannelSender {
         },
       },
     });
+    const ownMeta =
+      row?.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+        ? (row.meta as Record<string, unknown>)
+        : {};
+    const hasBusinessNumber =
+      typeof ownMeta.phoneNumberId === 'string' && !!ownMeta.phoneNumberId;
     if (
-      !row ||
-      row.status !== IntegrationStatus.connected ||
-      row.pausedAt ||
-      !row.tokens
+      row?.status === IntegrationStatus.connected &&
+      row.pausedAt &&
+      row.tokens
     ) {
+      // A paused business connection must never fall through to Noxtill's shared sender number.
+      throw new AppException(
+        'WHATSAPP_CONNECTION_PAUSED',
+        'WhatsApp sending is paused for this business. Resume the connection in Integrations.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (!row || row.status !== IntegrationStatus.connected || !row.tokens) {
+      if (hasBusinessNumber || row?.status === IntegrationStatus.needs_attention) {
+        throw new AppException(
+          'WHATSAPP_CONNECTION_NEEDS_ATTENTION',
+          'Your WhatsApp Business number needs attention. Reconnect or resolve it in Integrations before sending messages.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
       return null;
     }
     try {
       const tokens = JSON.parse(this.cipher.decrypt(row.tokens)) as OAuthTokens;
       const phoneId = tokens.providerMeta?.phoneNumberId as string | undefined;
-      return phoneId ? { phoneId, token: tokens.accessToken } : null;
+      if (!phoneId) {
+        if (hasBusinessNumber) {
+          throw new Error('connected_business_number_missing');
+        }
+        return null;
+      }
+      return { phoneId, token: tokens.accessToken };
     } catch {
+      if (hasBusinessNumber) {
+        throw new AppException(
+          'WHATSAPP_CONNECTION_NEEDS_ATTENTION',
+          'Your WhatsApp Business number needs attention. Reconnect it in Integrations before sending messages.',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
       return null;
     }
   }
@@ -80,7 +114,7 @@ export class WhatsappService implements ChannelSender {
           durationMs: Date.now() - startedAt,
           message: error
             ? error.slice(0, 500)
-            : 'Message sent from your WhatsApp Business number',
+            : 'Meta accepted an outbound message from your WhatsApp Business number',
         },
       })
       .catch(() => undefined);
@@ -119,7 +153,10 @@ export class WhatsappService implements ChannelSender {
     const own = await this.businessCredentials(params.businessId);
     const phoneId = own?.phoneId ?? this.config.get<string>('META_WA_PHONE_ID');
     const token = own?.token ?? this.config.get<string>('META_WA_TOKEN');
-    const apiVersion = this.config.get<string>('META_WA_API_VERSION', 'v19.0');
+    const apiVersion =
+      this.config.get<string>('META_GRAPH_API_VERSION') ??
+      this.config.get<string>('META_WA_API_VERSION') ??
+      'v27.0';
 
     const startedAt = Date.now();
     let response: { data: { messages: { id: string }[] } };

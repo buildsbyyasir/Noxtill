@@ -4,8 +4,14 @@ import { Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappWindowService } from '../whatsapp/whatsapp-window.service';
 import { InboxAutomationService } from '../unified-inbox/inbox-automation.service';
+import {
+  EmailEventType,
+  IntegrationProvider,
+  IntegrationStatus,
+  MessageStatus,
+  Prisma,
+} from '@prisma/client';
 import { WEBHOOK_EVENTS_QUEUE } from './webhooks.constants';
-import { EmailEventType, MessageStatus } from '@prisma/client';
 
 interface MetaInboundMessage {
   from: string;
@@ -84,6 +90,29 @@ const RESEND_CAMPAIGN_EVENT_MAP: Record<string, EmailEventType> = {
   'email.bounced': EmailEventType.bounce,
 };
 
+interface MetaWabaUpdate {
+  wabaId: string;
+  event: string;
+  phoneNumber?: string;
+  reason?: string;
+}
+
+interface MetaTemplateStatusUpdate {
+  wabaId: string;
+  templateId: string;
+  name?: string;
+  language?: string;
+  event: string;
+  reason?: string;
+}
+
+interface MetaPhoneQualityUpdate {
+  wabaId: string;
+  phoneNumberId?: string;
+  qualityRating?: string;
+  currentLimit?: string;
+}
+
 /**
  * Processes idempotency-gated webhook events off the queue (BE-019) — never
  * inline in the controller. Updates message delivery status by provider_ref,
@@ -109,6 +138,14 @@ export class WebhookEventsProcessor extends WorkerHost {
         );
       case 'meta-inbound':
         return this.handleMetaInbound(job.data as MetaInboundMessage);
+      case 'meta-account-update':
+        return this.handleMetaAccountUpdate(job.data as MetaWabaUpdate);
+      case 'meta-template-status':
+        return this.handleMetaTemplateStatus(
+          job.data as MetaTemplateStatusUpdate,
+        );
+      case 'meta-number-quality':
+        return this.handleMetaPhoneQuality(job.data as MetaPhoneQualityUpdate);
       case 'twilio-status':
         return this.handleTwilioStatus(
           job.data as {
@@ -157,28 +194,188 @@ export class WebhookEventsProcessor extends WorkerHost {
       .catch(() => undefined);
   }
 
-  private async handleMetaInbound(message: MetaInboundMessage): Promise<void> {
-    // Customer.phone is only unique per-business, so the cross-tenant phone match is best-effort.
-    // Meta sends `from` as bare digits while customer phones are stored in E.164 (`+…`).
-    const customer = await this.prisma.customer.findFirst({
-      where: { phone: { in: [message.from, phoneHandle(message.from)] } },
+  private async handleMetaAccountUpdate(update: MetaWabaUpdate): Promise<void> {
+    const event = update.event.toUpperCase();
+    const requiresAction = new Set([
+      'PARTNER_REMOVED',
+      'BANNED',
+      'RESTRICTED',
+      'DISABLED_UPDATE',
+      'ACCOUNT_VIOLATION',
+      'REJECTED',
+    ]).has(event);
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        meta: { path: '$.wabaId', equals: update.wabaId },
+      },
     });
-    if (customer) {
-      await this.whatsappWindow.refresh(customer.businessId, customer.id);
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          ...(requiresAction
+            ? { status: IntegrationStatus.needs_attention }
+            : {}),
+          meta: {
+            ...prior,
+            ...(requiresAction ? { status: 'unhealthy' } : {}),
+            lastMetaAccountEvent: event,
+            lastMetaAccountEventAt: new Date().toISOString(),
+            ...(update.phoneNumber
+              ? { metaPhoneNumber: update.phoneNumber }
+              : {}),
+            ...(update.reason ? { lastMetaAccountReason: update.reason } : {}),
+          },
+        },
+      });
+      await this.prisma.auditLog.create({
+        data: {
+          businessId: row.businessId,
+          actorUserId: null,
+          entity: 'Integration',
+          entityId: IntegrationProvider.whatsapp,
+          action: requiresAction
+            ? 'whatsapp.meta_account_needs_attention'
+            : 'whatsapp.meta_account_updated',
+          after: { event, reason: update.reason ?? null },
+        },
+      });
     }
+  }
 
-    // Unified Inbox: a business that connected its own WhatsApp number is identified exactly by
-    // phone_number_id; on the shared platform number only a known customer ties it to a business.
+  private async handleMetaTemplateStatus(
+    update: MetaTemplateStatusUpdate,
+  ): Promise<void> {
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        meta: { path: '$.wabaId', equals: update.wabaId },
+      },
+    });
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      const templates = Array.isArray(prior.templates)
+        ? (prior.templates as Array<Record<string, unknown>>)
+        : [];
+      const index = templates.findIndex(
+        (item) => item.id === update.templateId,
+      );
+      if (index < 0 && (!update.name || !update.language)) continue;
+      const template = {
+        ...(index >= 0 ? templates[index] : {}),
+        id: update.templateId,
+        ...(update.name ? { name: update.name } : {}),
+        ...(update.language ? { language: update.language } : {}),
+        status: update.event,
+        ...(update.reason ? { reason: update.reason } : {}),
+      };
+      const nextTemplates = [...templates];
+      if (index >= 0) nextTemplates[index] = template;
+      else nextTemplates.push(template);
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          meta: {
+            ...prior,
+            templates: nextTemplates,
+            templateSyncStatus: 'synced',
+            templateSyncUpdatedAt: new Date().toISOString(),
+          } as Prisma.InputJsonObject,
+        },
+      });
+    }
+  }
+
+  private async handleMetaPhoneQuality(
+    update: MetaPhoneQualityUpdate,
+  ): Promise<void> {
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        AND: [
+          { meta: { path: '$.wabaId', equals: update.wabaId } },
+          ...(update.phoneNumberId
+            ? [
+                {
+                  meta: {
+                    path: '$.phoneNumberId',
+                    equals: update.phoneNumberId,
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+    const rating = update.qualityRating?.toUpperCase();
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          ...(rating === 'RED'
+            ? { status: IntegrationStatus.needs_attention }
+            : {}),
+          meta: {
+            ...prior,
+            ...(rating === 'RED' ? { status: 'unhealthy' } : {}),
+            qualityRating: rating ?? prior.qualityRating ?? null,
+            ...(update.currentLimit
+              ? { currentMessagingLimit: update.currentLimit }
+              : {}),
+            lastQualityUpdateAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
+  }
+
+  private async handleMetaInbound(message: MetaInboundMessage): Promise<void> {
+    // Resolve the sender number first. An owned number scopes contacts to that exact business;
+    // shared-platform messages route only when the phone belongs to one unambiguous tenant.
     const own = message.phoneNumberId
       ? await this.prisma.integration.findFirst({
           where: {
             provider: 'whatsapp',
-            status: 'connected',
+            status: { in: ['connected', 'needs_attention'] },
             meta: { path: '$.phoneNumberId', equals: message.phoneNumberId },
           },
           select: { businessId: true },
         })
       : null;
+    const matches = await this.prisma.customer.findMany({
+      where: {
+        phone: { in: [message.from, phoneHandle(message.from)] },
+        ...(own ? { businessId: own.businessId } : {}),
+      },
+      select: { id: true, businessId: true },
+      orderBy: { createdAt: 'asc' },
+      take: 2,
+    });
+    const customer = own || matches.length === 1 ? matches[0] : undefined;
+    if (customer) {
+      await this.whatsappWindow.refresh(customer.businessId, customer.id);
+    }
     const businessId = own?.businessId ?? customer?.businessId;
     if (!businessId) return;
     const conversation = await this.inbox.ingest({

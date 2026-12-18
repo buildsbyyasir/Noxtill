@@ -8,10 +8,16 @@ import { Bullets, Field, Note, PanelFrame, RowsBox, inputCss } from "./hub-chrom
 import { HIcon, R, chipStyle, errorMessage, isConnected, recordsLabel, stamp, statusMeta, whenLabel } from "./hub-ui";
 import { useIntegrations, type StaticPanel } from "./integrations-store";
 import { useHubActions, useHubOverview, useProviderCard, useRefreshHub } from "./use-hub";
+import { WhatsAppSignupPanel } from "./whatsapp-signup-panel";
 
 // ── Connect ───────────────────────────────────────────────────────────────
 
 export function ConnectPanel({ providerKey }: { providerKey: string }) {
+  if (providerKey === "whatsapp") return <WhatsAppSignupPanel />;
+  return <GenericConnectPanel providerKey={providerKey} />;
+}
+
+function GenericConnectPanel({ providerKey }: { providerKey: string }) {
   const p = useProviderCard(providerKey);
   const { notify, openDrawer } = useIntegrations();
   const refresh = useRefreshHub();
@@ -131,7 +137,7 @@ export function ProviderInfoPanel({ providerKey }: { providerKey: string }) {
           { label: "Modules affected", value: p.modules.join(" · ") },
           { label: "Permissions", value: p.permissions },
           { label: "Records synced", value: recordsLabel(p) ?? (connected ? "Not tracked" : "None yet"), tone: recordsLabel(p) || !connected ? undefined : "muted" },
-          { label: "Last sync", value: p.syncMode === "event" ? "Event-driven — nothing to sync" : whenLabel(p.lastSuccessAt, "Never") },
+          { label: p.key === "whatsapp" ? "Message activity" : "Last sync", value: p.key === "whatsapp" ? "Event-based inbound and outbound messaging" : p.syncMode === "event" ? "Event-driven — nothing to sync" : whenLabel(p.lastSuccessAt, "Never") },
           { label: "Platform setup", value: p.setupRequired ? "Credentials not configured on this server" : "Ready to connect", tone: p.setupRequired ? "neg" : "pos" },
         ]}
       />
@@ -139,7 +145,7 @@ export function ProviderInfoPanel({ providerKey }: { providerKey: string }) {
         title="Available actions"
         items={
           connected
-            ? ["Open the connection for sync history, mapping and audit", ...(p.canSync ? ["Run a sync now, outside the schedule"] : []), ...(p.canPause ? ["Pause syncing without disconnecting"] : []), "Disconnect — data already imported is kept"]
+            ? ["Open the connection for sync history, mapping and audit", ...(p.canSync ? ["Run a sync now, outside the schedule"] : []), ...(p.canPause ? [p.key === "whatsapp" ? "Pause sending without disconnecting" : "Pause syncing without disconnecting"] : []), "Disconnect — data already imported is kept"]
             : ["Connect, and review the exact permissions first", "Read what would sync and in which direction", p.syncNote]
         }
       />

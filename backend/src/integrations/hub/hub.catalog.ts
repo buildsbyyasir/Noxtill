@@ -31,6 +31,7 @@ export type HubDirection = 'Inbound' | 'Outbound' | 'Two-way';
  *  - `credentials` — the merchant types credentials into `credentialFields` (POST …/connect body)
  *  - `social`      — POST /social/:platform/connect (OAuth) via the Social accounts service
  *  - `social-token`— POST /social/:platform/connect-with-token
+ *  - `embedded`    — provider-hosted onboarding started from an authenticated Noxtill session
  *  - `automation`  — connected by creating an outbound-webhook subscription (Zapier/Make/n8n)
  *  - `developer`   — REST API / Webhooks: managed from the Developer tab, always available
  *  - `channel`     — a shared channel that is enabled with one click (Email)
@@ -40,6 +41,7 @@ export type HubConnectKind =
   | 'credentials'
   | 'social'
   | 'social-token'
+  | 'embedded'
   | 'automation'
   | 'developer'
   | 'channel';
@@ -272,24 +274,18 @@ export const HUB_CATALOG: HubProviderDef[] = [
     name: 'WhatsApp Business',
     initials: 'WA',
     category: 'Meta',
-    benefit: 'Send customer messages and reminders from your own number',
-    direction: 'Outbound',
-    modules: ['Bookings', 'Credit', 'Marketing'],
-    permissions: 'Send messages from your WhatsApp Business phone number',
+    benefit: 'Send and receive customer messages from your own number',
+    direction: 'Two-way',
+    modules: ['Unified Inbox', 'Bookings', 'Credit', 'Marketing'],
+    permissions:
+      'Connect an eligible WhatsApp Business App number with Coexistence or a dedicated Cloud API number',
     source: integ(IntegrationProvider.whatsapp),
-    connectKind: 'credentials',
-    credentialFields: [
-      {
-        key: 'phoneNumberId',
-        label: 'Phone number ID',
-        placeholder: 'From Meta → WhatsApp → API setup',
-      },
-      {
-        key: 'accessToken',
-        label: 'Access token',
-        placeholder: 'Permanent system-user token',
-        secret: true,
-      },
+    connectKind: 'embedded',
+    envKeys: [
+      'META_APP_ID',
+      'META_EMBEDDED_SIGNUP_CONFIG_ID',
+      'META_APP_SECRET',
+      'META_WEBHOOK_VERIFY_TOKEN',
     ],
     recordsUnit: 'messages',
   },
