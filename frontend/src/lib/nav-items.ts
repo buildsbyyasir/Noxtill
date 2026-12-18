@@ -131,6 +131,7 @@ import {
   Coins,
   Landmark,
   WalletCards,
+  ChefHat,
 } from "lucide-react";
 
 export type Role = "owner" | "manager" | "staff";
@@ -544,6 +545,7 @@ export const NAV_ITEMS: NavItem[] = [
       { key: "purchases", labelKey: "nav.purchases", href: "/inventory/purchases", icon: PackageCheck },
       { key: "wastage", labelKey: "nav.wastage", href: "/inventory/wastage", icon: Trash2 },
       { key: "stock-count", labelKey: "nav.stockCount", href: "/inventory/stock-count", icon: ClipboardCheck },
+      { key: "menu", labelKey: "nav.invMenu", href: "/inventory/menu", icon: ChefHat },
       { key: "reorder", labelKey: "nav.reorderSuggestions", href: "/inventory/reorder-suggestions", icon: Sparkles },
     ],
   },

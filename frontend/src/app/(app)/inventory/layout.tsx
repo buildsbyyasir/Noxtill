@@ -29,6 +29,7 @@ const SEARCH_PLACEHOLDER_BY_PATH: { prefix: string; placeholder: string }[] = [
   { prefix: "/inventory/stock-count", placeholder: "Search product or barcode…" },
   { prefix: "/inventory/reorder-suggestions", placeholder: "Search product or supplier…" },
   { prefix: "/inventory/low-stock", placeholder: "Search product…" },
+  { prefix: "/inventory/menu", placeholder: "Search ingredient or item…" },
   { prefix: "/inventory", placeholder: "Search product, SKU or barcode…" },
 ];
 
@@ -44,6 +45,7 @@ const SUBTITLE_BY_PATH: { prefix: string; subtitle: string }[] = [
   { prefix: "/inventory/low-stock", subtitle: "What's about to run out." },
   { prefix: "/inventory/purchases", subtitle: "Draft, send, receive." },
   { prefix: "/inventory/wastage", subtitle: "What was lost, and why." },
+  { prefix: "/inventory/menu", subtitle: "Ingredients, recipes and menu options." },
   { prefix: "/inventory/stock-count", subtitle: "Reconcile what you counted." },
   { prefix: "/inventory/reorder-suggestions", subtitle: "Suggested from real sales velocity." },
   { prefix: "/inventory", subtitle: "Stock levels, suppliers, and movement history." },

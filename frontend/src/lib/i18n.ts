@@ -44,6 +44,7 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "nav.invSettings": "Settings",
     "nav.stock": "Stock",
     "nav.stockCount": "Stock Count",
+    "nav.invMenu": "Recipes & Ingredients",
     "nav.movements": "Stock Movements",
     "nav.lowStock": "Low Stock",
     "nav.purchases": "Purchases",
