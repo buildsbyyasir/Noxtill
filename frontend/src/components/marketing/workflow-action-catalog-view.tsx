@@ -190,7 +190,7 @@ export function WorkflowActionCatalogView() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search actions, providers or fields"
+            placeholder="Search actions or fields"
             className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none"
             style={{ color: "var(--app-text)" }}
           />

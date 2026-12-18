@@ -250,7 +250,7 @@ function Freshness() {
     },
     {
       l: "Instagram posting",
-      v: `Read through Instagram Business Discovery — ${Object.values(social).filter((r) => r.status === "ok").length} of ${competitors.length} competitors readable`,
+      v: `Read from Instagram — ${Object.values(social).filter((r) => r.status === "ok").length} of ${competitors.length} competitors readable`,
       last: Object.keys(social).length ? "On demand" : "No handles set",
     },
     { l: "Your reviews, products and sales", v: "Read live from your own Noxtill records", last: "Live" },

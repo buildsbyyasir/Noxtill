@@ -49,7 +49,7 @@ export function AdAccountsView() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-fg">Ad Accounts</h1>
-          <p className="mt-0.5 text-sm text-fg-muted">Real connection status per platform, and a real campaign create — paused by default, pushed to the provider when connected.</p>
+          <p className="mt-0.5 text-sm text-fg-muted">Real connection status per platform, and a real campaign create — paused by default, created in your own ad account when connected.</p>
         </div>
         <Button onClick={() => setWizardOpen(true)}>
           <Rocket className="h-4 w-4" aria-hidden />
@@ -117,7 +117,7 @@ function CreateCampaignDialog({ open, onClose }: { open: boolean; onClose: () =>
       return createCampaign(provider, { name, goal, dailyBudget: Number(dailyBudget), meta });
     },
     onSuccess: (campaign) => {
-      toast.success(campaign.externalId ? "Campaign created and pushed to the provider, paused." : "Campaign created as a local draft.");
+      toast.success(campaign.externalId ? "Campaign created in your ad account, paused." : "Campaign created as a local draft.");
       void queryClient.invalidateQueries({ queryKey: ["ad-campaigns"] });
       handleClose();
     },

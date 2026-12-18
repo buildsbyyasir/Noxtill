@@ -222,7 +222,7 @@ export function SeoRankTrackingView() {
           >
             {check.error instanceof Error
               ? check.error.message
-              : "The ranking provider could not complete the check."}
+              : "The rank check could not be completed."}
           </div>
         )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -336,9 +336,9 @@ export function SeoRankTrackingView() {
           className="mb-0 mt-3 text-[10px] leading-relaxed"
           style={{ color: "var(--app-text-faint)" }}
         >
-          Positions come from Google organic results via SerpApi, matched to the
+          Positions come from Google organic results, matched to the
           website saved in Business Listings. History is limited to 12 checks.
-          Checks currently use the provider&apos;s default Google market; this
+          Checks currently use the default Google market; this
           version does not select or save a market, device, location or
           SERP-feature breakdown. Search volume and keyword difficulty are also
           unavailable from the current data source.

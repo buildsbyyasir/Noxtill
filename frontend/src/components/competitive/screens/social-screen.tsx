@@ -58,7 +58,7 @@ export function SocialScreen() {
   return (
     <div className="flex flex-col gap-[15px]">
       <InfoBanner>
-        Competitor posting is read from Instagram only, through Instagram Business Discovery, using your own connected Instagram account. It works for public business or
+        Competitor posting is read from Instagram only, using your own connected Instagram account. It works for public business or
         creator accounts that have a username saved on their profile here. Facebook and TikTok don&apos;t share another business&apos;s posts, so those aren&apos;t shown.
       </InfoBanner>
 

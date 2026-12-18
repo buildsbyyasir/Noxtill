@@ -70,13 +70,13 @@ export async function seoAiComplete(
     if (isAiNotConfiguredError(error)) {
       throw new AppException(
         SEO_AI_NOT_CONFIGURED,
-        'AI drafting is not set up on this server (no AI provider key is configured). Write the content yourself, or ask your administrator to configure the AI provider.',
+        'Noxtill AI drafting is not set up on this server. Write the content yourself, or ask your administrator to turn it on.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
     throw new AppException(
       SEO_AI_FAILED,
-      'The AI provider did not respond, so no draft was created. Try again in a moment.',
+      'Noxtill AI did not respond, so no draft was created. Try again in a moment.',
       HttpStatus.BAD_GATEWAY,
     );
   }

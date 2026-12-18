@@ -1427,7 +1427,7 @@ export class WorkflowTriggerService {
           : error instanceof AppException
             ? error.message
             : (aiProviderErrorReason(error) ??
-              'The AI agent failed. Check the AI provider configuration and try again.'),
+              'The AI agent could not finish this step. Try again shortly.'),
         { toolCalls, inputTokens, outputTokens },
       );
     }
@@ -2029,7 +2029,7 @@ export class WorkflowTriggerService {
               type: action.type,
               completed: false,
               retryable: false,
-              error: 'The AI provider did not return a text draft.',
+              error: 'Noxtill AI did not return a text draft.',
             });
             continue;
           }
@@ -2057,7 +2057,7 @@ export class WorkflowTriggerService {
               : error instanceof AppException
                 ? error.message
                 : (aiProviderErrorReason(error) ??
-                  'AI draft generation failed. Check the AI provider configuration and try again.'),
+                  'The AI draft could not be written. Try again shortly.'),
           });
         }
       } else if (action.type === 'send_customer_message') {

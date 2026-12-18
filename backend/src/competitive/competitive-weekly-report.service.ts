@@ -144,7 +144,7 @@ export class CompetitiveWeeklyReportService {
       return {
         sent: false,
         reason: 'send_failed',
-        message: 'The email provider rejected the message.',
+        message: 'The email could not be sent.',
       };
     }
   }

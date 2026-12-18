@@ -104,7 +104,7 @@ export class MarketingMailerService {
       problem =
         'Marketing email is set to send from the same domain as sign-in codes and receipts, so it is switched off.';
     } else if (transport === 'resend' && !this.resendKey()) {
-      problem = 'Marketing email has no provider key.';
+      problem = 'Marketing email sending is not set up yet.';
     } else if (transport === 'smtp' && !this.smtpSettings()) {
       problem = 'Marketing email has no mail server configured.';
     }

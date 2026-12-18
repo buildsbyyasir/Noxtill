@@ -12,7 +12,11 @@ import { AppException } from '../common/filters/app.exception';
 import { AdSettingsService } from './ad-settings.service';
 import { CreateAdCampaignDto } from './dto/create-ad-campaign.dto';
 import { UpdateAdCampaignDto } from './dto/update-ad-campaign.dto';
-import { AD_ERROR_CODES, FATIGUE_LOOKBACK_DAYS } from './ads.constants';
+import {
+  AD_ERROR_CODES,
+  FATIGUE_LOOKBACK_DAYS,
+  adNetworkLabel,
+} from './ads.constants';
 import {
   IntegrationProvider,
   IntegrationStatus,
@@ -165,7 +169,7 @@ export class AdCampaignsService {
       if (!tokens || !connector.updateCampaign) {
         throw new AppException(
           AD_ERROR_CODES.PROVIDER_UPDATE_FAILED,
-          `Reconnect ${campaign.provider} to change this campaign; nothing was changed.`,
+          `Reconnect ${adNetworkLabel(campaign.provider)} to change this campaign; nothing was changed.`,
           HttpStatus.CONFLICT,
         );
       }
@@ -182,7 +186,7 @@ export class AdCampaignsService {
         );
         throw new AppException(
           AD_ERROR_CODES.PROVIDER_UPDATE_FAILED,
-          `${campaign.provider} did not accept the change, so nothing was changed. Try again shortly.`,
+          `${adNetworkLabel(campaign.provider)} did not accept the change, so nothing was changed. Try again shortly.`,
           HttpStatus.BAD_GATEWAY,
         );
       }

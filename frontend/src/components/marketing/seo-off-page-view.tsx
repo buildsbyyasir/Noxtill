@@ -1296,7 +1296,7 @@ export function SeoOffPageView() {
         className="flex flex-wrap items-start gap-3"
         style={{ background: "var(--app-surface-2)" }}
       >
-        <Badge warning>Provider {data.disclosures.provider}</Badge>
+        <Badge warning>Backlink data source: {data.disclosures.provider}</Badge>
         <p
           className="m-0 max-w-4xl text-sm"
           style={{ color: "var(--app-text-faint)" }}
@@ -1327,7 +1327,7 @@ export function SeoOffPageView() {
         <Kpi
           label="High-value opportunities"
           value="Not assessed"
-          note="No provider or validated scoring model is configured"
+          note="No backlink data source or validated scoring model is set up"
         />
         <Kpi
           label="Links with risk notes"

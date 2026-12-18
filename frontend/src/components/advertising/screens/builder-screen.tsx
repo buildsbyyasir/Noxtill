@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useAdvertising, formatMoney } from "../advertising-context";
-import { generateAdCopy } from "@/lib/ads-api";
+import { AD_PROVIDER_LABELS, generateAdCopy, type AdProvider } from "@/lib/ads-api";
 import type { Product } from "@/lib/products";
 
 export function BuilderScreen() {
@@ -285,7 +285,7 @@ export function BuilderScreen() {
             ) : audiences.map((a) => ({
                   name: a.name,
                   size: `${a.size.toLocaleString()} people`,
-                  why: `${a.provider} · ${a.status}`,
+                  why: `${AD_PROVIDER_LABELS[a.provider as AdProvider] ?? "Ad platform"} · ${a.status}`,
                   best: false,
                 }))
             .map((aud, idx) => {

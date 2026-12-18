@@ -962,7 +962,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       media: "Centralized asset library with dimensions, AI tags, and usage statistics.",
       analytics: "Cross-platform performance, reach breakdown, engagement and funnel conversion.",
       competitors: "Market intelligence, competitor watchlists, and brand listening mentions.",
-      settings: "Social automation policies, safety rules, and provider configurations.",
+      settings: "Social automation policies, safety rules, and Noxtill AI settings.",
     };
     return map[activeScreen] || "Autonomous social media management across all your connected channels.";
   }, [activeScreen]);

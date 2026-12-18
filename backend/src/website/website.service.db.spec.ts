@@ -565,7 +565,8 @@ describe('Website & Commerce (MySQL)', () => {
       pages: ['about', 'contact'],
       useAi: true,
     });
-    expect(result.ai).toMatch(/out of credit/);
+    expect(result.ai).toMatch(/reference: ai-credit/);
+    expect(result.ai).not.toMatch(/anthropic|claude|openai|provider/i);
     expect(result.pages.map((p) => p.title)).toEqual(['About us', 'Contact']);
     expect(result.pagesNeedingText).toEqual(['About us']);
     expect(result.formCreated).toBeTruthy();

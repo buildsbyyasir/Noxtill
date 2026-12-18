@@ -464,7 +464,7 @@ export class SeoOnPageService {
     } catch {
       throw new AppException(
         SEO_ON_PAGE_ERROR_CODES.AI_INVALID,
-        'The AI provider returned a response that could not be read. Please try again.',
+        'Noxtill AI returned a response that could not be read. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }
