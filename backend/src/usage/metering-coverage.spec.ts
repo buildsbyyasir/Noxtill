@@ -47,6 +47,8 @@ function splitArgs(text: string): string[] {
 /** Position of the `kind` argument for each AiInfraService method. */
 const KIND_ARG: Record<string, number> = {
   complete: 3,
+  completeWithData: 1,
+  completeWithDataDetailed: 1,
   createMessage: 1,
   checkGuardrails: 1,
   recordUsage: 1,
@@ -66,7 +68,7 @@ describe('AI metering coverage (spec §8.1)', () => {
       )
         continue;
       const re =
-        /\.(complete|createMessage|checkGuardrails|recordUsage|reserveCredits)\(/g;
+        /\.(completeWithDataDetailed|completeWithData|complete|createMessage|checkGuardrails|recordUsage|reserveCredits)\(/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(src))) {
         let i = m.index + m[0].length;
@@ -84,6 +86,46 @@ describe('AI metering coverage (spec §8.1)', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('uses a kind with no credit operation only where its own meter bills the call', () => {
+    // A null kind costs no credits, so it must stay on the path its own meter covers. Anything
+    // else that reuses it (a copilot hint, a summary) would be free AI with no ceiling.
+    const ownMeter: Record<string, string[]> = {
+      // live AI Receptionist turns, billed as AI voice minutes; health check reads config only
+      voice_entry: [
+        'voice/voice-call.service.ts',
+        'voice/voice-ai-agents.service.ts',
+        'voice/voice-realtime.service.ts',
+        'voice/voice-realtime-sandbox.service.ts',
+      ],
+      voice_realtime: [],
+      // billed as Digitizer pages
+      digitizer_scan: [
+        'digitizer/digitizer-vision.service.ts',
+        'digitizer/digitizer.service.ts',
+      ],
+      // before signup there is no business to bill
+      business_type_map: ['business-types/business-types.service.ts'],
+    };
+    const unmetered = Object.keys(KIND_TO_OPERATION).filter(
+      (kind) => KIND_TO_OPERATION[kind] === null,
+    );
+    expect(unmetered.sort()).toEqual(Object.keys(ownMeter).sort());
+    const strays: string[] = [];
+    for (const file of files) {
+      const rel = path.relative(SRC, file).split(path.sep).join('/');
+      const src = fs.readFileSync(file, 'utf8');
+      const re =
+        /\.(completeWithDataDetailed|completeWithData|complete|createMessage|checkGuardrails|recordUsage|reserveCredits|run|stream)\(\s*[^,()]*,\s*'([a-z_]+)'/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(src))) {
+        const kind = m[2];
+        if (kind in ownMeter && !ownMeter[kind].includes(rel))
+          strays.push(`${rel}: ${kind}`);
+      }
+    }
+    expect(strays).toEqual([]);
   });
 
   it('only allow-listed files call the model clients directly', () => {

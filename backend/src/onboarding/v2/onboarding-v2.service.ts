@@ -443,7 +443,7 @@ export class OnboardingV2Service {
       ).join('\n');
       const raw = await this.ai.completeWithData(
         businessId,
-        'business_type_map',
+        'onboarding_classify',
         [
           'You classify the small business in the business block into a fixed taxonomy. Choose ONLY ids from the list.',
           'If it is too vague, answer other / other.custom_general.',

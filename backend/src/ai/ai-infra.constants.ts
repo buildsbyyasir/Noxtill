@@ -49,6 +49,7 @@ export const AI_FEATURE_KEYS: AiFeatureKey[] = [
  */
 export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
   voice_entry: 'voiceEntry',
+  voice_copilot: 'voiceEntry',
   pos_voice_entry: 'voiceEntry',
   voice_realtime: 'voiceEntry',
   voice_quality_assist: 'voiceQualityAssist',

@@ -1045,6 +1045,13 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     label: 'Business description',
     band: 'small',
   },
+  /** After signup the business exists, so matching its type costs credits like the other onboarding steps. */
+  onboarding_classify: {
+    code: 'onboarding.classify',
+    module: 'Onboarding',
+    label: 'Business type match',
+    band: 'micro',
+  },
   onboarding_offerings: {
     code: 'onboarding.offerings',
     module: 'Onboarding',
@@ -1087,6 +1094,13 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     label: 'Agent safety review',
     band: 'small',
   },
+  /** A suggestion for a person on a live call. Human call minutes don't cover the model, so it costs credits. */
+  voice_copilot: {
+    code: 'voice.copilot',
+    module: 'AI Phone Receptionist',
+    label: 'Live call copilot suggestion',
+    band: 'small',
+  },
   customer_import: {
     code: 'crm.import_mapping',
     module: 'Customers (CRM)',
@@ -1108,7 +1122,11 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
 };
 
 /** Kinds that also write the voice-billing `voice_text_tokens` record (pre-existing behaviour). */
-export const VOICE_TEXT_KINDS = new Set(['voice_entry', 'pos_voice_entry']);
+export const VOICE_TEXT_KINDS = new Set([
+  'voice_entry',
+  'pos_voice_entry',
+  'voice_copilot',
+]);
 
 /** Reservation lifetime before the sweeper auto-releases it (spec §4.7). */
 export const RESERVATION_TTL_MS = 15 * 60 * 1000;
