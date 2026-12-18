@@ -503,3 +503,19 @@ export interface ProjectLinks {
 export const fetchProjectLinks = (id: string) => apiFetch<ProjectLinks>(`/projects/${id}/links`);
 export const setBillRate = (businessUserId: string, rate: number | null) => apiFetch(`/projects/settings/rates/${businessUserId}`, { method: "PUT", body: JSON.stringify({ rate }) });
 export const setFileMeta = (id: string, body: { folder?: string; linkType?: string; linkId?: string | null }) => apiFetch(`/projects/files/${id}/meta`, { method: "POST", body: JSON.stringify(body) });
+
+/* ── LEDGER: approved hours → invoice ───────────────────────────────────── */
+export type BillingLine = { key: string; taskId: string | null; label: string; minutes: number; rate: string; amount: string; entryIds: string[] };
+export type ProjectBilling = {
+  project: { id: string; number: string; name: string; hasCustomer: boolean };
+  lines: BillingLine[];
+  /** Exact decimal string, e.g. "148.08". */
+  subtotal: string;
+  entries: Array<{ id: string; number: string; who: string; date: string; minutes: number; rate: string | null }>;
+  missingRate: Array<{ id: string; number: string; minutes: number }>;
+  invoices: Array<{ orderId: string; minutes: number }>;
+};
+export type ProjectInvoiceResult = { orderId: string; orderNo: number; total: string; entriesBilled: number; minutesBilled: number; skippedWithoutRate: number };
+export const fetchProjectBilling = (projectId: string, upTo?: string) => apiFetch<ProjectBilling>(`/projects/${projectId}/billing/hours${upTo ? `?upTo=${encodeURIComponent(upTo)}` : ""}`);
+export const invoiceProjectHours = (projectId: string, body: { entryIds?: string[]; upTo?: string; notes?: string }) =>
+  apiFetch<ProjectInvoiceResult>(`/projects/${projectId}/billing/invoice`, { method: "POST", ...j(body) });
