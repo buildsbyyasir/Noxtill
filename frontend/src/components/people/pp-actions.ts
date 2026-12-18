@@ -552,10 +552,6 @@ export function usePpActions(opt: PpOptions | undefined) {
           rollback: "Rolled back to Draft.",
           cancel: "Run cancelled.",
         };
-        if ((a === "payout" || a === "retry") && res.url) {
-          openUrl(res.url);
-          return `Bank file ${res.batch} created and opened. Upload it to your bank, then record the bank’s confirmation here.`;
-        }
         return msg[a] ?? `Status: ${res.status ?? "updated"}.`;
       };
       if (a === "lock") {
@@ -584,25 +580,25 @@ export function usePpActions(opt: PpOptions | undefined) {
       if (a === "rollback") return confirm("Rollback to Draft?", "Draft only — clears calculations; nothing finalized is touched.", "Rollback", () => doIt(), true);
       if (a === "finalize") {
         const want = `FINALIZE ${label(r?.period ?? opt?.period ?? "").toUpperCase()}`;
-        return modal({ title: `Finalize ${r?.t.split(" · ")[0] ?? ""}`, sub: "Finalized payroll can’t be edited — corrections need a correction run. Payslips are generated, Staff advances recovered and commissions marked settled.", primaryT: "Finalize payroll", pBg: "#0A1B2A", fields: [F("typed", `Type ${want} to confirm`, "text", { req: true, af: true })], onSubmit: async (v) => void (await after(((await ppApi.runAct(id, "finalize", { typed: sv(v, "typed") })), "Finalized. Not paid yet — next: finance posting, then payout."))) });
+        return modal({ title: `Finalize ${r?.t.split(" · ")[0] ?? ""}`, sub: "Finalized payroll can’t be edited — corrections need a correction run. Payslips are generated, Staff advances recovered and commissions marked settled. Noxtill calculates and records. You file and you pay.", primaryT: "Finalize payroll", pBg: "#0A1B2A", fields: [F("typed", `Type ${want} to confirm`, "text", { req: true, af: true })], onSubmit: async (v) => void (await after(((await ppApi.runAct(id, "finalize", { typed: sv(v, "typed") })), "Finalized. Noxtill calculates and records. You file and you pay. Next: finance posting, then record what you paid."))) });
       }
       if (a === "paycheck") {
-        const lines = (r?.lines ?? []).filter((l) => l.payout === "Processing");
-        if (!lines.length) return flash("Nothing is waiting for a bank confirmation.");
+        // LEDGER S1-3: Noxtill doesn't pay anyone. The owner pays outside and records it here.
+        const lines = (r?.lines ?? []).filter((l) => l.payout !== "Paid" && Number(l.net ?? 0) > 0);
+        if (!lines.length) return flash("Everyone with net pay is already recorded as paid.");
         return modal({
-          title: "Record bank confirmation",
-          sub: "Mark each transfer from your bank statement. Paid needs the bank’s reference.",
+          title: "Record what you paid",
+          sub: "Noxtill calculates and records. You file and you pay. Pay each person from your bank or payroll provider, then record it here with its reference.",
           primaryT: "Record",
           wide: true,
-          fields: lines.flatMap((l) => [F(`s_${l.v}`, `${l.t}${l.net != null ? ` · ${opt?.currency} ${l.net}` : ""}`, "select", { options: O([["", "Still processing"], ["Paid", "Paid"], ["Failed", "Failed"]]) }), F(`r_${l.v}`, "Bank reference", "text")]),
+          fields: lines.flatMap((l) => [F(`s_${l.v}`, `${l.t}${l.net != null ? ` · ${opt?.currency} ${l.net}` : ""}`, "select", { options: O([["", "Not recorded yet"], ["Paid", "Paid"], ["Failed", "Not paid"]]) }), F(`r_${l.v}`, "Reference (cheque, transfer or receipt no.)", "text")]),
           onSubmit: async (v) => {
             const results = lines.map((l) => ({ uid: l.v, status: sv(v, `s_${l.v}`), ref: sv(v, `r_${l.v}`) })).filter((x) => x.status);
-            if (!results.length) return "Mark at least one transfer.";
+            if (!results.length) return "Mark at least one person.";
             await after(`Recorded — run is now ${(await ppApi.runAct(id, "paycheck", { results })).status}.`);
           },
         });
       }
-      if (a === "file") return dl(() => ppApi.bankFile(id), "Bank file");
       return run(() => doIt());
     };
 

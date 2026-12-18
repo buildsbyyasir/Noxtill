@@ -30,7 +30,9 @@ import {
   APP_CLOSED,
   APP_T,
   PP_CST,
+  PP_SCOPE_LINE,
   PP_TABS,
+  RECORDABLE,
   RUN_FINAL,
   STAGES,
   SOURCES,
@@ -70,6 +72,14 @@ const emptyRows = (t: string, d: string, acts: Btn[] = []) => [
 ];
 const uniq = <T>(x: T[]) => [...new Set(x)];
 const OPEN_JOB = ['Open', 'Published'];
+const PAY_SHOWN = [...RECORDABLE, 'Paid'];
+/** Line payout states read as what the owner recorded, not as transfers Noxtill made. */
+const payLabel = (p: string) =>
+  p === 'Failed'
+    ? 'Not paid'
+    : p === 'Processing' || p === 'Pending'
+      ? 'Not recorded'
+      : p;
 const RUN_NEXT: Record<string, [string, string]> = {
   Draft: ['lock', 'Lock inputs'],
   'Inputs Locked': ['calc', 'Calculate'],
@@ -79,10 +89,11 @@ const RUN_NEXT: Record<string, [string, string]> = {
   Approved: ['finalize', 'Finalize'],
   Finalized: ['post', 'Create finance posting'],
   'Finance Posting Pending': ['postcheck', 'Refresh finance status'],
-  'Finance Posted': ['payout', 'Create payout batch'],
-  'Payout Submitted': ['paycheck', 'Record bank confirmation'],
-  'Partially Paid': ['paycheck', 'Record bank confirmation'],
-  'Payout Failed': ['paycheck', 'Record bank confirmation'],
+  // LEDGER S1-3: Noxtill doesn't pay anyone. After posting, the next step is recording what you paid.
+  'Finance Posted': ['paycheck', 'Record what you paid'],
+  'Payout Submitted': ['paycheck', 'Record what you paid'],
+  'Partially Paid': ['paycheck', 'Record what you paid'],
+  'Payout Failed': ['paycheck', 'Record what you paid'],
 };
 
 /** Server-built view-models for the People & Payroll screens (pp-core.js), from real rows only. */
@@ -2875,12 +2886,6 @@ export class PpViewsService {
         ...(r.status === 'Approval Required' && a.payApprove
           ? [btn(`run:reject:${r.id}`, 'Reject', 'danger')]
           : []),
-        ...(['Partially Paid', 'Payout Failed'].includes(r.status) && a.payout
-          ? [btn(`run:retry:${r.id}`, 'Retry failed payouts', 'primary')]
-          : []),
-        ...(r.batchRef && a.payout
-          ? [btn(`run:file:${r.id}`, 'Download bank file')]
-          : []),
         btn('export:run', 'Export', 'ghost', !a.export),
       ],
       seg: this.segOf(d, 'runTab', 'sum', [
@@ -2889,7 +2894,7 @@ export class PpViewsService {
         ['exc', 'Exceptions', exc.filter((e) => !e.ok).length],
         ['apr', 'Approval'],
         ['fin', 'Finance posting'],
-        ['pay', 'Payout'],
+        ['pay', 'Payments'],
         ['audit', 'Audit'],
       ]),
     });
@@ -3059,17 +3064,16 @@ export class PpViewsService {
     else if (tab === 'pay')
       body = card({
         id: 'run-p',
-        title:
-          'Payout (bank transfer file · confirmed against your bank statement)',
-        sub: 'Paid only after you record the bank’s confirmation for each transfer. Noxtill has no payroll payout provider connected.',
-        table: r.batchRef
+        title: 'Payments (recorded by you)',
+        sub: `${PP_SCOPE_LINE} Pay your team from your bank or payroll provider, then record each payment here with its reference.`,
+        table: PAY_SHOWN.includes(r.status)
           ? {
               hasActs: false,
               cols: cols([
                 'Employee',
                 'Destination',
                 'Net',
-                'Bank reference',
+                'Reference',
                 'State',
               ]),
               rows: r.lines.map((l) =>
@@ -3088,7 +3092,7 @@ export class PpViewsService {
                       t: this.m(d, l.net == null ? null : num(l.net), !sal),
                     }),
                     cell({ t: l.payoutRef ?? '—' }),
-                    stc(l.payout === 'Processing' ? 'Processing' : l.payout),
+                    stc(payLabel(l.payout)),
                   ],
                   [],
                   [X.name(d, l.userId), l.payout, []],
@@ -3096,11 +3100,11 @@ export class PpViewsService {
               ),
             }
           : null,
-        empty: r.batchRef
+        empty: PAY_SHOWN.includes(r.status)
           ? null
           : {
-              t: 'No payout batch yet',
-              d: 'A payout batch is created after finance posting.',
+              t: 'Nothing to record yet',
+              d: 'Once Finance posts this run, record here what you paid each person.',
               acts: [],
             },
       });

@@ -1500,12 +1500,13 @@ export class PpDataService {
     return (r.goals as unknown as { t: string; w: number; p: number }[]) ?? [];
   }
   payoutSt(r: Data['runs'][number]) {
-    const v = r.lines.map((l) => l.payout);
-    if (!v.length || v.every((x) => x === 'Pending')) return '—';
+    // Only people with net pay are paid; a zero-net line never blocks "Paid".
+    const v = r.lines.filter((l) => Number(l.net ?? 0) > 0).map((l) => l.payout);
+    if (!v.length || v.every((x) => x === 'Pending' || x === 'Processing'))
+      return '—';
     if (v.every((x) => x === 'Paid')) return 'Paid';
-    if (v.some((x) => x === 'Failed'))
-      return v.some((x) => x === 'Paid') ? 'Partially Paid' : 'Payout Failed';
-    return v.some((x) => x === 'Paid') ? 'Partially Paid' : 'Processing';
+    if (v.some((x) => x === 'Paid')) return 'Partially Paid';
+    return v.every((x) => x === 'Failed') ? 'Not paid' : '—';
   }
 }
 

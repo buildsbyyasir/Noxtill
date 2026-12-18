@@ -34,6 +34,8 @@ import {
 import { withDeadlockRetry } from '../common/utils/prisma-transaction-retry.util';
 import { PoliciesService } from '../common/policies/policies.service';
 import { enforceCreditLimit, enforceSaleRules } from './order-policy.util';
+import { round2 } from '../common/utils/money.util';
+import { restockVoidedOrder, takeStockForOrder } from './order-stock.util';
 
 /**
  * Narrow shape of the transaction client actually used by `resolveCustomerId` — the tenant-scoped
@@ -41,6 +43,11 @@ import { enforceCreditLimit, enforceSaleRules } from './order-policy.util';
  * `Prisma.TransactionClient`, so this mirrors the same hand-written-subset-interface pattern
  * already used by `ReferralsService.issueRewardIfEligible`'s `TxClient`.
  */
+/** The tenant-scoped client's transaction handle (it doesn't match `Prisma.TransactionClient`). */
+type OrdersTx = Parameters<
+  Parameters<TenantPrismaService['client']['$transaction']>[0]
+>[0];
+
 interface CustomerUpsertTxClient {
   customer: {
     upsert(args: {
@@ -264,8 +271,7 @@ export class OrdersService {
                     ? Number(customerRow.credit_limit)
                     : null,
                 balance: Number(customerRow?.balance ?? 0),
-                amountDue:
-                  Math.round((total - voucherAmountApplied) * 100) / 100,
+                amountDue: round2(total - voucherAmountApplied),
               },
               (c) => this.policies.actorCan(c),
             );
@@ -307,28 +313,22 @@ export class OrdersService {
             })),
           });
 
-          for (const item of itemsData) {
-            if (item.kind === ProductKind.product) {
-              await tx.product.update({
-                where: { id: item.productId },
-                data: { stockQty: { decrement: item.qty } },
-              });
-              await tx.stockMovement.create({
-                data: {
-                  businessId,
-                  productId: item.productId,
-                  kind: 'sale',
-                  qty: -item.qty,
-                  unitCost: item.cost,
-                },
-              });
-            }
-          }
+          // LEDGER S2-10: the stock check rides on the decrement itself, inside this transaction,
+          // so two tills selling the last unit can't both succeed.
+          await takeStockForOrder(tx, {
+            businessId,
+            orderId: order.id,
+            lines: itemsData.map((i) => ({
+              productId: i.productId,
+              qty: i.qty,
+              unitCost: i.cost,
+            })),
+            allowNegativeStock: policies.bool('sales.allowNegativeStock'),
+          });
 
           // A voucher offsets what's actually owed (like partial cash tendered) — the credit/payment
           // record reflects the remaining balance, not the order's full total.
-          const amountDue =
-            Math.round((total - voucherAmountApplied) * 100) / 100;
+          const amountDue = round2(total - voucherAmountApplied);
 
           if (dto.payment.method === 'credit') {
             await tx.creditEntry.create({
@@ -342,13 +342,36 @@ export class OrdersService {
               },
             });
           } else {
-            await tx.payment.create({
-              data: {
-                orderId: order.id,
-                method: dto.payment.method,
-                amount: dto.payment.amount ?? amountDue,
-              },
-            });
+            // LEDGER S2-7: a completed sale must be fully paid. Less than what's due is refused
+            // (take the rest, or sell on credit); cash tendered above it is change handed back,
+            // so the payment records what was actually applied, never the tendered amount.
+            const tendered =
+              dto.payment.amount === undefined || dto.payment.amount === null
+                ? amountDue
+                : round2(dto.payment.amount);
+            if (tendered < amountDue) {
+              throw new AppException(
+                ORDER_ERROR_CODES.PAYMENT_SHORT,
+                `Payment of ${tendered.toFixed(2)} is less than the ${amountDue.toFixed(2)} due. Take the rest, or put the sale on credit.`,
+                HttpStatus.BAD_REQUEST,
+              );
+            }
+            if (dto.payment.method !== 'cash' && tendered > amountDue) {
+              throw new AppException(
+                ORDER_ERROR_CODES.PAYMENT_OVER,
+                `A ${dto.payment.method} payment of ${tendered.toFixed(2)} is more than the ${amountDue.toFixed(2)} due. Only cash can be given back as change.`,
+                HttpStatus.BAD_REQUEST,
+              );
+            }
+            if (amountDue > 0) {
+              await tx.payment.create({
+                data: {
+                  orderId: order.id,
+                  method: dto.payment.method,
+                  amount: amountDue,
+                },
+              });
+            }
           }
 
           if (customerId) {
@@ -702,23 +725,16 @@ export class OrdersService {
         })),
       });
 
-      for (const item of itemsData) {
-        if (item.kind === ProductKind.product) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stockQty: { decrement: item.qty } },
-          });
-          await tx.stockMovement.create({
-            data: {
-              businessId,
-              productId: item.productId,
-              kind: 'sale',
-              qty: -item.qty,
-              unitCost: item.cost,
-            },
-          });
-        }
-      }
+      await takeStockForOrder(tx, {
+        businessId,
+        orderId: order.id,
+        lines: itemsData.map((i) => ({
+          productId: i.productId,
+          qty: i.qty,
+          unitCost: i.cost,
+        })),
+        allowNegativeStock: policies.bool('sales.allowNegativeStock'),
+      });
 
       if (dto.paymentMethod === 'credit' && customerId) {
         const [customerRow] = await tx.$queryRaw<
@@ -837,37 +853,56 @@ export class OrdersService {
     nextStatus: OrderStatus,
     reason?: string,
   ) {
-    const order = await this.tenantPrisma.client.order.findUnique({
-      where: { id: orderId },
-    });
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
+    const actorUserId = this.cls.get<string>(CLS_KEY_USER_ID);
+    const updated = await withDeadlockRetry(() =>
+      this.tenantPrisma.client.$transaction(async (tx) => {
+        // Row lock: two people cancelling (or one cancelling while another completes) the same
+        // order at once must not both act on it.
+        const locked = await tx.$queryRaw<{ status: OrderStatus }[]>`
+          SELECT status FROM orders WHERE id = ${orderId} FOR UPDATE
+        `;
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          include: {
+            payments: true,
+            creditEntries: true,
+            returns: { where: { status: { not: 'rejected' } } },
+          },
+        });
+        if (!order || !locked.length) {
+          throw new NotFoundException('Order not found');
+        }
 
-    const allowed = ORDER_STATUS_TRANSITIONS[order.status];
-    if (!allowed.includes(nextStatus)) {
-      throw new AppException(
-        ORDER_ERROR_CODES.INVALID_STATUS_TRANSITION,
-        `Cannot move an order from "${order.status}" to "${nextStatus}"`,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+        const allowed = ORDER_STATUS_TRANSITIONS[order.status];
+        if (!allowed.includes(nextStatus)) {
+          throw new AppException(
+            ORDER_ERROR_CODES.INVALID_STATUS_TRANSITION,
+            `Cannot move an order from "${order.status}" to "${nextStatus}"`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
 
-    const updated = await this.tenantPrisma.client.order.update({
-      where: { id: orderId },
-      data: {
-        status: nextStatus,
-        ...(nextStatus === OrderStatus.cancelled && reason
-          ? { cancelReason: reason }
-          : {}),
-      },
-      include: {
-        items: true,
-        payments: true,
-        creditEntries: true,
-        customer: true,
-      },
-    });
+        if (nextStatus === OrderStatus.cancelled) {
+          await this.voidInTx(tx, businessId, order, actorUserId, reason);
+        }
+
+        return tx.order.update({
+          where: { id: orderId },
+          data: {
+            status: nextStatus,
+            ...(nextStatus === OrderStatus.cancelled && reason
+              ? { cancelReason: reason }
+              : {}),
+          },
+          include: {
+            items: true,
+            payments: true,
+            creditEntries: true,
+            customer: true,
+          },
+        });
+      }),
+    );
 
     if (updated.customerId) {
       await this.sendGate
@@ -881,6 +916,99 @@ export class OrdersService {
     }
 
     return updated;
+  }
+
+  /**
+   * Void (LEDGER S1-2). Cancelling used to only flip the status: a credit order's debt stayed on
+   * the customer, payments stayed, and stock taken by the order was never put back. Now, in the
+   * same transaction as the status change:
+   * - money already taken blocks the void (refund it first — a void must not leave cash behind);
+   * - an order with a return in progress can't be voided (the return already moves stock/money);
+   * - the order's credit debt is reversed by an equal entry, so the customer owes nothing for it;
+   * - every unit the order took out of stock goes back, with a stock movement.
+   */
+  private async voidInTx(
+    tx: OrdersTx,
+    businessId: string,
+    order: {
+      id: string;
+      orderNo: number;
+      customerId: string | null;
+      payments: { method: string; amount: Prisma.Decimal }[];
+      creditEntries: {
+        kind: string;
+        amount: Prisma.Decimal;
+        customerId: string;
+      }[];
+      returns: unknown[];
+    },
+    actorUserId: string | undefined,
+    reason: string | undefined,
+  ) {
+    const paid = round2(
+      order.payments
+        .filter((p) => p.method !== 'credit')
+        .reduce((a, p) => a + Number(p.amount), 0),
+    );
+    if (paid > 0) {
+      throw new AppException(
+        ORDER_ERROR_CODES.VOID_HAS_PAYMENTS,
+        `Order #${order.orderNo} has ${paid.toFixed(2)} paid. Refund the payment first, then cancel the order.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (order.returns.length) {
+      throw new AppException(
+        ORDER_ERROR_CODES.VOID_HAS_RETURNS,
+        `Order #${order.orderNo} has a return. Finish or reject the return instead of cancelling the order.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // Net debt this order put on each customer's credit account (credit minus anything already
+    // paid or reversed against it), reversed in full.
+    const owed = new Map<string, number>();
+    for (const e of order.creditEntries) {
+      const sign = e.kind === 'credit' ? 1 : -1;
+      owed.set(
+        e.customerId,
+        round2((owed.get(e.customerId) ?? 0) + sign * Number(e.amount)),
+      );
+    }
+    for (const [customerId, amount] of owed) {
+      if (amount <= 0) continue;
+      await tx.creditEntry.create({
+        data: {
+          businessId,
+          customerId,
+          kind: 'payment',
+          amount,
+          note: `Void of order #${order.orderNo}${reason ? ` — ${reason}` : ''}`,
+          orderId: order.id,
+        },
+      });
+    }
+
+    const restocked = await restockVoidedOrder(tx, {
+      businessId,
+      orderId: order.id,
+    });
+
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        actorUserId,
+        action: 'order.void',
+        entity: 'Order',
+        entityId: order.id,
+        after: {
+          orderNo: order.orderNo,
+          reason: reason ?? null,
+          creditReversed: Object.fromEntries(owed),
+          restocked: Object.fromEntries(restocked),
+        } as unknown as Prisma.InputJsonValue,
+      },
+    });
   }
 
   /**

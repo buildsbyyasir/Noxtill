@@ -7,4 +7,6 @@ export const RETURN_ERROR_CODES = {
   PROVIDER_REF_MISSING: 'returns.provider_ref_missing',
   ABOVE_REFUND_LIMIT: 'returns.above_refund_limit',
   METHOD_NOT_ORIGINAL: 'returns.method_not_original',
+  ORDER_NOT_RETURNABLE: 'returns.order_not_returnable',
+  ALREADY_DECIDED: 'returns.already_decided',
 };
