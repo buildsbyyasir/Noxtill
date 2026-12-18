@@ -45,7 +45,7 @@ export class VoiceRealtimeSandboxService {
     if (!key)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'Live voice is not set up on the server.',
+        'Noxtill voice is not set up on this server.',
       );
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
@@ -86,7 +86,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_TEST_TIMEOUT',
-              'The realtime provider did not finish the sandbox test in time.',
+              'Noxtill voice did not finish the test in time.',
             ),
           ),
         15000,
@@ -152,8 +152,8 @@ export class VoiceRealtimeSandboxService {
                   ? 'AI_CREDIT_BALANCE_TOO_LOW'
                   : 'VOICE_REALTIME_TEST_FAILED',
                 quota
-                  ? 'The live voice service is out of credit for this test.'
-                  : 'The realtime provider rejected the sandbox test. Check provider access and model configuration.',
+                  ? 'Noxtill voice is out of credit for this test.'
+                  : 'Noxtill voice could not run this test just now.',
               ),
             );
           } else if (event.type === 'response.done' && event.response) {
@@ -163,7 +163,7 @@ export class VoiceRealtimeSandboxService {
               finish(
                 this.failure(
                   'VOICE_REALTIME_TEST_FAILED',
-                  'The realtime provider did not return a completed text answer.',
+                  'Noxtill voice did not return a completed answer.',
                 ),
               );
               return;
@@ -242,7 +242,7 @@ export class VoiceRealtimeSandboxService {
         finish(
           this.failure(
             'VOICE_REALTIME_TEST_UNAVAILABLE',
-            'The realtime provider could not be reached.',
+            'Noxtill voice could not be reached.',
           ),
         ),
       );
@@ -251,7 +251,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_TEST_DISCONNECTED',
-              'The realtime provider disconnected before finishing the test.',
+              'Noxtill voice disconnected before finishing the test.',
             ),
           );
       });
@@ -276,7 +276,7 @@ export class VoiceRealtimeSandboxService {
     if (!key)
       throw this.failure(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'Live voice is not set up on the server.',
+        'Noxtill voice is not set up on this server.',
       );
     const spend = await voiceSpendState(this.prisma, businessId);
     const usage = await this.prisma.aiCallLog.aggregate({
@@ -322,7 +322,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_PREVIEW_TIMEOUT',
-              'The live voice did not finish the voice preview in time.',
+              'Noxtill voice did not finish the voice preview in time.',
             ),
           ),
         15000,
@@ -399,8 +399,8 @@ export class VoiceRealtimeSandboxService {
                   ? 'AI_CREDIT_BALANCE_TOO_LOW'
                   : 'VOICE_REALTIME_PREVIEW_FAILED',
                 quota
-                  ? 'The live voice service is out of credit for the voice preview.'
-                  : 'The live voice could not generate this voice preview.',
+                  ? 'Noxtill voice is out of credit for the voice preview.'
+                  : 'Noxtill voice could not make this voice preview.',
               ),
             );
           } else if (event.type === 'response.done' && event.response) {
@@ -421,7 +421,7 @@ export class VoiceRealtimeSandboxService {
               finish(
                 this.failure(
                   'VOICE_REALTIME_PREVIEW_UNVERIFIED',
-                  'The live voice did not return completed audio and priced usage; the preview was not returned.',
+                  'Noxtill voice did not return completed audio and priced usage; the preview was not returned.',
                 ),
               );
               return;
@@ -503,7 +503,7 @@ export class VoiceRealtimeSandboxService {
         finish(
           this.failure(
             'VOICE_REALTIME_PREVIEW_UNAVAILABLE',
-            'The live voice could not be reached for the voice preview.',
+            'Noxtill voice could not be reached for the voice preview.',
           ),
         ),
       );
@@ -512,7 +512,7 @@ export class VoiceRealtimeSandboxService {
           finish(
             this.failure(
               'VOICE_REALTIME_PREVIEW_DISCONNECTED',
-              'The live voice disconnected before completing the voice preview.',
+              'Noxtill voice disconnected before completing the voice preview.',
             ),
           );
       });

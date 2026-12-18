@@ -361,7 +361,7 @@ export class VoiceAiAgentsService {
     if (!this.realtimeSandbox)
       throw new AppException(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'Live voice preview is not available on the server.',
+        'Noxtill voice preview is not available on this server.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     const config = version.config as unknown as AgentConfig;
@@ -780,7 +780,7 @@ export class VoiceAiAgentsService {
     if (!this.realtimeSandbox)
       throw new AppException(
         'VOICE_REALTIME_NOT_CONFIGURED',
-        'The live voice test is not set up.',
+        'The Noxtill voice test is not set up.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     return this.realtimeSandbox.test(

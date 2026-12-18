@@ -117,7 +117,7 @@ export class VoiceTrackingNumbersService {
       id: number.id,
       phoneNumber: number.phoneNumber,
       label: number.label,
-      provider: 'Twilio',
+      provider: 'Noxtill',
       provisionedVia: number.provisionedVia,
       source: number.source,
       channel: number.channel,

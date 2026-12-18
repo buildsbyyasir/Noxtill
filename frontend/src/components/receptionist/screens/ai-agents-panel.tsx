@@ -323,7 +323,7 @@ export function AiAgentsPanel() {
     onSuccess: async (result) => {
       setVoicePreviewUrl(pcm16WavDataUrl(result.audioBase64, result.sampleRate));
       setNotice(
-        `${result.voice} audio sample generated. Estimated cost: $${result.estimatedCostUsd.toFixed(6)}; this is not an invoice amount.`,
+        `${result.voice} audio sample generated. Estimated voice cost: $${result.estimatedCostUsd.toFixed(6)}; this is not an invoice amount.`,
       );
       await refresh();
     },

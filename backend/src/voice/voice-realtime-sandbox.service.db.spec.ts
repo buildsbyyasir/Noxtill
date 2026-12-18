@@ -158,7 +158,7 @@ describe('Realtime sandbox (MySQL, simulated provider)', () => {
     await expect(
       sandbox.test(businessId, versionId, 'QA', 'QA', 64),
     ).rejects.toMatchObject({
-      message: 'The live voice service is out of credit for this test.',
+      message: 'Noxtill voice is out of credit for this test.',
     });
     expect(await prisma.voiceUsageRecord.count({ where: { businessId } })).toBe(
       1,
