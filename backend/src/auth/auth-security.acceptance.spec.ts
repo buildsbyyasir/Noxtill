@@ -491,7 +491,7 @@ describe('Auth security spec — acceptance (§13)', () => {
             auth.assertion(options.challenge, 0, {
               userHandle: handle,
               origin: 'https://evil.example',
-            }) as never,
+            }),
             meta(),
           ),
         ),
@@ -510,7 +510,7 @@ describe('Auth security spec — acceptance (§13)', () => {
         await codeOf(
           kit.passkeys.authenticationVerify(
             challengeId,
-            auth.assertion(options.challenge, 3) as never,
+            auth.assertion(options.challenge, 3),
             meta(),
           ),
         ),

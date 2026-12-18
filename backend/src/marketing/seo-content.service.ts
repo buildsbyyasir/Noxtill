@@ -433,18 +433,27 @@ export class SeoContentService {
       .filter((page) => page.statusCode < 400 && !page.noindex)
       .slice(0, 60)
       .map((page) => ({ url: page.url, title: page.title }));
-    const prompt = [
-      'Create an SEO content brief (structure only, not the article).',
+    const instructions = [
+      'Create an SEO content brief (structure only, not the article) for the keyword in the request block.',
       'Do not state facts about the business, prices, reviews, certifications or statistics — the brief describes what to cover, not claims.',
-      'internalLinks must be chosen only from the supplied site pages (exact URLs). Use an empty list if none fit.',
+      'internalLinks must be chosen only from the site_pages block (exact URLs). Use an empty list if none fit.',
       'Return only JSON: {"topic":"...","audience":"...","format":"blog_post|guide|landing_page|faq|location_page|product_page|other","outline":["..."],"questions":["..."],"internalLinks":["..."]}',
-      `Business: ${business?.name ?? 'not supplied'}`,
-      `Keyword: ${keyword.keyword}`,
-      `Search intent (merchant-set): ${keyword.intent ?? 'not set'}`,
-      `Site pages: ${JSON.stringify(sitePages)}`,
     ].join('\n');
     const parsed = this.parseJson(
-      await seoAiComplete(this.ai, businessId, prompt, 0.3),
+      await seoAiComplete(
+        this.ai,
+        businessId,
+        instructions,
+        {
+          request: {
+            business: business?.name ?? 'not supplied',
+            keyword: keyword.keyword,
+            searchIntentSetByMerchant: keyword.intent ?? 'not set',
+          },
+          site_pages: sitePages,
+        },
+        0.3,
+      ),
     );
     const format = Object.values(SeoContentFormat).includes(
       parsed.format as SeoContentFormat,
@@ -569,25 +578,35 @@ export class SeoContentService {
       where: { id: businessId },
       select: { name: true },
     });
-    const prompt = [
-      'Write a web page draft in Markdown from this brief.',
-      'Use ONLY the merchant source notes for any fact about the business (products, prices, locations, policies, experience, awards).',
+    const instructions = [
+      'Write a web page draft in Markdown from the brief in the brief block.',
+      'Use ONLY the merchant source notes (sourceNotes in the brief block) for any fact about the business (products, prices, locations, policies, experience, awards).',
       'Never invent reviews, testimonials, statistics, certifications, prices or guarantees. If the notes do not support a claim, leave it out.',
       'Never promise or predict search rankings, positions, page one, or traffic; nobody can guarantee those.',
-      'Link internally only to the listed URLs.',
+      'Link internally only to the URLs listed in internalLinks.',
       'Return only JSON: {"title":"...","body":"markdown"}',
-      `Business: ${business?.name ?? 'not supplied'}`,
-      `Topic: ${brief.topic}`,
-      `Keyword: ${brief.keywordText ?? 'none'}`,
-      `Audience: ${brief.audience ?? 'not set'}`,
-      `Format: ${brief.format}`,
-      `Outline: ${JSON.stringify(brief.outline)}`,
-      `Questions to answer: ${JSON.stringify(brief.questions)}`,
-      `Internal links: ${JSON.stringify(brief.internalLinks)}`,
-      `Merchant source notes: ${brief.sourceNotes ?? '(none — make no claims about the business)'}`,
     ].join('\n');
     const parsed = this.parseJson(
-      await seoAiComplete(this.ai, businessId, prompt, 0.4),
+      await seoAiComplete(
+        this.ai,
+        businessId,
+        instructions,
+        {
+          brief: {
+            business: business?.name ?? 'not supplied',
+            topic: brief.topic,
+            keyword: brief.keywordText ?? 'none',
+            audience: brief.audience ?? 'not set',
+            format: brief.format,
+            outline: brief.outline,
+            questionsToAnswer: brief.questions,
+            internalLinks: brief.internalLinks,
+            sourceNotes:
+              brief.sourceNotes ?? '(none — make no claims about the business)',
+          },
+        },
+        0.4,
+      ),
     );
     if (typeof parsed.body !== 'string' || !parsed.body.trim()) {
       throw new AppException(

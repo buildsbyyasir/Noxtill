@@ -539,8 +539,8 @@ describe('Finance ledger (real DB)', () => {
     const sales = maps.byKey.get('sales')!;
     // Answers by line text: a vague debit gets a low-confidence guess, a clear credit a high one,
     // and one line gets a code that is not on the list (must be ignored).
-    const complete = jest.fn((...args: unknown[]) => {
-      const prompt = String(args[1]);
+    const completeWithData = jest.fn((...args: unknown[]) => {
+      const prompt = JSON.stringify(args[3]);
       if (prompt.includes('ZXQ VAGUE'))
         return Promise.resolve(
           `{"accountCode":"${fees.code}","confidence":40}`,
@@ -558,7 +558,7 @@ describe('Finance ledger (real DB)', () => {
       ctx,
       posting,
       journals,
-      { complete } as unknown as AiInfraService,
+      { completeWithData } as unknown as AiInfraService,
     );
     const bank = await aiBanking.create(owner, {
       name: 'AI Categorise',
@@ -574,9 +574,9 @@ describe('Finance ledger (real DB)', () => {
       buffer: csv,
       originalname: 'ai.csv',
     });
-    expect(complete).toHaveBeenCalledTimes(3);
+    expect(completeWithData).toHaveBeenCalledTimes(3);
     // Routed operation kind, and the prompt only offers postable accounts from this business.
-    expect(complete.mock.calls[0][3]).toBe('finance_categorise');
+    expect(completeWithData.mock.calls[0][1]).toBe('finance_categorise');
     const lines = await prisma.finBankLine.findMany({
       where: { bankAccountId: bank.id },
       orderBy: { amount: 'asc' },
@@ -595,7 +595,7 @@ describe('Finance ledger (real DB)', () => {
     expect(lines.every((l) => l.status !== 'Matched')).toBe(true);
 
     // Re-suggesting (e.g. after a new bank rule) reuses the stored AI suggestion — no re-billing.
-    complete.mockClear();
+    completeWithData.mockClear();
     await aiBanking.resuggestAll(businessId);
     const ids = new Set([vague.id, clear.id]);
     const again = await prisma.finBankLine.findMany({
@@ -603,8 +603,8 @@ describe('Finance ledger (real DB)', () => {
     });
     for (const l of again) expect(sug(l)?.source).toBe('ai');
     // Only the line with no stored suggestion may be asked again.
-    for (const call of complete.mock.calls)
-      expect(String(call[1])).toContain('PLM MADE UP');
+    for (const call of completeWithData.mock.calls)
+      expect(JSON.stringify(call[3])).toContain('PLM MADE UP');
 
     // The person confirms: matching the AI-suggested line posts it.
     await aiBanking.match(owner, clear.id, {});

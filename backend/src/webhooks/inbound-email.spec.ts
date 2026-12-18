@@ -13,6 +13,7 @@ import {
   stripQuotedEmail,
 } from '../unified-inbox/inbox.constants';
 import { EmailService } from '../messaging/channels/email.service';
+import { MarketingMailerService } from '../common/mail/marketing-mailer.service';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -117,7 +118,11 @@ describe('Unified Inbox email in and out (S2.1)', () => {
 
   it('sets Reply-To on outgoing email so customer replies come back to the inbox', async () => {
     mockedAxios.post.mockResolvedValue({ data: { id: 'm1' } });
-    await new EmailService(config).send({
+    await new EmailService(
+      config,
+      new MarketingMailerService(config),
+      {} as PrismaService,
+    ).send({
       to: 'ana@example.com',
       text: 'Hello',
       templateKey: 'inbox_reply',

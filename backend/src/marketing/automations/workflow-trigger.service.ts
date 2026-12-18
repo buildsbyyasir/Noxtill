@@ -17,12 +17,13 @@ import type {
 } from '../../ai/claude.client';
 import {
   aiProviderErrorReason,
+  buildWorkflowAgentPrompt,
+  hasWorkflowAgentAnswer,
   isWorkflowAgentTool,
   MAX_WORKFLOW_AGENT_ANSWER_LENGTH,
   MAX_WORKFLOW_AGENT_OUTPUT_TOKENS,
   MAX_WORKFLOW_AGENT_STEPS,
   runWorkflowAgentTool,
-  WORKFLOW_AGENT_SYSTEM_PROMPT,
   workflowAgentToolDefinitions,
   type WorkflowAgentTool,
 } from './workflow-agent.util';
@@ -1143,7 +1144,7 @@ export class WorkflowTriggerService {
         retriedResults.map((result) => [result.actionIndex, result]),
       );
       const combinedResults = priorResults.map(
-        (prior) => resultByIndex.get(prior.actionIndex as number) ?? prior,
+        (prior) => resultByIndex.get(prior.actionIndex) ?? prior,
       );
       const actionFailed = combinedResults.some(
         (actionResult) =>
@@ -1320,6 +1321,34 @@ export class WorkflowTriggerService {
   }
 
   /**
+   * True when a person approved, in this run, a customer-message step whose text is exactly `body`.
+   * Approval snapshots render each downstream message with the run's values at approval time, so a
+   * value that changed after approval no longer matches and the message is not sent.
+   */
+  private async customerMessageApproved(
+    businessId: string,
+    runId: string,
+    body: string,
+  ): Promise<boolean> {
+    const approvals = await this.prisma.workflowApproval.findMany({
+      where: { businessId, workflowRunId: runId, status: 'approved' },
+      select: { payload: true },
+    });
+    const summary = `Send customer message: ${body}`;
+    return approvals.some((approval) => {
+      const steps = (approval.payload as { steps?: unknown } | null)?.steps;
+      return (
+        Array.isArray(steps) &&
+        steps.some(
+          (step) =>
+            (step as { type?: unknown }).type === 'send_customer_message' &&
+            (step as { summary?: unknown }).summary === summary,
+        )
+      );
+    });
+  }
+
+  /**
    * AI agent step: up to `maxSteps` model calls through AiInfraService (rate limit, monthly cost cap,
    * AI Settings toggle and call log), each allowed to use only the step's chosen read-only tools.
    * The final answer is saved to the run as `agentAnswer`; every tool call is recorded in the result.
@@ -1354,8 +1383,16 @@ export class WorkflowTriggerService {
     if (!goal.body) {
       return fail(goal.error ?? 'The agent goal could not be filled in.');
     }
+    // The filled goal above only validates that every value exists; the model gets the owner's
+    // template as instructions and the run values as quoted data (prompt-injection defence).
+    const prompt = buildWorkflowAgentPrompt(action.goal, context);
+    if (prompt.flaggedFields.length) {
+      this.logger.warn(
+        `AI_INJECTION_ATTEMPT business=${businessId} kind=workflow_agent run=${runId} fields=${prompt.flaggedFields.join(',')} (treated as data)`,
+      );
+    }
     const messages: AnthropicMessage[] = [
-      { role: 'user', content: JSON.stringify({ goal: goal.body }) },
+      { role: 'user', content: prompt.user },
     ];
     const toolCalls: Array<{ step: number; tool: string; allowed: boolean }> =
       [];
@@ -1369,7 +1406,7 @@ export class WorkflowTriggerService {
           businessId,
           'workflow_agent',
           {
-            system: WORKFLOW_AGENT_SYSTEM_PROMPT,
+            system: prompt.system,
             messages,
             ...(tools.length
               ? { tools: workflowAgentToolDefinitions(tools) }
@@ -2004,7 +2041,7 @@ export class WorkflowTriggerService {
         try {
           const response = await this.aiInfra.createMessage(
             businessId,
-            'workflow_agent',
+            'workflow_ai_draft',
             {
               system: WORKFLOW_AI_DRAFT_SYSTEM_PROMPT,
               messages: [
@@ -2082,6 +2119,26 @@ export class WorkflowTriggerService {
             queued: false,
             retryable: false,
             error: renderedMessage.error ?? 'Message could not be rendered.',
+          });
+          continue;
+        }
+        if (
+          hasWorkflowAgentAnswer(context) &&
+          !(await this.customerMessageApproved(
+            businessId,
+            runId,
+            renderedMessage.body,
+          ))
+        ) {
+          // Prompt-injection guard: an AI agent read customer-written text earlier in this run, so
+          // no customer message goes out unless a person approved this exact text.
+          results.push({
+            actionIndex,
+            type: action.type,
+            queued: false,
+            retryable: false,
+            error:
+              'This message follows an AI agent step and was not approved. Add a "Request approval" step before it.',
           });
           continue;
         }

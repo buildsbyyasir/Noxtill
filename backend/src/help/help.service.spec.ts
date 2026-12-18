@@ -5,7 +5,7 @@ import { AiInfraService } from '../ai/ai-infra.service';
 describe('HelpService (BE-073)', () => {
   let prisma: PrismaService;
   let service: HelpService;
-  const aiInfra = { complete: jest.fn() };
+  const aiInfra = { completeWithData: jest.fn() };
   const slug = `help-test-article-${Date.now()}`;
 
   beforeAll(async () => {
@@ -27,7 +27,7 @@ describe('HelpService (BE-073)', () => {
     // AI Assistant depth fix (UPD-INT-014): `mockReset` (not `mockClear`) — a `mockResolvedValue`
     // set by an earlier test must never leak its return value into a later test that expects the
     // model to not be called at all; `mockClear` only resets call history, not queued return values.
-    aiInfra.complete.mockReset();
+    aiInfra.completeWithData.mockReset();
   });
 
   afterAll(async () => {
@@ -37,7 +37,7 @@ describe('HelpService (BE-073)', () => {
   });
 
   it('retrieves a relevant article and asks the model to answer only from it', async () => {
-    aiInfra.complete.mockResolvedValue(
+    aiInfra.completeWithData.mockResolvedValue(
       'The frobnicator runs nightly at midnight (see [1]).',
     );
 
@@ -48,17 +48,24 @@ describe('HelpService (BE-073)', () => {
     expect(result.sources).toEqual([
       { title: 'How the frobnicator widget works', url: `/help/${slug}` },
     ]);
-    expect(aiInfra.complete).toHaveBeenCalledWith(
+    // The question and passages go in as data, separate from the instructions.
+    expect(aiInfra.completeWithData).toHaveBeenCalledWith(
       'biz-1',
-      expect.stringContaining('frobnicate'),
-      0,
       'help_ask',
+      expect.not.stringContaining('frobnicat'),
+      expect.objectContaining({
+        question: 'When does the frobnicator run?',
+      }),
+      { temperature: 0 },
     );
+    expect(
+      JSON.stringify((aiInfra.completeWithData.mock.calls[0] as unknown[])[3]),
+    ).toContain('frobnicate');
     expect(result.answer).toContain('midnight');
   });
 
   it('logs every real ask (Chat History unification) — a found answer records the real question, answer and sources', async () => {
-    aiInfra.complete.mockResolvedValue(
+    aiInfra.completeWithData.mockResolvedValue(
       'The frobnicator runs nightly (see [1]).',
     );
 
@@ -88,7 +95,7 @@ describe('HelpService (BE-073)', () => {
 
     expect(result.answer).toBe(HELP_NOT_FOUND_MESSAGE);
     expect(result.sources).toEqual([]);
-    expect(aiInfra.complete).not.toHaveBeenCalled();
+    expect(aiInfra.completeWithData).not.toHaveBeenCalled();
   });
 
   it('logs an honest not-found ask too — a real interaction, not just a real answer', async () => {
@@ -191,7 +198,7 @@ describe('HelpService (BE-073)', () => {
           },
         });
 
-        aiInfra.complete.mockResolvedValue(
+        aiInfra.completeWithData.mockResolvedValue(
           'The frobnicator runs nightly (see [1]).',
         );
         const result = await service.ask('biz-1', 'user-1', {
@@ -227,7 +234,7 @@ describe('HelpService (BE-073)', () => {
 
         expect(result.sources).toEqual([]);
         expect(result.answer).toBe(HELP_NOT_FOUND_MESSAGE);
-        expect(aiInfra.complete).not.toHaveBeenCalled();
+        expect(aiInfra.completeWithData).not.toHaveBeenCalled();
       } finally {
         await prisma.helpArticle.delete({ where: { slug: decoySlug } });
       }

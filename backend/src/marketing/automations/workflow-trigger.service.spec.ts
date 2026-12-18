@@ -202,7 +202,7 @@ describe('WorkflowTriggerService (UPD-BE-028)', () => {
     ]);
     expect(aiInfra.createMessage).toHaveBeenCalledWith(
       businessId,
-      'workflow_agent',
+      'workflow_ai_draft',
       expect.objectContaining({
         messages: [
           {

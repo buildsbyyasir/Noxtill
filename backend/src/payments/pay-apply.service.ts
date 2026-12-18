@@ -200,6 +200,7 @@ export class PayApplyService {
     if (t.startsWith('charge.refund') || t.startsWith('refund.')) {
       const before = o.id
         ? await this.db.payRefund.findUnique({
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- the two lint rules disagree on this provider field
             where: { providerRefundId: String(o.id as string) },
           })
         : null;

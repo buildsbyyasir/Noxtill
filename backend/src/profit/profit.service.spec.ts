@@ -23,7 +23,7 @@ describe('ProfitService (BE-036/BE-037)', () => {
   let businessId: string;
   let productId: string;
   let productId2: string;
-  const aiInfra = { complete: jest.fn() };
+  const aiInfra = { completeWithData: jest.fn() };
 
   beforeAll(async () => {
     prisma = new PrismaService();
@@ -264,11 +264,11 @@ describe('ProfitService (BE-036/BE-037)', () => {
 
   describe('bundleSuggestions (UPD-BE-013)', () => {
     afterEach(() => {
-      aiInfra.complete.mockReset();
+      aiInfra.completeWithData.mockReset();
     });
 
     it('finds a real, frequently co-purchased pair with a deterministic suggested price and AI-phrased pitch', async () => {
-      aiInfra.complete.mockResolvedValue(
+      aiInfra.completeWithData.mockResolvedValue(
         JSON.stringify(['Bundle Gadget with its Case and save!']),
       );
 
@@ -286,7 +286,7 @@ describe('ProfitService (BE-036/BE-037)', () => {
     });
 
     it('falls back to the plain, non-AI pitch when the AI call fails', async () => {
-      aiInfra.complete.mockRejectedValue(new Error('AI unavailable'));
+      aiInfra.completeWithData.mockRejectedValue(new Error('AI unavailable'));
 
       const suggestions = await profitService.bundleSuggestions();
       const pair = suggestions.find(
@@ -325,7 +325,7 @@ describe('ProfitService (BE-036/BE-037)', () => {
         },
       });
 
-      aiInfra.complete.mockResolvedValue(JSON.stringify([]));
+      aiInfra.completeWithData.mockResolvedValue(JSON.stringify([]));
       const suggestions = await profitService.bundleSuggestions();
       expect(
         suggestions.some(

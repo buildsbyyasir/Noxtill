@@ -398,7 +398,7 @@ export class BrainViewsService {
         label: r.label,
         unit: r.unit,
         d: r.d,
-        value: p.num(r.key as never),
+        value: p.num(r.key),
       })),
       discountLimit: p.num('sales.maxDiscountPercent'),
       dismissed: states

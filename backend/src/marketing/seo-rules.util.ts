@@ -52,19 +52,28 @@ export const SEO_AI_FAILED = 'SEO_AI_FAILED';
  */
 export async function seoAiComplete(
   ai: {
-    complete(
+    completeWithData(
       businessId: string,
-      prompt: string,
-      temperature: number,
       kind: 'seo_content',
+      instructions: string,
+      data: Record<string, unknown>,
+      options: { temperature: number },
     ): Promise<string>;
   },
   businessId: string,
-  prompt: string,
+  instructions: string,
+  data: Record<string, unknown>,
   temperature: number,
 ): Promise<string> {
+  // Crawled pages, keywords and notes reach the model only as quoted data (prompt-injection defence).
   try {
-    return await ai.complete(businessId, prompt, temperature, 'seo_content');
+    return await ai.completeWithData(
+      businessId,
+      'seo_content',
+      instructions,
+      data,
+      { temperature },
+    );
   } catch (error) {
     if (error instanceof AppException) throw error;
     if (isAiNotConfiguredError(error)) {

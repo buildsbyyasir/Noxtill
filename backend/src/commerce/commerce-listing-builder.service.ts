@@ -564,24 +564,30 @@ export class CommerceListingBuilderService {
     brandVoice: string | null,
     sources: ListingSource[],
   ): Promise<ListingContent> {
-    const prompt = [
-      'Create a channel listing content draft using only the supplied source records.',
+    // Source records can come from suppliers and imports: they reach the model only as quoted data.
+    const instructions = [
+      'Create a channel listing content draft using only the source records in the sources block, for the target in the target block.',
       'Do not add product details, benefits, specifications, certifications, guarantees, performance claims, shipping promises, or return terms that are not stated in those sources.',
       'Every factual text block must cite one or more exact source IDs from the input.',
       'If the sources are sparse, keep the wording sparse. Do not fill gaps by guessing.',
+      'The brandVoice field is style direction only, never a product fact.',
       'Return only valid JSON with this exact shape:',
       '{"title":{"text":"...","sourceIds":["..."]},"bullets":[{"text":"...","sourceIds":["..."]}],"description":{"text":"...","sourceIds":["..."]},"faq":[{"question":"...","answer":{"text":"...","sourceIds":["..."]}}],"seo":{"metaTitle":{"text":"...","sourceIds":["..."]},"metaDescription":{"text":"...","sourceIds":["..."]},"keywords":[{"text":"...","sourceIds":["..."]}]}}',
-      `Target channel: ${channel}`,
-      `Market: ${market ?? 'not supplied'}`,
-      `Language: ${language}`,
-      `Brand voice direction (style only; not a product fact): ${brandVoice ?? 'not supplied'}`,
-      `Available sources: ${JSON.stringify(sources)}`,
     ].join('\n\n');
-    const raw = await this.ai.complete(
+    const raw = await this.ai.completeWithData(
       businessId,
-      prompt,
-      0.1,
       'commerce_listing',
+      instructions,
+      {
+        target: {
+          channel,
+          market: market ?? 'not supplied',
+          language,
+          brandVoice: brandVoice ?? 'not supplied',
+        },
+        sources,
+      },
+      { temperature: 0.1 },
     );
     let parsed: unknown;
     try {
@@ -589,7 +595,7 @@ export class CommerceListingBuilderService {
     } catch {
       throw new AppException(
         COMMERCE_LISTING_ERROR_CODES.INVALID_CONTENT,
-        'The AI provider returned a response that could not be validated. Please try again.',
+        'Noxtill AI returned a response that could not be validated. Please try again.',
         HttpStatus.BAD_GATEWAY,
       );
     }

@@ -130,6 +130,7 @@ export const KIND_TO_AI_OPERATION: Record<
   onboarding_description: 'listings.description',
   website_builder: 'listings.description',
   business_type_map: 'products.category',
+  onboarding_classify: 'products.category',
   marketing_content_ideas: 'marketing.campaign_copy',
   offer_copy: 'marketing.campaign_copy',
   keyword_suggestions: 'seo.content_optimise',
@@ -140,10 +141,15 @@ export const KIND_TO_AI_OPERATION: Record<
   voice_quality_assist: 'phone.call_summary',
   voice_safety_review: 'inbox.classify',
   voice_entry: 'helpdesk.kb_answer',
+  voice_copilot: 'helpdesk.kb_answer',
   digitizer_assistant: 'helpdesk.kb_answer',
   branch_advice: 'profit.insight',
-  projects_insight: 'bi.diagnosis',
+  // A one-sentence risk line from a few counted facts: easy work, not Business Intelligence.
+  projects_insight: 'projects.task_breakdown',
+  // The multi-step tool-using workflow agent is the marketing agent run (hard).
   workflow_agent: 'marketing.agent_run',
+  // A workflow step that drafts one short message from a template is copywriting (easy).
+  workflow_ai_draft: 'marketing.campaign_copy',
   report_builder: 'assistant.help',
   // Spec §4 vision service
   digitizer_scan: 'service.vision',
@@ -174,8 +180,17 @@ export function resolveRoute(kind: string): ResolvedRoute {
   return { kind, operation, route };
 }
 
-/** Human-readable "primary, fallback" model description of a kind's route, for settings screens. */
+/**
+ * What a business owner sees on a settings screen: Noxtill AI, never the vendor or model name
+ * (white-label rule). `describeRouteForAdmin` keeps the vendor detail for admin and support views.
+ */
 export function describeRoute(kind: string): string {
+  resolveRoute(kind);
+  return 'Noxtill AI, with an automatic backup model';
+}
+
+/** Admin-only: the real "primary (fallback)" vendor and model of a kind's route. */
+export function describeRouteForAdmin(kind: string): string {
   const cfg = routeConfig(resolveRoute(kind).route);
   const one = (t: { provider: keyof typeof PROVIDER_LABEL; model: string }) =>
     `${PROVIDER_LABEL[t.provider]} ${t.model}`;

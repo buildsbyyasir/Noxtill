@@ -230,31 +230,26 @@ export class KeywordsService {
       where: { id: businessId },
     });
 
-    const context = [
-      `Business name: ${business.name}`,
-      categories.length > 0 ? `Categories: ${categories.join(', ')}` : null,
-      dto.seedTopic ? `Focus topic: ${dto.seedTopic}` : null,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const prompt = [
-      `Suggest ${SUGGESTION_COUNT} local-search keyword phrases this business should track its Google ranking for.`,
-      context,
+    const instructions = [
+      `Suggest ${SUGGESTION_COUNT} local-search keyword phrases the business in the business block should track its Google ranking for.`,
       'Prefer realistic, specific local-search phrases a customer would actually type (e.g. "best pizza near me"), not generic single words.',
       'Reply with ONLY a JSON array of strings, no other text.',
     ].join('\n\n');
 
     let raw: string;
     try {
-      raw = await this.aiInfra.complete(
+      raw = await this.aiInfra.completeWithData(
         businessId,
-        prompt,
-        0.4,
         'keyword_suggestions',
-        undefined,
-        undefined,
-        expectJson((v) => Array.isArray(v)),
+        instructions,
+        {
+          business: {
+            name: business.name,
+            ...(categories.length > 0 ? { categories } : {}),
+            ...(dto.seedTopic ? { focusTopic: dto.seedTopic } : {}),
+          },
+        },
+        { temperature: 0.4, validate: expectJson((v) => Array.isArray(v)) },
       );
     } catch (error) {
       if (error instanceof AppException) throw error;

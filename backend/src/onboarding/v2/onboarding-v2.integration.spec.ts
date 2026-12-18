@@ -46,7 +46,9 @@ describe('Onboarding v2 integration', () => {
     await resetRateLimits(prisma);
     auth = buildAuthKit(prisma).auth;
     const ai = {
-      complete: jest.fn().mockRejectedValue(new Error('AI not configured')),
+      completeWithData: jest
+        .fn()
+        .mockRejectedValue(new Error('AI not configured')),
     } as unknown as AiInfraService;
     svc = new OnboardingV2Service(prisma, ai);
     const res = await auth.signup({ email, password: 'Dental clinic 2026' });

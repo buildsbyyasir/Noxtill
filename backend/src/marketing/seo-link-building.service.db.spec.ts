@@ -49,7 +49,7 @@ describe('SeoLinkBuildingService (MySQL)', () => {
     aiComplete = jest.fn();
     service = new SeoLinkBuildingService(
       new TenantPrismaService(prisma, cls as unknown as ClsService),
-      { complete: aiComplete } as unknown as AiInfraService,
+      { completeWithData: aiComplete } as unknown as AiInfraService,
     );
   });
 
@@ -114,9 +114,16 @@ describe('SeoLinkBuildingService (MySQL)', () => {
     expect(typeof drafted.outreachAngle).toBe('string');
     expect(aiComplete).toHaveBeenCalledWith(
       businessId,
-      expect.not.stringContaining('editor@publisher.example'),
-      0.35,
       'seo_link_building_outreach',
+      expect.any(String),
+      expect.objectContaining({
+        target_pages: expect.any(Array) as unknown[],
+      }),
+      { temperature: 0.35 },
+    );
+    // The contact email never reaches the model, in the instructions or the data.
+    expect(JSON.stringify(aiComplete.mock.calls[0])).not.toContain(
+      'editor@publisher.example',
     );
 
     await service.submitForApproval(businessId, ownerUserId, opportunity.id);
@@ -338,7 +345,7 @@ describe('SeoLinkBuildingService (MySQL)', () => {
       otherCls.set(CLS_KEY_BUSINESS_ID, other.id);
       const otherService = new SeoLinkBuildingService(
         new TenantPrismaService(prisma, otherCls as unknown as ClsService),
-        { complete: aiComplete } as unknown as AiInfraService,
+        { completeWithData: aiComplete } as unknown as AiInfraService,
       );
       await expect(otherService.overview(other.id)).resolves.toMatchObject({
         opportunities: [],

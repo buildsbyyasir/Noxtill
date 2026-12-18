@@ -130,25 +130,22 @@ export class CustomerImportParser {
     const rows: RawImportRow[] = [];
     for (const chunk of chunks) {
       if (!chunk.trim()) continue;
-      const prompt = [
-        'Extract customer contact records from the text below.',
+      // The uploaded file is untrusted: it reaches the model only as quoted data.
+      const instructions = [
+        'Extract customer contact records from the text in the document block.',
         'Return ONLY a JSON array (no markdown fences, no prose) of objects shaped like:',
         '{"name": string, "phone": string, "balance": number | null}',
         '"balance" is an opening credit balance if mentioned, otherwise null. Skip lines with no name or phone.',
-        '---',
-        chunk,
       ].join('\n');
 
       try {
         // No business (pre-account import preview) → no guardrails/credits, still routed and logged.
-        const response = await this.aiInfra.complete(
+        const response = await this.aiInfra.completeWithData(
           businessId,
-          prompt,
-          0,
           'customer_import',
-          undefined,
-          undefined,
-          expectJson((v) => Array.isArray(v)),
+          instructions,
+          { document: chunk },
+          { temperature: 0, validate: expectJson((v) => Array.isArray(v)) },
         );
         const parsed = JSON.parse(this.stripCodeFences(response)) as {
           name: string;
