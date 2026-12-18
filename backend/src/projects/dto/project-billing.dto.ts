@@ -1,4 +1,11 @@
-import { ArrayMaxSize, IsArray, IsISO8601, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class InvoiceProjectTimeDto {
   /** Bill only these entries. Leave out to bill every approved billable hour not yet billed. */

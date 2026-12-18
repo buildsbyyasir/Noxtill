@@ -103,11 +103,7 @@ export function parseMoney(value: Decimal | string, field: string): Decimal {
       HttpStatus.BAD_REQUEST,
     );
   }
-  if (
-    !parsed.isFinite() ||
-    parsed.isNegative() ||
-    parsed.decimalPlaces() > 2
-  ) {
+  if (!parsed.isFinite() || parsed.isNegative() || parsed.decimalPlaces() > 2) {
     throw new AppException(
       INVOICE_BUILDER_ERROR_CODES.BAD_LINE,
       `${field} must be zero or more with at most 2 decimals`,
@@ -154,9 +150,7 @@ export class InvoiceBuilder {
 
     const productIds = [
       ...new Set(
-        input.lines
-          .map((l) => l.productId)
-          .filter((id): id is string => !!id),
+        input.lines.map((l) => l.productId).filter((id): id is string => !!id),
       ),
     ];
     const products = productIds.length

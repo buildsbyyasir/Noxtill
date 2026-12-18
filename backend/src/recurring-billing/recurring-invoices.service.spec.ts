@@ -32,7 +32,10 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
     prisma = new PrismaService();
     await prisma.$connect();
     cls = new FakeClsService();
-    const tenantPrisma = new TenantPrismaService(prisma, cls as unknown as ClsService);
+    const tenantPrisma = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
     service = new RecurringInvoicesService(tenantPrisma, new InvoiceBuilder());
     const business = await prisma.business.create({
       data: {
@@ -45,11 +48,19 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
     businessId = business.id;
     cls.set(CLS_KEY_BUSINESS_ID, businessId);
     customerId = (
-      await prisma.customer.create({ data: { businessId, phone: `+1${Date.now()}`, name: 'Acme Clinic' } })
+      await prisma.customer.create({
+        data: { businessId, phone: `+1${Date.now()}`, name: 'Acme Clinic' },
+      })
     ).id;
     productId = (
       await prisma.product.create({
-        data: { businessId, kind: 'service', name: 'Monthly cleaning', sellingPrice: '100.00', stockQty: 0 },
+        data: {
+          businessId,
+          kind: 'service',
+          name: 'Monthly cleaning',
+          sellingPrice: '100.00',
+          stockQty: 0,
+        },
       })
     ).id;
   });
@@ -57,7 +68,9 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
   afterAll(async () => {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=0');
-      const orderIds = (await tx.order.findMany({ where: { businessId }, select: { id: true } })).map((o) => o.id);
+      const orderIds = (
+        await tx.order.findMany({ where: { businessId }, select: { id: true } })
+      ).map((o) => o.id);
       await tx.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
       await tx.payment.deleteMany({ where: { orderId: { in: orderIds } } });
       await tx.order.deleteMany({ where: { businessId } });
@@ -79,7 +92,12 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
     frequency: 'monthly' as const,
     startDate: '2027-01-31',
     lines: [
-      { productId, description: 'Monthly cleaning', qty: 1, unitPrice: '100.00' },
+      {
+        productId,
+        description: 'Monthly cleaning',
+        qty: 1,
+        unitPrice: '100.00',
+      },
       { description: 'Supplies', qty: 3, unitPrice: '0.10' },
     ],
     ...overrides,
@@ -88,7 +106,12 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
   it('issues a real unpaid invoice with exact totals and moves the schedule on', async () => {
     const template = await service.create(businessId, null, base());
     expect(template.cycleSubtotal).toBe('100.30');
-    const outcome = await service.issueDueFor(businessId, template.id, null, new Date('2027-01-31T15:00:00Z'));
+    const outcome = await service.issueDueFor(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-01-31T15:00:00Z'),
+    );
     expect(outcome.error).toBeUndefined();
     expect(outcome.issued).toHaveLength(1);
     const order = await prisma.order.findUniqueOrThrow({
@@ -109,59 +132,128 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
   });
 
   it('never issues before the local date, and catches up missed months', async () => {
-    const template = await service.create(businessId, null, base({ startDate: '2027-03-01' }));
+    const template = await service.create(
+      businessId,
+      null,
+      base({ startDate: '2027-03-01' }),
+    );
     // 2027-03-01 02:00 UTC is still Feb 28 in New York.
-    const early = await service.issueDueFor(businessId, template.id, null, new Date('2027-03-01T02:00:00Z'));
+    const early = await service.issueDueFor(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-03-01T02:00:00Z'),
+    );
     expect(early.issued).toHaveLength(0);
-    const late = await service.issueDueFor(businessId, template.id, null, new Date('2027-05-15T12:00:00Z'));
-    expect(late.issued.map((i) => i.periodDate)).toEqual(['2027-03-01', '2027-04-01', '2027-05-01']);
+    const late = await service.issueDueFor(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-05-15T12:00:00Z'),
+    );
+    expect(late.issued.map((i) => i.periodDate)).toEqual([
+      '2027-03-01',
+      '2027-04-01',
+      '2027-05-01',
+    ]);
   });
 
   it('stops after the last cycle and marks itself ended', async () => {
-    const template = await service.create(businessId, null, base({ startDate: '2027-01-10', maxCycles: 2 }));
-    const outcome = await service.issueDueFor(businessId, template.id, null, new Date('2027-12-01T12:00:00Z'));
+    const template = await service.create(
+      businessId,
+      null,
+      base({ startDate: '2027-01-10', maxCycles: 2 }),
+    );
+    const outcome = await service.issueDueFor(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-12-01T12:00:00Z'),
+    );
     expect(outcome.issued).toHaveLength(2);
-    expect((await service.findOne(businessId, template.id)).status).toBe('ended');
+    expect((await service.findOne(businessId, template.id)).status).toBe(
+      'ended',
+    );
   });
 
   it('concurrent runs never issue the same period twice', async () => {
-    const template = await service.create(businessId, null, base({ startDate: '2027-02-02' }));
+    const template = await service.create(
+      businessId,
+      null,
+      base({ startDate: '2027-02-02' }),
+    );
     const now = new Date('2027-02-02T18:00:00Z');
     await Promise.all([
       service.issueDueFor(businessId, template.id, null, now),
       service.issueDueFor(businessId, template.id, null, now),
       service.issueDueFor(businessId, template.id, null, now),
     ]);
-    const runs = await prisma.recurringInvoiceRun.count({ where: { recurringInvoiceId: template.id } });
+    const runs = await prisma.recurringInvoiceRun.count({
+      where: { recurringInvoiceId: template.id },
+    });
     expect(runs).toBe(1);
   });
 
   it('paused templates are skipped; issue-next works early on active ones', async () => {
-    const template = await service.create(businessId, null, base({ startDate: '2027-06-01' }));
+    const template = await service.create(
+      businessId,
+      null,
+      base({ startDate: '2027-06-01' }),
+    );
     await service.setStatus(businessId, template.id, 'paused');
-    const skipped = await service.issueDueFor(businessId, template.id, null, new Date('2027-07-01T12:00:00Z'));
+    const skipped = await service.issueDueFor(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-07-01T12:00:00Z'),
+    );
     expect(skipped.issued).toHaveLength(0);
-    await expect(service.issueNext(businessId, template.id, null)).rejects.toMatchObject({
+    await expect(
+      service.issueNext(businessId, template.id, null),
+    ).rejects.toMatchObject({
       response: { code: 'RECURRING_INVOICE_NOT_ACTIVE' },
     });
     await service.setStatus(businessId, template.id, 'active');
-    const early = await service.issueNext(businessId, template.id, null, new Date('2027-05-01T12:00:00Z'));
+    const early = await service.issueNext(
+      businessId,
+      template.id,
+      null,
+      new Date('2027-05-01T12:00:00Z'),
+    );
     expect(early.issued.periodDate).toBe('2027-06-01');
   });
 
   it('rejects an unknown product and an end date before the start', async () => {
     await expect(
-      service.create(businessId, null, base({ lines: [{ productId: 'nope', description: 'x', qty: 1, unitPrice: '1' }] })),
-    ).rejects.toMatchObject({ response: { code: 'RECURRING_INVOICE_INVALID' } });
-    await expect(service.create(businessId, null, base({ endDate: '2026-01-01' }))).rejects.toMatchObject({
+      service.create(
+        businessId,
+        null,
+        base({
+          lines: [
+            { productId: 'nope', description: 'x', qty: 1, unitPrice: '1' },
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'RECURRING_INVOICE_INVALID' },
+    });
+    await expect(
+      service.create(businessId, null, base({ endDate: '2026-01-01' })),
+    ).rejects.toMatchObject({
       response: { code: 'RECURRING_INVOICE_INVALID' },
     });
   });
 
   it('the hourly tick issues due invoices and renews due product subscriptions', async () => {
-    const template = await service.create(businessId, null, base({ startDate: '2027-08-01' }));
+    const template = await service.create(
+      businessId,
+      null,
+      base({ startDate: '2027-08-01' }),
+    );
     const subscriptions = {
-      processDueRenewals: jest.fn().mockResolvedValue({ processed: 0, failed: 0, results: [] }),
+      processDueRenewals: jest
+        .fn()
+        .mockResolvedValue({ processed: 0, failed: 0, results: [] }),
     };
     const processor = new RecurringBillingProcessor(
       prisma,
@@ -170,7 +262,9 @@ describe('RecurringInvoicesService (LEDGER recurring invoices)', () => {
       subscriptions as unknown as CommerceSubscriptionsService,
     );
     await processor.runTick(new Date('2027-08-01T16:00:00Z'));
-    const runs = await prisma.recurringInvoiceRun.count({ where: { recurringInvoiceId: template.id } });
+    const runs = await prisma.recurringInvoiceRun.count({
+      where: { recurringInvoiceId: template.id },
+    });
     expect(runs).toBe(1);
   });
 });

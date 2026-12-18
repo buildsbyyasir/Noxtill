@@ -2,7 +2,10 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { ClsService } from 'nestjs-cls';
-import { CommerceSubscriptionStatus, RecurringInvoiceStatus } from '@prisma/client';
+import {
+  CommerceSubscriptionStatus,
+  RecurringInvoiceStatus,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CLS_KEY_BUSINESS_ID } from '../common/tenancy/tenant.constants';
 import { CommerceSubscriptionsService } from '../commerce/commerce-subscriptions.service';
@@ -35,15 +38,22 @@ export class RecurringBillingProcessor extends WorkerHost {
     // A day ahead of UTC covers every time zone; the service re-checks against each local date.
     const horizon = new Date(now.getTime() + 36 * 3_600_000);
     const invoiceBusinesses = await this.prisma.recurringInvoice.findMany({
-      where: { status: RecurringInvoiceStatus.active, nextRunDate: { lte: horizon } },
+      where: {
+        status: RecurringInvoiceStatus.active,
+        nextRunDate: { lte: horizon },
+      },
       select: { businessId: true },
       distinct: ['businessId'],
     });
-    const subscriptionBusinesses = await this.prisma.commerceSubscription.findMany({
-      where: { status: CommerceSubscriptionStatus.active, nextRenewalAt: { lte: now } },
-      select: { businessId: true },
-      distinct: ['businessId'],
-    });
+    const subscriptionBusinesses =
+      await this.prisma.commerceSubscription.findMany({
+        where: {
+          status: CommerceSubscriptionStatus.active,
+          nextRenewalAt: { lte: now },
+        },
+        select: { businessId: true },
+        distinct: ['businessId'],
+      });
     let invoicesIssued = 0;
     let renewals = 0;
     for (const { businessId } of invoiceBusinesses) {
@@ -54,7 +64,9 @@ export class RecurringBillingProcessor extends WorkerHost {
         });
         invoicesIssued += result.invoicesIssued;
       } catch (error) {
-        this.logger.warn(`Recurring invoices failed for ${businessId}: ${(error as Error).message}`);
+        this.logger.warn(
+          `Recurring invoices failed for ${businessId}: ${(error as Error).message}`,
+        );
       }
     }
     for (const { businessId } of subscriptionBusinesses) {
@@ -66,7 +78,9 @@ export class RecurringBillingProcessor extends WorkerHost {
         renewals += result.processed;
       } catch (error) {
         // A paused commerce business refuses renewals on purpose; that is not a failure.
-        this.logger.warn(`Subscription renewals skipped for ${businessId}: ${(error as Error).message}`);
+        this.logger.warn(
+          `Subscription renewals skipped for ${businessId}: ${(error as Error).message}`,
+        );
       }
     }
     return { invoicesIssued, renewals };

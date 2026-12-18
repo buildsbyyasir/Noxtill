@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { RecurringInvoiceStatus } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/tenancy/auth-context';
@@ -29,7 +37,10 @@ export class RecurringInvoicesController {
 
   @RequireCapability(CAPABILITIES.FINANCE_MANAGE)
   @Post()
-  create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateRecurringInvoiceDto) {
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateRecurringInvoiceDto,
+  ) {
     return this.service.create(user.businessId, user.sub, dto);
   }
 

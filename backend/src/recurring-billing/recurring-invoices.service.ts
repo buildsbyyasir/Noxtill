@@ -1,4 +1,9 @@
-import { HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, RecurringInvoiceStatus } from '@prisma/client';
 import { AppException } from '../common/filters/app.exception';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
@@ -7,7 +12,6 @@ import {
   CreateRecurringInvoiceDto,
   RecurringInvoiceLineDto,
   UpdateRecurringInvoiceDto,
-  type RecurringInvoiceFrequencyValue,
 } from './dto/recurring-invoice.dto';
 import {
   dateOnly,
@@ -36,7 +40,12 @@ const DETAIL_INCLUDE = {
 
 export interface IssueOutcome {
   recurringInvoiceId: string;
-  issued: { periodDate: string; orderId: string; orderNo: number; total: string }[];
+  issued: {
+    periodDate: string;
+    orderId: string;
+    orderNo: number;
+    total: string;
+  }[];
   error?: string;
 }
 
@@ -57,9 +66,14 @@ export class RecurringInvoicesService {
     return dateOnly(localDateString(now, business.timezone));
   }
 
-  private async assertLines(businessId: string, lines: RecurringInvoiceLineDto[]) {
+  private async assertLines(
+    businessId: string,
+    lines: RecurringInvoiceLineDto[],
+  ) {
     const productIds = [
-      ...new Set(lines.map((l) => l.productId).filter((id): id is string => !!id)),
+      ...new Set(
+        lines.map((l) => l.productId).filter((id): id is string => !!id),
+      ),
     ];
     if (productIds.length === 0) return;
     const found = await this.tenantPrisma.client.product.count({
@@ -88,15 +102,24 @@ export class RecurringInvoicesService {
   /** Total of one cycle before tax, exact. */
   private cycleSubtotal(lines: { qty: number; unitPrice: Prisma.Decimal }[]) {
     return lines
-      .reduce((sum, l) => sum.add(new Prisma.Decimal(l.unitPrice).mul(l.qty)), new Prisma.Decimal(0))
+      .reduce(
+        (sum, l) => sum.add(new Prisma.Decimal(l.unitPrice).mul(l.qty)),
+        new Prisma.Decimal(0),
+      )
       .toFixed(2);
   }
 
-  private present<T extends { lines: { qty: number; unitPrice: Prisma.Decimal }[] }>(row: T) {
+  private present<
+    T extends { lines: { qty: number; unitPrice: Prisma.Decimal }[] },
+  >(row: T) {
     return { ...row, cycleSubtotal: this.cycleSubtotal(row.lines) };
   }
 
-  async create(businessId: string, actorUserId: string | null, dto: CreateRecurringInvoiceDto) {
+  async create(
+    businessId: string,
+    actorUserId: string | null,
+    dto: CreateRecurringInvoiceDto,
+  ) {
     const customer = await this.tenantPrisma.client.customer.findFirst({
       where: { id: dto.customerId, businessId },
       select: { id: true },
@@ -166,7 +189,12 @@ export class RecurringInvoicesService {
     const orders = orderIds.length
       ? await this.tenantPrisma.client.order.findMany({
           where: { id: { in: orderIds } },
-          select: { id: true, orderNo: true, total: true, payments: { select: { amount: true } } },
+          select: {
+            id: true,
+            orderNo: true,
+            total: true,
+            payments: { select: { amount: true } },
+          },
         })
       : [];
     const orderMap = new Map(orders.map((o) => [o.id, o]));
@@ -199,7 +227,11 @@ export class RecurringInvoicesService {
     }
     if (dto.lines) await this.assertLines(businessId, dto.lines);
     const endDate =
-      dto.endDate === undefined ? undefined : dto.endDate === null ? null : dateOnly(dto.endDate);
+      dto.endDate === undefined
+        ? undefined
+        : dto.endDate === null
+          ? null
+          : dateOnly(dto.endDate);
     if (endDate && endDate < existing.startDate) {
       throw new AppException(
         RECURRING_INVOICE_ERROR_CODES.INVALID,
@@ -218,7 +250,9 @@ export class RecurringInvoicesService {
         },
       });
       if (dto.lines) {
-        await tx.recurringInvoiceLine.deleteMany({ where: { recurringInvoiceId: id } });
+        await tx.recurringInvoiceLine.deleteMany({
+          where: { recurringInvoiceId: id },
+        });
         await tx.recurringInvoiceLine.createMany({
           data: this.lineRows(businessId, dto.lines).map((l) => ({
             ...l,
@@ -230,9 +264,16 @@ export class RecurringInvoicesService {
     return this.findOne(businessId, id);
   }
 
-  async setStatus(businessId: string, id: string, status: 'active' | 'paused' | 'ended') {
+  async setStatus(
+    businessId: string,
+    id: string,
+    status: 'active' | 'paused' | 'ended',
+  ) {
     const existing = await this.findOne(businessId, id);
-    if (existing.status === RecurringInvoiceStatus.ended && status !== 'ended') {
+    if (
+      existing.status === RecurringInvoiceStatus.ended &&
+      status !== 'ended'
+    ) {
       throw new AppException(
         RECURRING_INVOICE_ERROR_CODES.ENDED,
         'This recurring invoice has ended. Create a new one to start billing again.',
@@ -264,7 +305,8 @@ export class RecurringInvoicesService {
         where: { id, businessId },
         include: { lines: { orderBy: { position: 'asc' } } },
       });
-      if (!template || template.status !== RecurringInvoiceStatus.active) return null;
+      if (!template || template.status !== RecurringInvoiceStatus.active)
+        return null;
       if (!early && template.nextRunDate > today) return null;
       const period = template.nextRunDate;
       if (template.endDate && period > template.endDate) {
@@ -274,7 +316,10 @@ export class RecurringInvoicesService {
         });
         return null;
       }
-      if (template.maxCycles !== null && template.cyclesIssued >= template.maxCycles) {
+      if (
+        template.maxCycles !== null &&
+        template.cyclesIssued >= template.maxCycles
+      ) {
         await tx.recurringInvoice.update({
           where: { id },
           data: { status: RecurringInvoiceStatus.ended },
@@ -308,7 +353,7 @@ export class RecurringInvoicesService {
       const cyclesIssued = template.cyclesIssued + 1;
       const next = periodDate(
         template.startDate,
-        template.frequency as RecurringInvoiceFrequencyValue,
+        template.frequency,
         template.intervalCount,
         cyclesIssued,
       );
@@ -335,9 +380,14 @@ export class RecurringInvoicesService {
   }
 
   private async recordFailure(id: string, error: unknown) {
-    const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+    const message = (
+      error instanceof Error ? error.message : String(error)
+    ).slice(0, 500);
     await this.tenantPrisma.client.recurringInvoice
-      .update({ where: { id }, data: { lastError: message, lastErrorAt: new Date() } })
+      .update({
+        where: { id },
+        data: { lastError: message, lastErrorAt: new Date() },
+      })
       .catch(() => undefined);
     return message;
   }
@@ -353,7 +403,13 @@ export class RecurringInvoicesService {
     const outcome: IssueOutcome = { recurringInvoiceId: id, issued: [] };
     try {
       for (let i = 0; i < MAX_CATCH_UP_CYCLES; i += 1) {
-        const issued = await this.issueOne(businessId, id, today, actorUserId, false);
+        const issued = await this.issueOne(
+          businessId,
+          id,
+          today,
+          actorUserId,
+          false,
+        );
         if (!issued) break;
         outcome.issued.push(issued);
       }
@@ -365,7 +421,12 @@ export class RecurringInvoicesService {
   }
 
   /** "Send the next one now": issues the next period immediately, even before its date. */
-  async issueNext(businessId: string, id: string, actorUserId: string | null, now = new Date()) {
+  async issueNext(
+    businessId: string,
+    id: string,
+    actorUserId: string | null,
+    now = new Date(),
+  ) {
     const existing = await this.findOne(businessId, id);
     if (existing.status !== RecurringInvoiceStatus.active) {
       throw new AppException(
@@ -375,7 +436,7 @@ export class RecurringInvoicesService {
       );
     }
     const today = await this.businessToday(businessId, now);
-    let issued;
+    let issued: Awaited<ReturnType<typeof this.issueOne>>;
     try {
       issued = await this.issueOne(businessId, id, today, actorUserId, true);
     } catch (error) {
@@ -393,7 +454,11 @@ export class RecurringInvoicesService {
   }
 
   /** Runs every due template of one business. Used by the scheduler and by "Run due now". */
-  async issueAllDue(businessId: string, actorUserId: string | null, now = new Date()) {
+  async issueAllDue(
+    businessId: string,
+    actorUserId: string | null,
+    now = new Date(),
+  ) {
     const today = await this.businessToday(businessId, now);
     const due = await this.tenantPrisma.client.recurringInvoice.findMany({
       where: {
@@ -407,7 +472,9 @@ export class RecurringInvoicesService {
     });
     const results: IssueOutcome[] = [];
     for (const row of due) {
-      results.push(await this.issueDueFor(businessId, row.id, actorUserId, now));
+      results.push(
+        await this.issueDueFor(businessId, row.id, actorUserId, now),
+      );
     }
     return {
       templates: results.length,

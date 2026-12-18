@@ -9,9 +9,17 @@ import { RecurringBillingProcessor } from './recurring-billing.processor';
 import { RECURRING_BILLING_QUEUE } from './recurring-billing.constants';
 
 @Module({
-  imports: [OrdersModule, CommerceModule, BullModule.registerQueue({ name: RECURRING_BILLING_QUEUE })],
+  imports: [
+    OrdersModule,
+    CommerceModule,
+    BullModule.registerQueue({ name: RECURRING_BILLING_QUEUE }),
+  ],
   controllers: [RecurringInvoicesController],
-  providers: [RecurringInvoicesService, RecurringBillingScheduler, RecurringBillingProcessor],
+  providers: [
+    RecurringInvoicesService,
+    RecurringBillingScheduler,
+    RecurringBillingProcessor,
+  ],
   exports: [RecurringInvoicesService],
 })
 export class RecurringBillingModule {}

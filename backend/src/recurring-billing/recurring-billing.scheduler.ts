@@ -11,13 +11,24 @@ import { RECURRING_BILLING_QUEUE } from './recurring-billing.constants';
 export class RecurringBillingScheduler implements OnModuleInit {
   private readonly logger = new Logger(RecurringBillingScheduler.name);
 
-  constructor(@InjectQueue(RECURRING_BILLING_QUEUE) private readonly queue: Queue) {}
+  constructor(
+    @InjectQueue(RECURRING_BILLING_QUEUE) private readonly queue: Queue,
+  ) {}
 
   onModuleInit() {
     this.queue
-      .add('tick', {}, { repeat: { pattern: '7 * * * *' }, jobId: 'recurring-billing-hourly-tick' })
+      .add(
+        'tick',
+        {},
+        {
+          repeat: { pattern: '7 * * * *' },
+          jobId: 'recurring-billing-hourly-tick',
+        },
+      )
       .catch((error: Error) =>
-        this.logger.error(`Failed to register recurring billing tick: ${error.message}`),
+        this.logger.error(
+          `Failed to register recurring billing tick: ${error.message}`,
+        ),
       );
   }
 }

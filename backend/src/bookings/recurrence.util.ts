@@ -136,8 +136,7 @@ export function generateOccurrences(
     if (rule.frequency === AppointmentSeriesFrequency.monthly) {
       wall = addToWall(anchorWall, 'month', i * interval, anchorWall.day);
     } else {
-      const step =
-        rule.frequency === AppointmentSeriesFrequency.weekly ? 7 : 1;
+      const step = rule.frequency === AppointmentSeriesFrequency.weekly ? 7 : 1;
       wall = addToWall(anchorWall, 'day', i * interval * step);
     }
     const start = i === 0 ? rule.anchor : fromWallClock(wall, rule.timeZone);

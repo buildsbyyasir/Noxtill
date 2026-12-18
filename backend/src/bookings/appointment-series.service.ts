@@ -11,7 +11,10 @@ import { assertSlotAvailable, lockBusinessBookings } from './booking-lock.util';
 import { assertBufferAvailable } from './booking-buffer.util';
 import { nextBookingNo } from './booking-number.util';
 import { BOOKING_ERROR_CODES } from './bookings.constants';
-import { AppointmentsService, assertEligibleStaff } from './appointments.service';
+import {
+  AppointmentsService,
+  assertEligibleStaff,
+} from './appointments.service';
 import {
   addToWall,
   fromWallClock,
@@ -188,7 +191,11 @@ export class AppointmentSeriesService {
     const durationMs = (service.durationMin ?? 30) * 60_000;
     const staffId = dto.staffId ?? null;
     // A read-only pass: the transaction is rolled back so the slot locks it takes are released.
-    const occurrences: { startsAt: string; endsAt: string; conflict: string | null }[] = [];
+    const occurrences: {
+      startsAt: string;
+      endsAt: string;
+      conflict: string | null;
+    }[] = [];
     await this.tenantPrisma.client
       .$transaction(async (tx) => {
         await lockBusinessBookings(tx, businessId);
@@ -270,7 +277,8 @@ export class AppointmentSeriesService {
           bufferBeforeMin: service.bufferBeforeMin,
           bufferAfterMin: service.bufferAfterMin,
         });
-        if (reason) conflicts.push({ startsAt: startsAt.toISOString(), reason });
+        if (reason)
+          conflicts.push({ startsAt: startsAt.toISOString(), reason });
         else free.push(startsAt);
       }
       if (conflicts.length > 0 && !dto.skipConflicts) {
@@ -539,8 +547,7 @@ export class AppointmentSeriesService {
         id: target.id,
         startsAt,
         endsAt: new Date(startsAt.getTime() + durationMs),
-        staffUserId:
-          newStaff !== undefined ? newStaff : target.staffUserId,
+        staffUserId: newStaff !== undefined ? newStaff : target.staffUserId,
       };
     });
     const movingIds = planned.map((p) => p.id);
@@ -623,7 +630,9 @@ export class AppointmentSeriesService {
           where: { id: occurrence.seriesId! },
           data: {
             ...(newStaff !== undefined ? { staffUserId: newStaff } : {}),
-            ...(dto.startsAt && dto.scope === 'all' && occurrence.seriesIndex === 1
+            ...(dto.startsAt &&
+            dto.scope === 'all' &&
+            occurrence.seriesIndex === 1
               ? { anchorStartsAt: planned[0].startsAt }
               : {}),
           },

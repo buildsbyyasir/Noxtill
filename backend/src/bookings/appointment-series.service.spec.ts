@@ -170,9 +170,9 @@ describe('AppointmentSeriesService (LEDGER recurring appointments)', () => {
       '2027-01-18T15:00:00.000Z',
     ]);
     // Nothing from the series was written.
-    expect(await prisma.appointmentSeries.count({ where: { businessId } })).toBe(
-      0,
-    );
+    expect(
+      await prisma.appointmentSeries.count({ where: { businessId } }),
+    ).toBe(0);
     expect(await prisma.appointment.count({ where: { businessId } })).toBe(1);
   });
 
@@ -216,7 +216,9 @@ describe('AppointmentSeriesService (LEDGER recurring appointments)', () => {
 
   it('a second series cannot double-book the same staff slots', async () => {
     await series.create(businessId, null, base());
-    await expect(series.create(businessId, null, base())).rejects.toMatchObject({ response: { code: SERIES_ERROR_CODES.CONFLICTS } });
+    await expect(series.create(businessId, null, base())).rejects.toMatchObject(
+      { response: { code: SERIES_ERROR_CODES.CONFLICTS } },
+    );
   });
 
   it('two concurrent series for the same slots never both succeed', async () => {
@@ -291,7 +293,9 @@ describe('AppointmentSeriesService (LEDGER recurring appointments)', () => {
         { scope: 'all', startsAt: '2027-01-04T16:00:00.000Z' },
         new Date('2027-01-01T00:00:00Z'),
       ),
-    ).rejects.toMatchObject({ response: { code: SERIES_ERROR_CODES.CONFLICTS } });
+    ).rejects.toMatchObject({
+      response: { code: SERIES_ERROR_CODES.CONFLICTS },
+    });
     const first = await prisma.appointment.findUniqueOrThrow({
       where: { id: created.appointments[0].id },
     });
@@ -308,7 +312,9 @@ describe('AppointmentSeriesService (LEDGER recurring appointments)', () => {
     );
     expect(result.moved).toBe(6);
     expect(
-      result.series.appointments.map((a) => a.startsAt.toISOString().slice(11, 16)),
+      result.series.appointments.map((a) =>
+        a.startsAt.toISOString().slice(11, 16),
+      ),
     ).toEqual(Array(6).fill('15:30'));
   });
 
@@ -349,7 +355,9 @@ describe('AppointmentSeriesService (LEDGER recurring appointments)', () => {
   it('rejects a rule with no end and a service that needs a deposit', async () => {
     await expect(
       series.create(businessId, null, { ...base(), count: undefined }),
-    ).rejects.toMatchObject({ response: { code: SERIES_ERROR_CODES.RULE_INVALID } });
+    ).rejects.toMatchObject({
+      response: { code: SERIES_ERROR_CODES.RULE_INVALID },
+    });
     const depositService = await prisma.product.create({
       data: {
         businessId,
