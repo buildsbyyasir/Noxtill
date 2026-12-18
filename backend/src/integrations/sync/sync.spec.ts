@@ -234,10 +234,18 @@ describe('Capability sync, booking sync and Slack notifier (Integrations redesig
           ...extra,
         },
       });
-    await c('Sam Consenting', { email: 'sam@x.com' });
-    await c('Opt Out', { email: 'out@x.com', optedOut: true });
+    await c('Sam Consenting', { email: 'sam@x.com', consentMarketing: true });
+    await c('Opt Out', {
+      email: 'out@x.com',
+      optedOut: true,
+      consentMarketing: true,
+    });
     await c('No Consent', { email: 'no@x.com', consentMarketing: false });
-    await c('Archived Person', { email: 'arch@x.com', status: 'archived' });
+    await c('Archived Person', {
+      email: 'arch@x.com',
+      status: 'archived',
+      consentMarketing: true,
+    });
     await c('No Email', {});
     const pushContacts = jest.fn().mockResolvedValue({ pushed: 1, failed: 0 });
     connectors.mailchimp = { pushContacts };

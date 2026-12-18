@@ -151,6 +151,13 @@ export const KIND_TO_AI_OPERATION: Record<
   // A workflow step that drafts one short message from a template is copywriting (easy).
   workflow_ai_draft: 'marketing.campaign_copy',
   report_builder: 'assistant.help',
+  // Read-only specialist agents answer one question from server-run tool results: grounded Q&A
+  // over supplied data, the same nature and tier as a knowledge-base answer (medium, never hard).
+  inventory_agent: 'helpdesk.kb_answer',
+  finance_agent: 'helpdesk.kb_answer',
+  commerce_agent: 'helpdesk.kb_answer',
+  customer_agent: 'crm.memory_summary',
+  seo_agent: 'seo.content_optimise',
   // Spec §4 vision service
   digitizer_scan: 'service.vision',
   assistant_attachment: 'service.vision',

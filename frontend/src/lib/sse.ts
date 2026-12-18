@@ -21,7 +21,10 @@ export interface SseEvent {
  */
 export function subscribeSse(
   path: string,
-  handlers: { onEvent: (event: SseEvent) => void; onStatusChange?: (status: "connecting" | "open" | "closed") => void },
+  handlers: {
+    onEvent: (event: SseEvent) => void;
+    onStatusChange?: (status: "connecting" | "open" | "closed") => void;
+  },
   signal: AbortSignal,
 ): void {
   void runLoop(path, handlers, signal);
@@ -31,7 +34,10 @@ const RECONNECT_DELAY_MS = 3000;
 
 async function runLoop(
   path: string,
-  handlers: { onEvent: (event: SseEvent) => void; onStatusChange?: (status: "connecting" | "open" | "closed") => void },
+  handlers: {
+    onEvent: (event: SseEvent) => void;
+    onStatusChange?: (status: "connecting" | "open" | "closed") => void;
+  },
   signal: AbortSignal,
 ): Promise<void> {
   while (!signal.aborted) {
@@ -50,7 +56,10 @@ async function runLoop(
 
 async function connectOnce(
   path: string,
-  handlers: { onEvent: (event: SseEvent) => void; onStatusChange?: (status: "connecting" | "open" | "closed") => void },
+  handlers: {
+    onEvent: (event: SseEvent) => void;
+    onStatusChange?: (status: "connecting" | "open" | "closed") => void;
+  },
   signal: AbortSignal,
 ): Promise<void> {
   // The session is the HttpOnly cookie pair (auth security spec §8.2); the browser sends it.
@@ -58,12 +67,20 @@ async function connectOnce(
   const selectedBranchId = useBranchContextStore.getState().selectedBranchId;
   if (selectedBranchId) headers.set("X-Branch", selectedBranchId);
 
-  let res = await fetch(`${BASE_URL}${path}`, { headers, signal, credentials: "include" });
+  let res = await fetch(`${BASE_URL}${path}`, {
+    headers,
+    signal,
+    credentials: "include",
+  });
 
   if (res.status === 401) {
     const refreshed = await refreshAccessToken();
     if (!refreshed) return; // session truly expired — apiFetch's own 401 handling (elsewhere) redirects to /login
-    res = await fetch(`${BASE_URL}${path}`, { headers, signal, credentials: "include" });
+    res = await fetch(`${BASE_URL}${path}`, {
+      headers,
+      signal,
+      credentials: "include",
+    });
   }
 
   if (!res.ok || !res.body) {

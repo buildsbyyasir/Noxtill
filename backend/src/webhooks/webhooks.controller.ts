@@ -48,7 +48,11 @@ interface MetaWebhookBody {
         metadata?: { phone_number_id?: string };
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         statuses?: Array<{ id: string }>;
-        messages?: Array<{ id: string; from?: string }>;
+        messages?: Array<{
+          id: string;
+          from?: string;
+          context?: { id?: string };
+        }>;
       };
     }>;
   }>;
@@ -235,6 +239,7 @@ export class WebhooksController {
             messageId: payload?.id,
             status: payload?.to?.[0]?.status,
             hasErrors: Boolean(payload?.errors?.length),
+            type: payload?.type,
           },
           { jobId: `telnyx-status-${eventId}` },
         );

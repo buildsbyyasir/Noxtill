@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- Jest asymmetric matchers and untyped `jest.fn()` mock call args are typed `any`. */
 jest.mock('../common/pdf/pdf-renderer.service', () => ({
   PdfRendererService: jest.fn(),
 }));
@@ -33,6 +32,21 @@ class FakeCls {
   }
 }
 
+async function expectAppExceptionCode(
+  operation: Promise<unknown>,
+  code: string,
+) {
+  let caught: unknown;
+  try {
+    await operation;
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(AppException);
+  const response = caught instanceof AppException ? caught.getResponse() : null;
+  expect(response).toHaveProperty('code', code);
+}
+
 describe('SettingsHubService', () => {
   let prisma: PrismaService;
   let hub: SettingsHubService;
@@ -40,7 +54,11 @@ describe('SettingsHubService', () => {
   let otherBusinessId: string;
   let ownerId: string;
   let managerId: string;
-  const roles = { update: jest.fn().mockResolvedValue(undefined) };
+  const roles = {
+    update: jest
+      .fn<Promise<void>, [string, string, string[]]>()
+      .mockResolvedValue(undefined),
+  };
   const notifications = {
     getPreferenceMatrix: jest.fn().mockResolvedValue([]),
     setPreferences: jest.fn().mockResolvedValue([]),
@@ -123,6 +141,9 @@ describe('SettingsHubService', () => {
   });
 
   afterAll(async () => {
+    await prisma.aiCallLog.deleteMany({
+      where: { businessId: { in: [businessId, otherBusinessId] } },
+    });
     for (const id of [businessId, otherBusinessId]) {
       await prisma.auditLog.deleteMany({ where: { businessId: id } });
       await prisma.settingPin.deleteMany({ where: { businessId: id } });
@@ -272,15 +293,310 @@ describe('SettingsHubService', () => {
     ).toMatchObject({ 'bi.insightImpactAlertThreshold': null });
   });
 
+  it('shows tenant-scoped specialist AI requests counted against each monthly cap', async () => {
+    const now = new Date();
+    const priorMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15, 12),
+    );
+    await prisma.specialistAgentAiRequest.createMany({
+      data: [
+        {
+          businessId,
+          agentKey: 'inventory_intelligence',
+          state: 'provider_completed',
+          createdAt: now,
+        },
+        {
+          businessId,
+          agentKey: 'inventory_intelligence',
+          state: 'provider_failed',
+          createdAt: priorMonth,
+        },
+        {
+          businessId,
+          agentKey: 'seo_autopilot',
+          state: 'reserved',
+          reservedCostUsd: 0.0123,
+          createdAt: now,
+        },
+        {
+          businessId: otherBusinessId,
+          agentKey: 'inventory_intelligence',
+          state: 'provider_completed',
+          createdAt: now,
+        },
+      ],
+    });
+    await prisma.aiCallLog.createMany({
+      data: [
+        {
+          businessId,
+          kind: 'inventory_agent',
+          inputTokens: 1000,
+          outputTokens: 500,
+          estimatedCostUsd: 0.0035,
+          createdAt: now,
+        },
+        {
+          businessId: otherBusinessId,
+          kind: 'inventory_agent',
+          inputTokens: 100_000,
+          outputTokens: 100_000,
+          estimatedCostUsd: 0.75,
+          createdAt: now,
+        },
+      ],
+    });
+
+    const detail = await hub.detail('ai', await ctxOf(ownerId, Role.owner));
+    const rows = detail.groups.flatMap((group) => group.rows);
+    expect(
+      rows.find(
+        (row) => row.key === 'specialist-agent-inventory-monthly-requests',
+      ),
+    ).toMatchObject({
+      value: 'No limit · 1 counted this month',
+      editable: true,
+    });
+    expect(
+      rows.find((row) => row.key === 'specialist-agent-seo-monthly-requests')
+        ?.value,
+    ).toBe('No limit · 1 counted this month');
+    expect(
+      rows.find(
+        (row) => row.key === 'specialist-agent-finance-monthly-requests',
+      )?.value,
+    ).toBe('No limit · 0 counted this month');
+    expect(
+      rows.find(
+        (row) => row.key === 'specialist-agent-inventory-monthly-spend',
+      ),
+    ).toMatchObject({
+      value: 'No cap · $0.0035 logged + reserved this month',
+      editable: true,
+    });
+    expect(
+      rows.find((row) => row.key === 'specialist-agent-seo-monthly-spend')
+        ?.value,
+    ).toBe('No cap · $0.0123 logged + reserved this month');
+  });
+
+  it('exposes and validates specialist per-run request, action, token, input and Commerce tool ceilings', async () => {
+    const owner = await ctxOf(ownerId, Role.owner);
+    const rows = () =>
+      hub
+        .detail('ai', owner)
+        .then((detail) => detail.groups.flatMap((group) => group.rows));
+    const findRow = (
+      currentRows: Awaited<ReturnType<typeof rows>>,
+      key: string,
+    ) => currentRows.find((candidate) => candidate.key === key);
+
+    let currentRows = await rows();
+    expect(
+      findRow(currentRows, 'specialist-agent-provider-requests-per-run'),
+    ).toMatchObject({
+      value: '10 requests / run',
+      editable: true,
+    });
+    expect(
+      findRow(currentRows, 'specialist-agent-commerce-read-tools-per-run'),
+    ).toMatchObject({ value: '3 read-tool calls / run', editable: true });
+    expect(
+      findRow(currentRows, 'specialist-agent-actions-per-run'),
+    ).toMatchObject({ value: '10 actions / run', editable: true });
+    expect(
+      findRow(currentRows, 'specialist-agent-action-stale-execution'),
+    ).toMatchObject({ value: '60 minutes', editable: true });
+    expect(
+      findRow(currentRows, 'specialist-queued-run-warning-age'),
+    ).toMatchObject({ value: 'No warning', editable: true });
+    expect(
+      findRow(currentRows, 'specialist-agent-output-tokens-per-request'),
+    ).toMatchObject({ value: '1024 output tokens / request', editable: true });
+    expect(
+      findRow(currentRows, 'specialist-agent-input-bytes-per-request'),
+    ).toMatchObject({ value: '1,048,576 bytes / request', editable: true });
+    expect(
+      await hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-provider-requests-per-run',
+          value: 1,
+        },
+      ]),
+    ).toEqual({ saved: 1 });
+    currentRows = await rows();
+    expect(
+      findRow(currentRows, 'specialist-agent-provider-requests-per-run'),
+    ).toMatchObject({ value: '1 request / run' });
+
+    expect(
+      await hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-provider-requests-per-run',
+          value: 2,
+        },
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-commerce-read-tools-per-run',
+          value: 1,
+        },
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-actions-per-run',
+          value: 1,
+        },
+        {
+          category: 'ai',
+          rowKey: 'specialist-queued-run-warning-age',
+          value: 5,
+        },
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-output-tokens-per-request',
+          value: 256,
+        },
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-input-bytes-per-request',
+          value: 8192,
+        },
+      ]),
+    ).toEqual({ saved: 6 });
+    currentRows = await rows();
+    expect(
+      findRow(currentRows, 'specialist-agent-provider-requests-per-run'),
+    ).toMatchObject({ value: '2 requests / run' });
+    expect(
+      findRow(currentRows, 'specialist-agent-commerce-read-tools-per-run'),
+    ).toMatchObject({ value: '1 read-tool call / run' });
+    expect(
+      findRow(currentRows, 'specialist-agent-actions-per-run'),
+    ).toMatchObject({ value: '1 action / run' });
+    expect(
+      findRow(currentRows, 'specialist-queued-run-warning-age'),
+    ).toMatchObject({ value: '5 minutes' });
+    expect(
+      findRow(currentRows, 'specialist-agent-output-tokens-per-request'),
+    ).toMatchObject({ value: '256 output tokens / request' });
+    expect(
+      findRow(currentRows, 'specialist-agent-input-bytes-per-request'),
+    ).toMatchObject({ value: '8,192 bytes / request' });
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-provider-requests-per-run',
+          value: 0,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-commerce-read-tools-per-run',
+          value: 0,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-actions-per-run',
+          value: 0,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-queued-run-warning-age',
+          value: 1441,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-output-tokens-per-request',
+          value: 127,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'specialist-agent-input-bytes-per-request',
+          value: 4095,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { policies: {} },
+    });
+  }, 30000);
+
+  it('exposes and validates the Customer Agent retention threshold setting', async () => {
+    const owner = await ctxOf(ownerId, Role.owner);
+    const detail = await hub.detail('ai', owner);
+    const row = detail.groups
+      .flatMap((group) => group.rows)
+      .find(
+        (candidate) =>
+          candidate.key === 'customer-agent-retention-minimum-order-decline',
+      );
+    expect(row).toMatchObject({ value: '1 fewer order', editable: true });
+
+    expect(
+      await hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'customer-agent-retention-minimum-order-decline',
+          value: 3,
+        },
+      ]),
+    ).toEqual({ saved: 1 });
+    expect(
+      (await prisma.business.findUniqueOrThrow({ where: { id: businessId } }))
+        .policies,
+    ).toMatchObject({ 'agents.customerRetentionMinimumOrderDecline': 3 });
+
+    await expect(
+      hub.saveChanges(owner, [
+        {
+          category: 'ai',
+          rowKey: 'customer-agent-retention-minimum-order-decline',
+          value: 0,
+        },
+      ]),
+    ).rejects.toBeInstanceOf(AppException);
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { policies: {} },
+    });
+  });
+
   it('saves a change to the real field, audits before/after, and validates input', async () => {
     const ctx = await ctxOf(ownerId, Role.owner);
-    await expect(
+    await expectAppExceptionCode(
       hub.saveChanges(ctx, [
         { category: 'general', rowKey: 'timezone', value: 'Mars/Olympus' },
       ]),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'SETTING_INVALID' }),
-    });
+      'SETTING_INVALID',
+    );
 
     expect(
       await hub.saveChanges(ctx, [
@@ -357,11 +673,10 @@ describe('SettingsHubService', () => {
         })
       ).action,
     ).toBe('setting.reset');
-    await expect(
+    await expectAppExceptionCode(
       hub.resetRow(ctx, 'general', 'timezone'),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'SETTING_INVALID' }),
-    });
+      'SETTING_INVALID',
+    );
   });
 
   it('refuses a change the caller lacks permission for, server-side', async () => {
@@ -381,13 +696,12 @@ describe('SettingsHubService', () => {
 
   it('rejects out-of-range numbers before writing', async () => {
     const ctx = await ctxOf(ownerId, Role.owner);
-    await expect(
+    await expectAppExceptionCode(
       hub.saveChanges(ctx, [
         { category: 'tax', rowKey: 'tax-rate', value: 150 },
       ]),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'SETTING_INVALID' }),
-    });
+      'SETTING_INVALID',
+    );
     expect(
       (
         await prisma.business.findUniqueOrThrow({ where: { id: businessId } })
@@ -482,11 +796,10 @@ describe('SettingsHubService', () => {
       rows.find((r) => r.key === `session:${stranger.id}`),
     ).toBeUndefined();
 
-    await expect(
+    await expectAppExceptionCode(
       hub.runAction(ctx, `session:${current.id}`),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'SETTING_INVALID' }),
-    });
+      'SETTING_INVALID',
+    );
     await hub.runAction(ctx, `session:${other.id}`);
     expect(
       (await prisma.session.findUniqueOrThrow({ where: { id: other.id } }))

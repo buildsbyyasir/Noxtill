@@ -31,6 +31,9 @@ describe('BusinessModulesService (MySQL)', () => {
   });
 
   afterAll(async () => {
+    await prisma.auditLog.deleteMany({
+      where: { businessId: { in: [rootId, branchId] } },
+    });
     await prisma.business.delete({ where: { id: branchId } });
     await prisma.business.delete({ where: { id: rootId } });
     await prisma.$disconnect();

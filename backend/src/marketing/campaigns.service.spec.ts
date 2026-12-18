@@ -55,14 +55,27 @@ describe('CampaignsService (BE-061)', () => {
 
     await prisma.customer.createMany({
       data: [
-        { businessId, phone: `+1${Date.now()}1`, name: 'Alice', tags: ['VIP'] },
-        { businessId, phone: `+1${Date.now()}2`, name: 'Bob', tags: ['VIP'] },
+        {
+          businessId,
+          phone: `+1${Date.now()}1`,
+          name: 'Alice',
+          tags: ['VIP'],
+          consentMarketing: true,
+        },
+        {
+          businessId,
+          phone: `+1${Date.now()}2`,
+          name: 'Bob',
+          tags: ['VIP'],
+          consentMarketing: true,
+        },
         {
           businessId,
           phone: `+1${Date.now()}3`,
           name: 'Opted Out',
           tags: ['VIP'],
           optedOut: true,
+          consentMarketing: true,
         },
         {
           businessId,

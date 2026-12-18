@@ -17,7 +17,7 @@ import {
   monthStart,
   updateBusiness,
 } from './hub.deps';
-import { policyRow } from './policy-rows';
+import { NumberPolicyRow, policyRow } from './policy-rows';
 import { assertAutomationGovernance } from '../../marketing/automations/automation-governance.util';
 import {
   workflowGraphActions,
@@ -29,6 +29,31 @@ import { WIDGET_CACHE_TTL_MS } from '../../widgets/widgets.constants';
 
 const bad = (message: string) =>
   new AppException('SETTING_INVALID', message, HttpStatus.BAD_REQUEST);
+const formatMonthlyRequests = (value: number) =>
+  `${value.toLocaleString('en-US')} request${value === 1 ? '' : 's'} / month`;
+const SPECIALIST_TOOL_CALL_OVERRIDES = [
+  {
+    key: 'inventory',
+    policy: 'agents.inventoryMaxToolCallsPerRun',
+    label: 'Inventory',
+  },
+  {
+    key: 'finance',
+    policy: 'agents.financeMaxToolCallsPerRun',
+    label: 'Finance',
+  },
+  {
+    key: 'customer',
+    policy: 'agents.customerMaxToolCallsPerRun',
+    label: 'Customer',
+  },
+  { key: 'seo', policy: 'agents.seoMaxToolCallsPerRun', label: 'SEO' },
+  {
+    key: 'commerce',
+    policy: 'agents.commerceMaxToolCallsPerRun',
+    label: 'Commerce',
+  },
+] as const;
 
 const AI_FEATURES: { key: string; label: string; description: string }[] = [
   {
@@ -81,6 +106,36 @@ const AI_FEATURES: { key: string; label: string; description: string }[] = [
     description:
       'AI-draft and read-only AI agent workflow steps. Their output appears in run history and is not sent automatically.',
   },
+  {
+    key: 'inventoryAgent',
+    label: 'Inventory Intelligence Agent',
+    description:
+      'Allows the Inventory agent to send stock and sales-velocity evidence to the configured AI provider for a review-only explanation.',
+  },
+  {
+    key: 'financeAgent',
+    label: 'Financial Intelligence Agent',
+    description:
+      'Allows the Financial Intelligence Agent to send the selected Profit & Analytics summary to the configured AI provider for a review-only explanation.',
+  },
+  {
+    key: 'customerAgent',
+    label: 'Customer Intelligence Agent',
+    description:
+      'Allows the Customer Intelligence Agent to send anonymized customer counts and retention aggregates to the configured AI provider for a review-only explanation. Names, contact details and message content are excluded.',
+  },
+  {
+    key: 'seoAgent',
+    label: 'SEO Autopilot Agent',
+    description:
+      'Allows an optional AI explanation of aggregate counts from the existing SEO Agent Workspace. Page URLs, provider credentials and site content are not sent by this review.',
+  },
+  {
+    key: 'commerceAgent',
+    label: 'Autonomous Commerce Agent',
+    description:
+      'Allows an optional AI explanation of aggregate commerce review evidence. Canonical product, order, inventory and provider writes remain with their owning modules and are not performed by this review.',
+  },
 ];
 
 /** Provider display names — one source, the Integrations catalog, so this screen never lags the directory. */
@@ -91,10 +146,86 @@ const PROVIDER_LABELS: Record<string, string> = {
       p.name,
     ]),
   ),
+  google_search_console: 'Google Search Console',
   developer: 'Developer API',
 };
 
 export function intelligenceCategories(d: HubDeps): CategoryDef[] {
+  const specialistRequestLimitRow = (
+    agentKey: string,
+    spec: NumberPolicyRow,
+  ): RowDef => {
+    const definition = policyRow(d, spec);
+    return {
+      ...definition,
+      state: async (ctx) => {
+        const [state, counted] = await Promise.all([
+          definition.state(ctx),
+          d.prisma.specialistAgentAiRequest.count({
+            where: {
+              businessId: ctx.businessId,
+              agentKey,
+              createdAt: { gte: monthStart(ctx.now) },
+            },
+          }),
+        ]);
+        return {
+          ...state,
+          value: `${state.value} · ${counted.toLocaleString('en-US')} counted this month`,
+        };
+      },
+    };
+  };
+
+  const specialistMonthlySpend = async (
+    businessId: string,
+    agentKey: string,
+    kind: string,
+    now: Date,
+  ): Promise<number> => {
+    const since = monthStart(now);
+    const [logged, outstanding] = await Promise.all([
+      d.prisma.aiCallLog.aggregate({
+        where: { businessId, kind, createdAt: { gte: since } },
+        _sum: { estimatedCostUsd: true },
+      }),
+      d.prisma.specialistAgentAiRequest.aggregate({
+        where: {
+          businessId,
+          agentKey,
+          createdAt: { gte: since },
+          state: { in: ['reserved', 'provider_failed'] },
+        },
+        _sum: { reservedCostUsd: true },
+      }),
+    ]);
+    return (
+      Number(logged._sum.estimatedCostUsd ?? 0) +
+      Number(outstanding._sum.reservedCostUsd ?? 0)
+    );
+  };
+
+  const specialistSpendLimitRow = (
+    agentKey: string,
+    kind: string,
+    spec: NumberPolicyRow,
+  ): RowDef => {
+    const definition = policyRow(d, spec);
+    return {
+      ...definition,
+      state: async (ctx) => {
+        const [state, estimatedSpend] = await Promise.all([
+          definition.state(ctx),
+          specialistMonthlySpend(ctx.businessId, agentKey, kind, ctx.now),
+        ]);
+        return {
+          ...state,
+          value: `${state.value} · $${estimatedSpend.toFixed(4)} logged + reserved this month`,
+        };
+      },
+    };
+  };
+
   const aiFeatureRow = (f: (typeof AI_FEATURES)[number]): RowDef =>
     row({
       key: `ai-feature:${f.key}`,
@@ -925,6 +1056,950 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
           ],
         },
         {
+          title: 'Specialist agent access',
+          hint: 'Owner controls · manual reviews',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-inventory-enabled',
+              policy: 'agents.inventoryEnabled',
+              kind: 'toggle',
+              label: 'Inventory Intelligence Agent',
+              description:
+                'Allows authorized users to start manual, read-only inventory reviews. The separate AI feature switch controls whether aggregate evidence may be sent for an AI explanation.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Enabled', tone: 'green' },
+              off: { text: 'Disabled', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-enabled',
+              policy: 'agents.financeEnabled',
+              kind: 'toggle',
+              label: 'Financial Intelligence Agent',
+              description:
+                'Allows authorized users to start manual Profit & Analytics reviews. The agent does not post journals, reconcile transactions or move money.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit & Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Enabled', tone: 'green' },
+              off: { text: 'Disabled', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-enabled',
+              policy: 'agents.customerEnabled',
+              kind: 'toggle',
+              label: 'Customer Intelligence Agent',
+              description:
+                'Allows authorized users to run aggregate CRM reviews and prepare versioned segment proposals. A separate exact human approval saves a canonical Segment; later definition edits require reapproval. It does not send messages, merge or change customer records.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'Enabled', tone: 'green' },
+              off: { text: 'Disabled', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-seo-enabled',
+              policy: 'agents.seoEnabled',
+              kind: 'toggle',
+              label: 'SEO Autopilot Agent',
+              description:
+                'Allows authorized users to start manual reviews of the existing SEO workspace queue. It does not publish website changes or send outreach.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open SEO Workspace',
+                href: '/marketing/seo-autopilot/workspace',
+              },
+              on: { text: 'Enabled', tone: 'green' },
+              off: { text: 'Disabled', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-enabled',
+              policy: 'agents.commerceEnabled',
+              kind: 'toggle',
+              label: 'Autonomous Commerce Agent',
+              description:
+                'Allows authorized users to start manual, read-only Commerce reviews. Commerce autonomy level and its separate AI feature switch still apply.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Agents & Tools',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              on: { text: 'Enabled', tone: 'green' },
+              off: { text: 'Disabled', tone: 'neutral' },
+            }),
+          ],
+        },
+        {
+          title: 'Scheduled specialist reviews',
+          hint: 'Optional · read-only · once per UTC day',
+          footer:
+            'Each enabled review runs on the next hourly scheduler tick, at most once per UTC day. It only reads canonical module data and records evidence; it does not perform proposed actions. Scheduled runs do not request optional AI explanations.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-inventory-daily-review',
+              policy: 'agents.inventoryDailyReviewEnabled',
+              kind: 'toggle',
+              label: 'Schedule Inventory review',
+              description:
+                'Create a daily evidence-backed review of inventory, reorder, count and recorded wastage signals.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Daily review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-daily-review',
+              policy: 'agents.financeDailyReviewEnabled',
+              kind: 'toggle',
+              label: 'Schedule Finance review',
+              description:
+                'Create a daily review of the current UTC calendar month using the canonical Profit Analytics sources.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Profit & Analytics', href: '/profit' },
+              on: { text: 'Daily review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-daily-review',
+              policy: 'agents.customerDailyReviewEnabled',
+              kind: 'toggle',
+              label: 'Schedule Customer review',
+              description:
+                'Create a daily aggregate CRM review; it does not contact customers or activate a campaign.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'Daily review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-seo-daily-review',
+              policy: 'agents.seoDailyReviewEnabled',
+              kind: 'toggle',
+              label: 'Schedule SEO review',
+              description:
+                'Create a daily review of the existing SEO Workspace queue; no search traffic or provider metrics are estimated.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open SEO Workspace',
+                href: '/marketing/seo-autopilot/workspace',
+              },
+              on: { text: 'Daily review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-daily-review',
+              policy: 'agents.commerceDailyReviewEnabled',
+              kind: 'toggle',
+              label: 'Schedule Commerce review',
+              description:
+                'Create a daily read-only review of recorded Commerce queues. Commerce autonomy must also be enabled.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Agents & Tools',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              on: { text: 'Daily review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+          ],
+        },
+        {
+          title: 'Specialist AI event reviews',
+          hint: 'Optional · read-only · source-event driven',
+          footer:
+            'When enabled, completed or partial site audits queue one SEO workspace review; canonical low-stock scans, applied physical stock counts, fully received purchase orders, direct purchase movements and confirmed branch-transfer receipts can each queue one Inventory review per source event and eligible business, while recorded wastage can queue a read-only Inventory review for its business; newly-lapsed customer events and customer-linked completed sales queue at most one aggregate Customer review per business per UTC day, while customer no-shows, cancellations, reschedules, completed appointments, cancelled orders, submitted ratings, provider-confirmed follow-up deliveries and approved returns queue Customer reviews. Product Validation, completed production work orders, current supplier-quote and failed-delivery events queue a Commerce review, and newly saved expenses queue a Finance review. Reviews are read-only and do not request AI explanations or apply changes. Commerce reviews also require Commerce autonomy to be enabled.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-seo-audit-event-review',
+              policy: 'agents.seoAuditEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review SEO workspace after site audits',
+              description:
+                'Start one read-only SEO agent review after each completed or partial site audit. Duplicate delivery of the same audit does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open SEO Workspace',
+                href: '/marketing/seo-autopilot/workspace',
+              },
+              on: { text: 'Audit review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-low-stock-event-review',
+              policy: 'agents.inventoryLowStockEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after low-stock events',
+              description:
+                'Start one read-only Inventory review after the canonical low-stock scan records an event. Duplicate delivery of the same event does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Low-stock review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-stock-count-event-review',
+              policy: 'agents.inventoryStockCountEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after stock counts',
+              description:
+                'Start one read-only Inventory review after a physical stock count is applied. Duplicate delivery of the same applied count does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Count review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-purchase-order-received-event-review',
+              policy: 'agents.inventoryPurchaseOrderReceivedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after fully received purchase orders',
+              description:
+                'Start one read-only Inventory review after a canonical purchase order is fully received. Partial receipts do not queue a review; duplicate delivery of the final receipt does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Receipt review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-stock-transfer-received-event-review',
+              policy: 'agents.inventoryStockTransferReceivedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after branch transfers',
+              description:
+                'After a branch transfer is confirmed received, queue one read-only Inventory review for each branch with this setting enabled. Each review stays inside that branch’s business data; duplicate delivery does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Transfer review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-wastage-event-review',
+              policy: 'agents.inventoryWastageEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after recorded wastage',
+              description:
+                'Start one read-only Inventory review after a wastage movement is recorded. Duplicate delivery of the same movement does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Wastage review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-inventory-purchase-movement-event-review',
+              policy: 'agents.inventoryPurchaseMovementEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review inventory after direct purchases',
+              description:
+                'Start one read-only Inventory review after a direct inventory purchase movement is recorded. Duplicate delivery of the same movement does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+              on: { text: 'Purchase review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-lapsed-event-review',
+              policy: 'agents.customerLapsedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer retention after lapsed events',
+              description:
+                'Queue an aggregate, read-only Customer review when the CRM marks a customer as newly lapsed. Multiple lapsed transitions are coalesced to one review per business per UTC day.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Customer Intelligence',
+                href: '/customers',
+              },
+              on: { text: 'Lapsed review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-delivery-failed-event-review',
+              policy: 'agents.customerDeliveryFailedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after failed deliveries',
+              description:
+                'Create a privacy-minimized Customer Agent review after a delivery is recorded as failed. It stores no contact details, does not determine channel-specific consent, and never drafts or sends a message.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Customer Intelligence',
+                href: '/customers',
+              },
+              on: { text: 'Failure review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-no-show-event-review',
+              policy: 'agents.customerNoShowEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after appointment no-shows',
+              description:
+                'Create one read-only, privacy-minimized Customer review when an appointment is marked no-show. It does not infer a reason, draft a message, or contact the customer.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'No-show review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-appointment-cancelled-event-review',
+              policy: 'agents.customerAppointmentCancelledEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after appointment cancellations',
+              description:
+                'Create one read-only, privacy-minimized Customer review when an appointment is cancelled. It does not infer the reason, draft a message, or contact the customer.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'Cancellation review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-appointment-completed-event-review',
+              policy: 'agents.customerAppointmentCompletedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after completed appointments',
+              description:
+                'Queue one aggregate, read-only Customer review per business per UTC day when an appointment is completed. It does not infer a reason, draft a message, or contact the customer.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'Completion review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-appointment-rescheduled-event-review',
+              policy: 'agents.customerAppointmentRescheduledEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after appointment reschedules',
+              description:
+                'Queue one aggregate, read-only Customer review per business per UTC day after staff or customer self-service changes an appointment time or staff assignment. The appointment must still be active and match the saved update version; no reason is inferred and no customer is contacted.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customers', href: '/customers' },
+              on: { text: 'Reschedule review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-completed-sale-event-review',
+              policy: 'agents.customerCompletedSaleEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer retention after completed sales',
+              description:
+                'Queue one aggregate, read-only Customer review per business per UTC day after a customer-linked sale completes. The review uses canonical CRM analytics and never drafts or sends a message.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customer Intelligence', href: '/customers' },
+              on: { text: 'Sale review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-cancelled-order-event-review',
+              policy: 'agents.customerCancelledOrderEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after cancelled orders',
+              description:
+                'Queue one read-only Customer review after a customer-linked order is cancelled. The worker checks the current order version and never includes the cancellation reason or contacts the customer.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customer Intelligence', href: '/customers' },
+              on: { text: 'Cancellation review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-review-received-event-review',
+              policy: 'agents.customerReviewReceivedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer feedback after ratings',
+              description:
+                'Queue a read-only aggregate Customer review after a customer-linked Noxtill rating is submitted. Review text and customer identity are not sent to the agent, and no customer is contacted.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customer Intelligence', href: '/customers' },
+              on: { text: 'Rating review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-message-delivery-confirmed-event-review',
+              policy:
+                'agents.customerMessageDeliveryConfirmedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review follow-ups after confirmed delivery',
+              description:
+                'Queue one read-only aggregate Customer review when a messaging provider confirms delivery or read status for a Customer Agent follow-up draft. Campaign messages are not included; the agent receives no message content or contact details and never sends another follow-up.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: { label: 'Open Customer Intelligence', href: '/customers' },
+              on: { text: 'Delivery review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-customer-return-approved-event-review',
+              policy: 'agents.customerReturnApprovedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review customer context after approved returns',
+              description:
+                'Start one read-only Customer Agent review after a canonical return is approved. The worker excludes erased customers and confirms the saved return version before starting.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Customer Intelligence',
+                href: '/customers',
+              },
+              on: { text: 'Return review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-validation-event-review',
+              policy: 'agents.commerceValidationEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Commerce after validation events',
+              description:
+                'Start one read-only Commerce review after a Product Validation decision or catalog draft creation. Commerce autonomy must also be enabled; duplicate delivery of the same event does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Autonomous Commerce',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              on: { text: 'Validation review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-delivery-failure-event-review',
+              policy: 'agents.commerceDeliveryFailedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Commerce after failed deliveries',
+              description:
+                'Start one read-only Commerce exception review when a delivery is recorded as failed. The worker rechecks the current delivery state; no customer message or delivery change is made.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Autonomous Commerce',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              on: { text: 'Failure review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-rfq-quote-event-review',
+              policy: 'agents.commerceRfqQuoteEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Commerce after supplier quotes',
+              description:
+                'Start one read-only Commerce review after a current supplier quote is recorded for an open RFQ. The worker rechecks that the RFQ and quote are still current; it does not award the RFQ or create a purchase order.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Autonomous Commerce',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              on: { text: 'Quote review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-experiment-decision-event-review',
+              policy: 'agents.commerceExperimentDecisionEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Commerce after experiment decisions',
+              description:
+                'Start a read-only review after an experiment is adopted, reverted or marked inconclusive. Results are observational, not causal; the agent does not change the product, price or listing.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Experiment Lab',
+                href: '/autonomous-commerce/experiment-lab',
+              },
+              on: { text: 'Decision review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-reconciliation-event-review',
+              policy: 'agents.commerceReconciliationEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Commerce after listing checks',
+              description:
+                'Queue a read-only review after a provider reconciliation completes. The worker uses the saved check and current discrepancies; it does not call the provider again or change a listing.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Reconciliation',
+                href: '/autonomous-commerce/reconciliation',
+              },
+              on: { text: 'Listing review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-commerce-production-event-review',
+              policy: 'agents.commerceProductionEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review completed production work orders',
+              description:
+                'Start one read-only Commerce review after a production work order is completed or released from quality hold. The review is pinned to the saved work-order version and duplicate event delivery does not create another run.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Production & Assembly',
+                href: '/autonomous-commerce/production',
+              },
+              on: { text: 'Production review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-expense-event-review',
+              policy: 'agents.financeExpenseEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Profit Analytics after expenses',
+              description:
+                'Start one read-only Finance review after a new expense is saved, using its recorded month and the canonical Profit Analytics calculation. It does not post or change finance records.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Expense review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-completed-order-event-review',
+              policy: 'agents.financeCompletedOrderEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Profit Analytics after completed orders',
+              description:
+                'Start one read-only Finance review per UTC day after a canonical non-quotation order is completed, using the same month as Profit Analytics. A completed order may still be unpaid or on credit; this review does not treat it as cash, post journals, or change finance records.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Order review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-approved-return-event-review',
+              policy: 'agents.financeApprovedReturnEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Profit Analytics after approved returns',
+              description:
+                'Queue one read-only Finance review per UTC day after a canonical return is approved. The review lists approved return records separately from Profit Analytics; it does not subtract them from profit or claim final provider settlement.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Return review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-approved-budget-event-review',
+              policy: 'agents.financeApprovedBudgetEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Finance after approved budgets',
+              description:
+                'Queue one read-only Finance review for each newly approved budget version. It uses the approved month and canonical Profit Analytics data; it does not post journals or change finance records.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Budget review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-posted-journal-event-review',
+              policy: 'agents.financePostedJournalEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Finance after journals are posted',
+              description:
+                'Queue one read-only Finance review after a Noxtill manual journal is posted. It reviews the canonical posted entry and Profit Analytics; it never edits or reverses the journal.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Profit Analytics',
+                href: '/profit',
+              },
+              on: { text: 'Posted-journal review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-finance-statement-imported-event-review',
+              policy: 'agents.financeStatementImportedEventReviewEnabled',
+              kind: 'toggle',
+              label: 'Review Finance after statement imports',
+              description:
+                'Queue one read-only Finance review after a statement CSV is imported. It uses the saved dates and amounts to refresh the current reconciliation evidence; the source file and bank descriptions are not retained, and no match is accepted automatically.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              link: {
+                label: 'Open Reconciliation',
+                href: '/profit/reconciliation',
+              },
+              on: { text: 'Import review on', tone: 'green' },
+              off: { text: 'Manual only', tone: 'neutral' },
+            }),
+          ],
+        },
+        {
+          title: 'Specialist AI per-run request ceiling',
+          hint: 'Server-enforced cap · each persisted specialist run',
+          footer:
+            'Every provider request is reserved before it starts. Failed or interrupted requests count toward this run ceiling, so a retry loop cannot keep calling the provider. The separate monthly request and estimated-spend limits still apply.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-provider-requests-per-run',
+              policy: 'agents.specialistMaxProviderRequestsPerRun',
+              kind: 'number',
+              label: 'Maximum AI provider requests per specialist run',
+              description:
+                'Stops additional model requests for this saved agent run after the configured count. Start a new review for a fresh run; the existing deterministic review remains available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / run',
+              format: (value) =>
+                `${value} request${value === 1 ? '' : 's'} / run`,
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-output-tokens-per-request',
+              policy: 'agents.specialistMaxOutputTokensPerRequest',
+              kind: 'number',
+              label: 'Maximum output tokens per specialist AI request',
+              description:
+                'Refuses a specialist provider request before it starts when its requested output-token allowance exceeds this cap. This is an output-token limit; it does not measure or cap input-context tokens.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'output tokens / request',
+              format: (value) => `${value} output tokens / request`,
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-input-bytes-per-request',
+              policy: 'agents.specialistMaxInputBytesPerRequest',
+              kind: 'number',
+              label: 'Maximum serialized input size per specialist AI request',
+              description:
+                'Rejects an oversized serialized request before reserving usage or contacting the provider. This is a byte limit, not a token count or a guarantee about model context usage.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'bytes / request',
+              format: (value) =>
+                `${value.toLocaleString('en-US')} bytes / request`,
+            }),
+          ],
+        },
+        {
+          title: 'Commerce Agent read-tool ceiling',
+          hint: 'Server-enforced · one question run · read-only tools',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-commerce-read-tools-per-run',
+              policy: 'agents.commerceMaxReadToolCallsPerRun',
+              kind: 'number',
+              label: 'Maximum read-tool calls per Commerce Agent run',
+              description:
+                'Limits how many registered read-only Commerce tools one AI question can run. Any additional requested tools are refused and recorded; no write tools are available in this question flow.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'tool calls / run',
+              format: (value) =>
+                `${value} read-tool call${value === 1 ? '' : 's'} / run`,
+            }),
+          ],
+        },
+        {
+          title: 'Specialist tool-call budget',
+          hint: 'Server-enforced · per run · all five agents',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-tool-calls-per-run',
+              policy: 'agents.maxToolCallsPerRun',
+              kind: 'number',
+              label: 'Maximum tool calls per specialist run',
+              description:
+                'Limits registered tool calls across Inventory, Finance, Customer, SEO and Commerce. Failed or refused calls count toward the run limit; retries in the same call slot do not use another slot.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'tool calls / run',
+              format: (value) =>
+                `${value} tool call${value === 1 ? '' : 's'} / run`,
+            }),
+          ],
+        },
+        {
+          title: 'Per-agent tool-call overrides',
+          hint: 'Server-enforced · per run · optional overrides',
+          footer:
+            'An empty value uses the shared specialist tool-call limit. Each configured override applies only to that agent.',
+          rows: [
+            ...SPECIALIST_TOOL_CALL_OVERRIDES.map(({ key, policy, label }) =>
+              policyRow(d, {
+                key: `specialist-agent-${key}-tool-calls-per-run`,
+                policy,
+                kind: 'number',
+                label: `Maximum tool calls per ${label} Agent run`,
+                description:
+                  'Overrides the shared per-run tool-call limit for this agent. Failed and refused calls count; retries in the same call slot do not use another slot.',
+                requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+                risk: 'Medium',
+                unit: 'tool calls / run',
+                emptyLabel: 'Use shared limit',
+                format: (value) =>
+                  `${value} tool call${value === 1 ? '' : 's'} / run`,
+              }),
+            ),
+          ],
+        },
+        {
+          title: 'Commerce Agent write-tool allow-list',
+          hint: 'Server-enforced · per business · additional to autonomy and approval gates',
+          footer:
+            'Enter registered write-tool keys separated by commas. Read-only tools are controlled by the Commerce autonomy level. An empty list blocks every write tool; approval and pause rules still apply to listed tools.',
+          rows: [
+            policyRow(d, {
+              key: 'commerce-agent-write-tool-allowlist',
+              policy: 'commerce.agentAllowedWriteTools',
+              kind: 'text',
+              label: 'Allowed Commerce Agent write tools',
+              description:
+                'Only these registered write-tool keys may create drafts or approval requests. The current registry and exact keys are shown in Autonomous Commerce → Agents & Tools. Unknown keys fail closed and block Commerce write tools.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'High',
+              impact:
+                'Changing this list may block new writes and pending approvals. Every approval re-checks the current list before canonical execution.',
+              link: {
+                label: 'Open Agents & Tools',
+                href: '/autonomous-commerce/agent-tools',
+              },
+              placeholder: 'create_listing_draft,create_rfq',
+              emptyLabel: 'No write tools allowed',
+              format: (value) => {
+                const count = value
+                  .split(',')
+                  .filter((key) => key.trim()).length;
+                return `${count} registered tool key${count === 1 ? '' : 's'}`;
+              },
+            }),
+          ],
+        },
+        {
+          title: 'Specialist AI monthly request limits',
+          hint: 'Optional server-enforced caps · UTC calendar month',
+          footer:
+            'These are request-count limits, not dollar budgets. A request is reserved before contacting the AI provider; failed and abandoned requests count. The shared business AI cost cap still applies separately.',
+          rows: [
+            specialistRequestLimitRow('inventory_intelligence', {
+              key: 'specialist-agent-inventory-monthly-requests',
+              policy: 'agents.inventoryMaxRequestsPerMonth',
+              kind: 'number',
+              label: 'Inventory Agent monthly AI requests',
+              description:
+                'Blocks the next optional AI explanation after this many requests in the UTC month. Manual deterministic inventory reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / month',
+              format: formatMonthlyRequests,
+              emptyLabel: 'No limit',
+            }),
+            specialistRequestLimitRow('financial_intelligence', {
+              key: 'specialist-agent-finance-monthly-requests',
+              policy: 'agents.financeMaxRequestsPerMonth',
+              kind: 'number',
+              label: 'Finance Agent monthly AI requests',
+              description:
+                'Blocks the next optional AI explanation after this many requests in the UTC month. Deterministic Profit & Analytics reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / month',
+              format: formatMonthlyRequests,
+              emptyLabel: 'No limit',
+            }),
+            specialistRequestLimitRow('customer_intelligence', {
+              key: 'specialist-agent-customer-monthly-requests',
+              policy: 'agents.customerMaxRequestsPerMonth',
+              kind: 'number',
+              label: 'Customer Agent monthly AI requests',
+              description:
+                'Blocks the next optional AI explanation after this many requests in the UTC month. Deterministic CRM reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / month',
+              format: formatMonthlyRequests,
+              emptyLabel: 'No limit',
+            }),
+            specialistRequestLimitRow('seo_autopilot', {
+              key: 'specialist-agent-seo-monthly-requests',
+              policy: 'agents.seoMaxRequestsPerMonth',
+              kind: 'number',
+              label: 'SEO Agent monthly AI requests',
+              description:
+                'Blocks the next optional AI explanation after this many requests in the UTC month. The deterministic SEO workspace review remains available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / month',
+              format: formatMonthlyRequests,
+              emptyLabel: 'No limit',
+            }),
+            specialistRequestLimitRow('autonomous_commerce', {
+              key: 'specialist-agent-commerce-monthly-requests',
+              policy: 'agents.commerceMaxRequestsPerMonth',
+              kind: 'number',
+              label: 'Commerce Agent monthly AI requests',
+              description:
+                'Blocks the next optional AI explanation after this many requests in the UTC month. Deterministic Commerce reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'requests / month',
+              format: formatMonthlyRequests,
+              emptyLabel: 'No limit',
+            }),
+          ],
+        },
+        {
+          title: 'Specialist AI monthly spend budgets',
+          hint: 'Optional server-enforced estimated USD caps · UTC month',
+          footer:
+            'Successful requests use returned token counts at the configured model’s published-rate estimate. Pending or failed requests hold a conservative maximum reservation. Failed requests may therefore remain reserved for this month. This is not a provider invoice; the business-wide AI cost cap still applies separately.',
+          rows: [
+            specialistSpendLimitRow(
+              'inventory_intelligence',
+              'inventory_agent',
+              {
+                key: 'specialist-agent-inventory-monthly-spend',
+                policy: 'agents.inventoryMaxSpendUsdPerMonth',
+                kind: 'number',
+                label: 'Inventory Agent monthly AI spend budget',
+                description:
+                  'Refuses an optional AI explanation before the provider call if its conservative maximum estimate would exceed this UTC-month budget. Deterministic inventory reviews remain available.',
+                requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+                risk: 'Medium',
+                unit: 'USD / month',
+                step: 0.01,
+                format: (value) => `$${value.toFixed(2)} / month`,
+                emptyLabel: 'No cap',
+              },
+            ),
+            specialistSpendLimitRow('financial_intelligence', 'finance_agent', {
+              key: 'specialist-agent-finance-monthly-spend',
+              policy: 'agents.financeMaxSpendUsdPerMonth',
+              kind: 'number',
+              label: 'Finance Agent monthly AI spend budget',
+              description:
+                'Refuses an optional AI explanation before the provider call if its conservative maximum estimate would exceed this UTC-month budget. Deterministic Profit & Analytics reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'USD / month',
+              step: 0.01,
+              format: (value) => `$${value.toFixed(2)} / month`,
+              emptyLabel: 'No cap',
+            }),
+            specialistSpendLimitRow('customer_intelligence', 'customer_agent', {
+              key: 'specialist-agent-customer-monthly-spend',
+              policy: 'agents.customerMaxSpendUsdPerMonth',
+              kind: 'number',
+              label: 'Customer Agent monthly AI spend budget',
+              description:
+                'Refuses an optional AI explanation before the provider call if its conservative maximum estimate would exceed this UTC-month budget. Deterministic CRM reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'USD / month',
+              step: 0.01,
+              format: (value) => `$${value.toFixed(2)} / month`,
+              emptyLabel: 'No cap',
+            }),
+            specialistSpendLimitRow('seo_autopilot', 'seo_agent', {
+              key: 'specialist-agent-seo-monthly-spend',
+              policy: 'agents.seoMaxSpendUsdPerMonth',
+              kind: 'number',
+              label: 'SEO Agent monthly AI spend budget',
+              description:
+                'Refuses an optional AI explanation before the provider call if its conservative maximum estimate would exceed this UTC-month budget. The deterministic SEO workspace review remains available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'USD / month',
+              step: 0.01,
+              format: (value) => `$${value.toFixed(2)} / month`,
+              emptyLabel: 'No cap',
+            }),
+            specialistSpendLimitRow('autonomous_commerce', 'commerce_agent', {
+              key: 'specialist-agent-commerce-monthly-spend',
+              policy: 'agents.commerceMaxSpendUsdPerMonth',
+              kind: 'number',
+              label: 'Commerce Agent monthly AI spend budget',
+              description:
+                'Refuses an optional AI explanation before the provider call if its conservative maximum estimate would exceed this UTC-month budget. Deterministic Commerce reviews remain available.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'USD / month',
+              step: 0.01,
+              format: (value) => `$${value.toFixed(2)} / month`,
+              emptyLabel: 'No cap',
+            }),
+          ],
+        },
+        {
+          title: 'Inventory Agent review',
+          hint: 'Owner controls · reorder and quantity rules',
+          rows: [
+            policyRow(d, {
+              key: 'inventory-agent-reorder-lead-time-days',
+              policy: 'inventory.agentReorderLeadTimeDays',
+              kind: 'number',
+              label: 'Reorder planning lead-time baseline',
+              description:
+                'Used by the canonical Reorder Suggestions formula and Inventory Agent. This is a planning assumption in days, not a supplier delivery promise. Product-specific historical lead time is shown separately as sensitivity evidence.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              unit: 'days',
+              format: (value) => `${value} days`,
+              link: {
+                label: 'Open Reorder Suggestions',
+                href: '/inventory/reorder-suggestions',
+              },
+            }),
+            policyRow(d, {
+              key: 'inventory-agent-count-variance-minimum-units',
+              policy: 'inventory.agentCountVarianceMinimumUnits',
+              kind: 'number',
+              label: 'Minimum repeated count adjustment units',
+              description:
+                'Only repeated applied-count patterns whose summed absolute corrections meet this unit threshold are shown. This filters quantity only; it does not estimate financial materiality or identify a cause.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              unit: 'units',
+              emptyLabel: 'No minimum',
+              format: (value) => `${value} units`,
+              link: {
+                label: 'Open Inventory',
+                href: '/inventory/reorder-suggestions',
+              },
+            }),
+          ],
+        },
+        {
+          title: 'Customer Agent retention review',
+          hint: 'Owner control · completed-order activity rule',
+          rows: [
+            policyRow(d, {
+              key: 'customer-agent-retention-minimum-order-decline',
+              policy: 'agents.customerRetentionMinimumOrderDecline',
+              kind: 'number',
+              label: 'Minimum completed-order decline',
+              description:
+                'Show a human review cue only when this customer has at least this many fewer completed non-quotation orders than in the previous 30-day window. It is a rule-based cue, not a churn prediction or a cause.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              unit: 'fewer orders',
+              format: (value) =>
+                `${value} fewer order${value === 1 ? '' : 's'}`,
+              link: {
+                label: 'Open Customer Intelligence',
+                href: '/customers',
+              },
+            }),
+          ],
+        },
+        {
           title: 'Features',
           hint: 'Owner controls',
           rows: AI_FEATURES.map(aiFeatureRow),
@@ -1039,6 +2114,105 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
                 'Add expense, add customer, record wastage and record cash movement are drafted, then need your confirmation.',
               risk: 'High',
               state: () => ({ value: 'Confirmation required', tone: 'green' }),
+            }),
+          ],
+        },
+        {
+          title: 'Specialist agent evidence retention',
+          hint: 'Optional · audited cleanup · completed runs only',
+          footer:
+            'When the retention age is reached, transient evidence and run payloads are cleared only for completed runs with no recommendations or material actions. Run status, token/cost usage and redacted tool-call history remain. Runs with recommendations or actions are preserved so their review and action audit stays available. No value keeps evidence indefinitely.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-run-retention-days',
+              policy: 'agents.specialistRunRetentionDays',
+              kind: 'number',
+              label: 'Specialist run evidence retention',
+              description:
+                'Clear transient source evidence, request context, generated run output and provider tool-result traces after this many days. Only finished runs with no recommendation or material action are eligible. The cleanup is audited and preserves run status and cost/token records.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'High',
+              unit: 'days',
+              emptyLabel: 'Keep forever',
+              format: (value) => `${value} days`,
+            }),
+          ],
+        },
+        {
+          title: 'Specialist queued-run warning',
+          hint: 'Owner-configured · saved queue state · all five agents',
+          footer:
+            'This warns from saved queued-run timestamps for this business. It does not inspect Redis/BullMQ or prove that a worker is healthy.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-queued-run-warning-age',
+              policy: 'agents.queuedRunWarningAgeMinutes',
+              kind: 'number',
+              label: 'Warn when a specialist run stays queued longer than',
+              description:
+                'Shows a warning when the oldest persisted queued run for an agent reaches this age. Leave empty to disable this warning. Check Redis/BullMQ monitoring separately for live queue depth and worker health.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Low',
+              unit: 'minutes',
+              emptyLabel: 'No warning',
+              format: (value) => `${value} minute${value === 1 ? '' : 's'}`,
+            }),
+          ],
+        },
+        {
+          title: 'Specialist action controls',
+          hint: 'Server-enforced · shared by all five agents',
+          footer:
+            'The action cap counts proposals per run. Approval expiry is fixed when a proposal enters the approval queue; changing the setting does not extend an existing deadline. Canonical modules still own execution and verification.',
+          rows: [
+            policyRow(d, {
+              key: 'specialist-agent-actions-per-run',
+              policy: 'agents.maxMaterialActionsPerRun',
+              kind: 'number',
+              label: 'Maximum material actions per specialist run',
+              description:
+                'Caps the total number of material action proposals one specialist run can create across Inventory, Finance, Customer, SEO and Commerce.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'actions / run',
+              format: (value) =>
+                `${value} action${value === 1 ? '' : 's'} / run`,
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-action-approval-expiry',
+              policy: 'agents.specialistActionApprovalTtlDays',
+              kind: 'number',
+              label: 'Expire pending specialist approvals after',
+              description:
+                'New specialist actions waiting for approval expire after this many days. Expired actions cannot be approved or executed; the owner must refresh the proposal and submit it for review again.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'days',
+              format: (value) => `${value} day${value === 1 ? '' : 's'}`,
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-action-stale-execution',
+              policy: 'agents.specialistActionStaleExecutionMinutes',
+              kind: 'number',
+              label: 'Move unresolved specialist actions to review after',
+              description:
+                'If a canonical action remains in progress this long, move it to Needs review and record that the outcome is unknown. No action is retried automatically; reconcile the canonical resource before deciding what to do next.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'minutes',
+              format: (value) => `${value} minutes`,
+            }),
+            policyRow(d, {
+              key: 'specialist-agent-action-stale-verification',
+              policy: 'agents.specialistActionStaleVerificationMinutes',
+              kind: 'number',
+              label: 'Move unverified specialist actions to review after',
+              description:
+                'If a canonical action stays in verification for this long, move it to Needs review. This does not claim verification or retry the action; review the canonical resource before deciding what to do next.',
+              requires: CAPABILITIES.AI_SETTINGS_MANAGE,
+              risk: 'Medium',
+              unit: 'minutes',
+              format: (value) => `${value} minutes`,
             }),
           ],
         },

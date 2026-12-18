@@ -92,6 +92,17 @@ export interface ProcurementRequest {
     status: "draft" | "open" | "awarded" | "closed" | "cancelled";
     updatedAt: string;
   }>;
+  agentSource?: {
+    recommendationId: string;
+    agentKey: string;
+    expiresAt: string;
+    preparedAt: string;
+    productId: string;
+    stockUnitLabel: string | null;
+    purchaseUnitLabel: string | null;
+    purchasePackSize: number | null;
+    purchaseUnitCount: number | null;
+  } | null;
   totalEstimate: number;
   items: Array<{
     id: string;
@@ -162,7 +173,11 @@ export interface ProcurementSourcingResponse {
       status: ProcurementRequestStatus;
     } | null;
     items: Array<{ id: string }>;
-    suppliers: Array<{ supplierId: string; status: string; respondedAt: string | null }>;
+    suppliers: Array<{
+      supplierId: string;
+      status: string;
+      respondedAt: string | null;
+    }>;
     quotes: Array<{ id: string; status: string }>;
     awardedQuoteId: string | null;
     purchaseOrderId: string | null;
@@ -253,13 +268,28 @@ export type ProcurementBudgetSummary =
       budgetVersion: ProcurementBudgetVersion;
       period: { from: string; to: string };
       currency: string;
-      totals: { budget: number; actual: number; remaining: number; percentUsed: number | null };
-      lines: { code: string; account: { code: string; name: string } | null; budget: number; actual: number; remaining: number }[];
+      totals: {
+        budget: number;
+        actual: number;
+        remaining: number;
+        percentUsed: number | null;
+      };
+      lines: {
+        code: string;
+        account: { code: string; name: string } | null;
+        budget: number;
+        actual: number;
+        remaining: number;
+      }[];
       unmatchedCodes: string[];
     };
 
-export function fetchProcurementRequestBudget(id: string): Promise<ProcurementRequestBudget> {
-  return apiFetch<ProcurementRequestBudget>(`/procurement/requests/${encodeURIComponent(id)}/budget`);
+export function fetchProcurementRequestBudget(
+  id: string,
+): Promise<ProcurementRequestBudget> {
+  return apiFetch<ProcurementRequestBudget>(
+    `/procurement/requests/${encodeURIComponent(id)}/budget`,
+  );
 }
 
 export function fetchProcurementBudgetSummary(): Promise<ProcurementBudgetSummary> {
@@ -275,7 +305,9 @@ export function fetchProcurementSourcing(): Promise<ProcurementSourcingResponse>
 }
 
 export function fetchProcurementThreeWayMatch(): Promise<ProcurementThreeWayMatchResponse> {
-  return apiFetch<ProcurementThreeWayMatchResponse>("/procurement/three-way-match");
+  return apiFetch<ProcurementThreeWayMatchResponse>(
+    "/procurement/three-way-match",
+  );
 }
 
 export function fetchProcurementRequests(

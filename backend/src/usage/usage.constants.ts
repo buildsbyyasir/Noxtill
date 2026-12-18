@@ -1034,6 +1034,36 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     label: 'Project insight',
     band: 'medium',
   },
+  commerce_agent: {
+    code: 'commerce.specialist_agent',
+    module: 'Autonomous Commerce',
+    label: 'Commerce specialist agent run',
+    band: 'large',
+  },
+  customer_agent: {
+    code: 'customers.specialist_agent',
+    module: 'Customers',
+    label: 'Customer specialist agent run',
+    band: 'large',
+  },
+  inventory_agent: {
+    code: 'inventory.specialist_agent',
+    module: 'Inventory',
+    label: 'Inventory specialist agent run',
+    band: 'large',
+  },
+  finance_agent: {
+    code: 'finance.specialist_agent',
+    module: 'Finance',
+    label: 'Finance specialist agent run',
+    band: 'large',
+  },
+  seo_agent: {
+    code: 'seo.specialist_agent',
+    module: 'SEO',
+    label: 'SEO specialist agent run',
+    band: 'large',
+  },
   workflow_agent: {
     code: 'automations.ai_node',
     module: 'Automations',

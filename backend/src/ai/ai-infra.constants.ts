@@ -21,7 +21,12 @@ export type AiFeatureKey =
   | 'assistant'
   /** Unified Inbox drafts, translations and long-thread summaries. */
   | 'inboxReplies'
-  | 'workflowAgents';
+  | 'workflowAgents'
+  | 'inventoryAgent'
+  | 'financeAgent'
+  | 'customerAgent'
+  | 'seoAgent'
+  | 'commerceAgent';
 
 export const AI_FEATURE_KEYS: AiFeatureKey[] = [
   'voiceEntry',
@@ -35,6 +40,11 @@ export const AI_FEATURE_KEYS: AiFeatureKey[] = [
   'assistant',
   'inboxReplies',
   'workflowAgents',
+  'inventoryAgent',
+  'financeAgent',
+  'customerAgent',
+  'seoAgent',
+  'commerceAgent',
 ];
 
 /**
@@ -78,6 +88,11 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
   inbox_summary: 'inboxReplies',
   workflow_agent: 'workflowAgents',
   workflow_ai_draft: 'workflowAgents',
+  inventory_agent: 'inventoryAgent',
+  finance_agent: 'financeAgent',
+  customer_agent: 'customerAgent',
+  seo_agent: 'seoAgent',
+  commerce_agent: 'commerceAgent',
 };
 
 /**

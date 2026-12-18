@@ -144,12 +144,21 @@ describe('Core journey (e2e)', () => {
   let orderId: string;
 
   it('first sale: completes a real sale, creating an order and a review request', async () => {
+    // A review request is a marketing message, so it goes only to a customer who has given
+    // marketing consent (new customers start without it).
+    const customer = await prisma.customer.create({
+      data: {
+        businessId,
+        name: 'Journey Test Customer',
+        phone: '+14155550188',
+        consentMarketing: true,
+      },
+    });
     const res = await request(app.getHttpServer())
       .post('/api/v1/sales')
       .set('Authorization', `Bearer ${accessToken}`)
       .send({
-        customerName: 'Journey Test Customer',
-        customerPhone: '+14155550188',
+        customerId: customer.id,
         items: [{ productId, qty: 1 }],
         payment: { method: 'cash' },
       })
