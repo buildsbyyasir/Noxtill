@@ -86,7 +86,7 @@ export function fetchKeywordHistory(id: string): Promise<KeywordHistoryPoint[]> 
   return apiFetch<KeywordHistoryPoint[]>(`/keywords/${id}/history`);
 }
 
-/** "Check now" — real SerpApi-shaped lookup; needs SERPAPI_KEY configured server-side to return a real rank. */
+/** "Check now" — real rank lookup; needs rank checks set up server-side to return a real rank. */
 export function triggerKeywordCheck(id: string): Promise<KeywordHistoryPoint[]> {
   return apiFetch(`/keywords/${id}/check`, { method: "POST" });
 }
