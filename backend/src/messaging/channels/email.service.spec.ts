@@ -207,6 +207,7 @@ describe('EmailService (BE-017)', () => {
           text: 'x',
           templateKey: 'receipt',
           locale: 'en',
+          businessId: 'biz-1',
         }),
       ).rejects.toThrow('Email transport is not supported');
     });
