@@ -5,6 +5,11 @@ import axios from 'axios';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
 import { VOICE_ERROR_CODES } from './voice.constants';
+import {
+  TELNYX_API_BASE,
+  TELNYX_SID_PREFIX,
+  telephonyProvider,
+} from '../common/telephony/telephony-provider';
 
 interface AvailableNumbersResponse {
   available_phone_numbers: { phone_number: string }[];
@@ -13,6 +18,14 @@ interface AvailableNumbersResponse {
 interface IncomingNumberResponse {
   sid: string;
   phone_number: string;
+}
+
+interface TelnyxAvailableNumbersResponse {
+  data: { phone_number: string }[];
+}
+
+interface TelnyxNumberOrderResponse {
+  data: { id: string; phone_numbers: { phone_number: string }[] };
 }
 
 /**
@@ -45,6 +58,10 @@ export class TelephonyService {
     }
     // Checked before Twilio is called, so a refused number is never bought.
     await this.meters?.assertCapacity(businessId, 'phone_numbers_local');
+
+    if (telephonyProvider(this.config) === 'telnyx') {
+      return this.provisionViaTelnyx(businessId);
+    }
 
     const accountSid = this.config.get<string>('TWILIO_ACCOUNT_SID');
     const authToken = this.config.get<string>('TWILIO_AUTH_TOKEN');
@@ -93,6 +110,75 @@ export class TelephonyService {
 
     this.logger.log(
       `Provisioned voice number ${phoneNumber.phoneNumber} for business ${businessId}`,
+    );
+    return phoneNumber;
+  }
+
+  /**
+   * Telnyx: search one US local number with voice + SMS, then order it onto the configured Voice
+   * API application and messaging profile so calls and texts reach Noxtill. The order id is kept
+   * in `twilioSid` with a `telnyx:` prefix so nothing mistakes it for a Twilio SID.
+   */
+  private async provisionViaTelnyx(businessId: string) {
+    const apiKey = this.config.get<string>('TELNYX_API_KEY');
+    const connectionId = this.config.get<string>('TELNYX_CONNECTION_ID');
+    const messagingProfileId = this.config.get<string>(
+      'TELNYX_MESSAGING_PROFILE_ID',
+    );
+    if (!apiKey || !connectionId || !messagingProfileId) {
+      throw new AppException(
+        VOICE_ERROR_CODES.PROVIDER_NOT_CONFIGURED,
+        'Voice calling is not configured yet — contact support to enable it.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    const headers = { Authorization: `Bearer ${apiKey}` };
+
+    const available = await axios.get<TelnyxAvailableNumbersResponse>(
+      `${TELNYX_API_BASE}/available_phone_numbers`,
+      {
+        headers,
+        params: {
+          'filter[country_code]': 'US',
+          'filter[phone_number_type]': 'local',
+          'filter[features][0]': 'voice',
+          'filter[features][1]': 'sms',
+          'filter[limit]': 1,
+        },
+      },
+    );
+    const candidate = available.data.data[0];
+    if (!candidate) {
+      throw new AppException(
+        VOICE_ERROR_CODES.NO_NUMBERS_AVAILABLE,
+        'No phone numbers are currently available to provision — please try again shortly.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const order = await axios.post<TelnyxNumberOrderResponse>(
+      `${TELNYX_API_BASE}/number_orders`,
+      {
+        phone_numbers: [{ phone_number: candidate.phone_number }],
+        connection_id: connectionId,
+        messaging_profile_id: messagingProfileId,
+        customer_reference: businessId,
+      },
+      { headers },
+    );
+
+    const phoneNumber = await this.tenantPrisma.client.phoneNumber.create({
+      data: {
+        businessId,
+        twilioSid: `${TELNYX_SID_PREFIX}${order.data.data.id}`,
+        phoneNumber:
+          order.data.data.phone_numbers[0]?.phone_number ??
+          candidate.phone_number,
+      },
+    });
+
+    this.logger.log(
+      `Ordered Telnyx number ${phoneNumber.phoneNumber} for business ${businessId}`,
     );
     return phoneNumber;
   }

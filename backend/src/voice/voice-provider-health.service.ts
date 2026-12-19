@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PhoneCallStatus } from '@prisma/client';
 import axios from 'axios';
+import { isTelnyxSid } from '../common/telephony/telephony-provider';
 import { resolvePolicies } from '../common/policies/policies.service';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import type { CallServiceFailure } from './voice-analysis';
@@ -124,6 +125,13 @@ export class VoiceProviderHealthService {
         label: 'Business number',
         status: 'not_configured',
         detail: 'No business phone number is provisioned.',
+      });
+    } else if (isTelnyxSid(line.twilioSid)) {
+      checks.push({
+        key: 'business_line',
+        label: 'Business number',
+        status: 'warning',
+        detail: `${line.phoneNumber} is a Telnyx number; its routing is not checked here yet.`,
       });
     } else if (!auth) {
       checks.push({
