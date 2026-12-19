@@ -68,8 +68,71 @@ export const SERVICES: Record<AiService, RouteConfig> = {
   },
 };
 
-export function routeConfig(key: AiRouteKey): RouteConfig {
-  return key === 'vision' ? SERVICES.vision : TIERS[key];
+/**
+ * Testing switch: `AI_TEXT_PROVIDER=gemini` sends every text tier to Gemini first, so text AI
+ * runs on the Gemini key alone (for example a free key while testing). The tier's normal primary
+ * stays as the fallback, so it answers only once its own key is added. Unset (the default), the
+ * tiers above apply unchanged. Switching to OpenAI/Anthropic later is: add their key, remove
+ * `AI_TEXT_PROVIDER`, restart.
+ *
+ * Gemini's free tier may let Google use prompts to improve its products and has low per-minute
+ * and per-day limits: use it on test businesses only, never with real customer data.
+ */
+export type TextProviderOverride = 'gemini' | null;
+
+export const TEXT_PROVIDER_ENV = 'AI_TEXT_PROVIDER';
+
+export function textProviderOverride(
+  value: string | undefined = process.env[TEXT_PROVIDER_ENV],
+): TextProviderOverride {
+  return value?.trim().toLowerCase() === 'gemini' ? 'gemini' : null;
+}
+
+/** One Gemini model for every text tier: the model the vision route already runs on. */
+const GEMINI_TEXT_MODEL: ModelTarget = {
+  provider: 'google',
+  model: 'gemini-3.1-flash-lite',
+};
+
+export const GEMINI_TEXT_TIERS: Record<AiTier, RouteConfig> = {
+  easy: {
+    ...TIERS.easy,
+    primary: GEMINI_TEXT_MODEL,
+    fallback: TIERS.easy.primary,
+  },
+  medium: {
+    ...TIERS.medium,
+    primary: GEMINI_TEXT_MODEL,
+    fallback: TIERS.medium.primary,
+  },
+  hard: {
+    ...TIERS.hard,
+    primary: GEMINI_TEXT_MODEL,
+    fallback: TIERS.hard.primary,
+  },
+};
+
+export function routeConfig(
+  key: AiRouteKey,
+  override: TextProviderOverride = textProviderOverride(),
+): RouteConfig {
+  if (key === 'vision') return SERVICES.vision;
+  return override === 'gemini' ? GEMINI_TEXT_TIERS[key] : TIERS[key];
+}
+
+/**
+ * True when text AI can run here: an OpenAI or Anthropic key (every text tier uses both), or
+ * the Gemini testing switch with a Gemini key. For status rows on settings screens.
+ */
+export function isTextAiConfigured(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (env[PROVIDER_KEY_ENV.openai] || env[PROVIDER_KEY_ENV.anthropic])
+    return true;
+  return (
+    textProviderOverride(env[TEXT_PROVIDER_ENV]) === 'gemini' &&
+    !!env[PROVIDER_KEY_ENV.google]
+  );
 }
 
 /** USD per million tokens — for cost logging only. `cached` = cached-input rate where published. */

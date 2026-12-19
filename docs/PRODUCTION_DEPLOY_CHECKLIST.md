@@ -56,6 +56,7 @@ to. A production deploy must replace every placeholder row before going live.
 | `OPENAI_API_KEY` | Empty locally | AI Model Routing primary for the Easy and Medium tiers, fallback for Hard. Also live phone audio, speech-to-text and image generation. |
 | `ANTHROPIC_API_KEY` | Empty locally | AI Model Routing primary for the Hard tier, fallback for Easy, Medium and Vision. |
 | `GEMINI_API_KEY` | Empty locally | AI Model Routing primary for the Vision service (Photo Digitizer, chat image attachments). |
+| `AI_TEXT_PROVIDER` | Unset | Testing only. `gemini` sends every text tier to Gemini first (normal primary becomes the fallback), so text AI runs on `GEMINI_API_KEY` alone. Free-tier Gemini has low rate limits and Google may use free-tier prompts to improve its products: test businesses only. For launch, add the OpenAI/Anthropic keys and remove this variable. |
 
 Models per tier are set only in `backend/src/ai/routing/ai-routing.config.ts`. A provider with no key is skipped and its fallback is used; with no key on either side of a route, that AI feature returns its clean "not configured" error. Every call is logged to `ai_usage`.
 
