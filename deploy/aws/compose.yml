@@ -58,10 +58,33 @@ services:
         # renders no Clarity tag.
         NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
     restart: unless-stopped
-    env_file: .env.production
+    # No env_file here on purpose. .env.production holds backend-only
+    # secrets (JWT_*, DATABASE_URL, MYSQL_*, INTEGRATIONS_*, SMTP, Meta,
+    # OAuth ...) and the frontend must not see them. The frontend gets an
+    # explicit allowlist instead. Values still come from .env.production:
+    # every deploy runs `docker compose --env-file deploy/aws/.env.production`,
+    # which feeds the ${...} interpolation below. Only add a name here when
+    # frontend code reads it at runtime (process.env.X in a server
+    # component, route handler or proxy).
     environment:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      # Server-side calls to the API (lib/api-client.ts, assistant-api.ts,
+      # site/[businessSlug], review widget).
+      INTERNAL_BACKEND_URL: ${INTERNAL_BACKEND_URL:-http://backend:5000/api/v1}
+      # Marketing-site assistant (app/api/marketing-chat/route.ts).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+      # IndexNow submit endpoint (app/api/indexnow/route.ts, lib/seo/indexnow.ts).
+      INDEXNOW_API_KEY: ${INDEXNOW_API_KEY:-}
+      INDEXNOW_SUBMIT_TOKEN: ${INDEXNOW_SUBMIT_TOKEN:-}
+      # Public values (shown in page source). Server components read them at
+      # runtime when they were not set at `next build`, so keep passing them.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+      NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      NEXT_PUBLIC_GTM_ID: ${NEXT_PUBLIC_GTM_ID:-}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
     depends_on:
       backend: { condition: service_healthy }
 
