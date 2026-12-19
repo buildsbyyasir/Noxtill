@@ -1,7 +1,10 @@
 import { AiInfraService } from '../ai/ai-infra.service';
 import { CreateMessageParams, CreateMessageResult } from '../ai/claude.client';
 import { DigitizerAliasService } from './digitizer-alias.service';
-import { DigitizerVisionService } from './digitizer-vision.service';
+import {
+  DigitizerVisionService,
+  stripPlaceholderParts,
+} from './digitizer-vision.service';
 import { AppException } from '../common/filters/app.exception';
 
 function textResult(
@@ -105,6 +108,41 @@ describe('DigitizerVisionService (UPD-BE-060)', () => {
     expect(rows[0].confidence).toBe(1); // clamped
     expect(rows[1].confidence).toBe(0); // clamped
     expect(rows.every((r) => r.action === 'commit' && !r.corrected)).toBe(true);
+  });
+
+  it('drops a "null" invoice number instead of showing "Shop · null"', async () => {
+    aiInfra.createMessage.mockResolvedValue(
+      textResult(
+        JSON.stringify([
+          {
+            data: { description: 'Test Shop · null', amount: 1200 },
+            confidence: 1,
+          },
+          { data: { description: 'Acme · INV-7', amount: 5 }, confidence: 1 },
+          { data: { description: 'undefined', amount: 3 }, confidence: 1 },
+        ]),
+      ),
+    );
+
+    const rows = await service.extract(
+      'biz-1',
+      'receipt',
+      Buffer.from('x'),
+      'image/jpeg',
+    );
+
+    expect(rows.map((r) => r.data.description)).toEqual([
+      'Test Shop',
+      'Acme · INV-7',
+      null,
+    ]);
+  });
+
+  it('stripPlaceholderParts keeps real text and drops placeholder words', () => {
+    expect(stripPlaceholderParts('Test Shop · null')).toBe('Test Shop');
+    expect(stripPlaceholderParts(' N/A · Acme ')).toBe('Acme');
+    expect(stripPlaceholderParts('null')).toBeNull();
+    expect(stripPlaceholderParts('Nullah Traders')).toBe('Nullah Traders');
   });
 
   it('lets the model pick a destination per row for the "general" scanner type', async () => {

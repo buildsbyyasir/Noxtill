@@ -158,12 +158,23 @@ export class CampaignsService {
       'Return ONLY the message body text, 2-3 sentences, no quotes, no preamble.',
     ].join('\n');
 
-    const body = await this.aiInfra.complete(
-      businessId,
-      prompt,
-      0.6,
-      'campaign_draft',
-    );
+    let body: string;
+    try {
+      body = await this.aiInfra.complete(
+        businessId,
+        prompt,
+        0.6,
+        'campaign_draft',
+      );
+    } catch (error) {
+      // Rate-limit / cost-cap errors from AiInfraService are already typed for the customer.
+      if (error instanceof AppException) throw error;
+      throw new AppException(
+        'AI_UNAVAILABLE',
+        'The AI assistant is not available right now — please try again later.',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     return { body: body.trim() };
   }
 }

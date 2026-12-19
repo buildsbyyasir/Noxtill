@@ -441,12 +441,12 @@ export function OverviewScreen() {
         </div>
       </div>
 
-      {/* Row 4: Automation Today & Needs You Now */}
+      {/* Row 4: Post activity (all-time counts, not today) & Needs You Now */}
       <div data-r2="1" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 15 }}>
         {/* Automation Today Card */}
         <div style={{ background: "#fff", border: "1px solid #E6EAF0", borderRadius: 16, padding: 17, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 12, flexWrap: "wrap" }}>
-            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: "#101828" }}>Activity today</h3>
+            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: "#101828" }}>Post activity</h3>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {autoRows.map((a, idx) => (
