@@ -247,7 +247,7 @@ const MAIN_HTML = `
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:12px">
         <a href="#architecture" style="display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:10px;background:#FFFFFF;color:#084D3B;font-size:15px;font-weight:700;white-space:nowrap;box-shadow:0 12px 26px -14px rgba(0,0,0,0.6);transition:transform .15s">Explore All Features<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
-        <a href="/sign-up" style="display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:10px;border:1.5px solid rgba(255,255,255,0.7);color:#FFFFFF;font-size:15px;font-weight:700;white-space:nowrap;transition:transform .15s">Start Free Trial<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
+        <a href="/signup" style="display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:10px;border:1.5px solid rgba(255,255,255,0.7);color:#FFFFFF;font-size:15px;font-weight:700;white-space:nowrap;transition:transform .15s">Start Free Trial<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></a>
       </div>
     </div>
   </div>
