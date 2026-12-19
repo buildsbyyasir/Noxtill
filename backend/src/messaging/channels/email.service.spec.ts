@@ -26,6 +26,11 @@ const build = (cfg: Record<string, string>) => {
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
+const sendMail = jest.fn();
+jest.mock('nodemailer', () => ({
+  __esModule: true,
+  default: { createTransport: jest.fn(() => ({ sendMail })) },
+}));
 
 describe('EmailService (BE-017)', () => {
   it('posts to the Resend API and returns the id as providerRef', async () => {
@@ -130,6 +135,80 @@ describe('EmailService (BE-017)', () => {
         { from: string },
       ];
       expect(payload.from).toBe('hello@noxtill.app');
+    });
+  });
+
+  describe('utility mail over the server EMAIL_TRANSPORT', () => {
+    beforeEach(() => {
+      sendMail.mockReset();
+      mockedAxios.post.mockClear();
+    });
+
+    it('sends over SMTP when EMAIL_TRANSPORT is smtp, without needing a Resend key', async () => {
+      sendMail.mockResolvedValue({ messageId: '<smtp-1@noxtill>' });
+      const service = build({
+        EMAIL_TRANSPORT: 'smtp',
+        EMAIL_FROM_ADDRESS: 'Noxtill <hello@noxtill.app>',
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_USER: 'mailer',
+        SMTP_PASSWORD: 'pw',
+        EMAIL_INBOUND_DOMAIN: 'in.noxtill.app',
+      });
+
+      const result = await service.send({
+        to: 'owner@example.com',
+        text: "Today's close",
+        templateKey: 'nightly_close',
+        locale: 'en',
+        businessId: 'biz-1',
+      });
+
+      expect(result.providerRef).toBe('<smtp-1@noxtill>');
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'Noxtill <hello@noxtill.app>',
+          to: 'owner@example.com',
+          subject: 'Nightly Close',
+          text: "Today's close",
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- jest matcher typing noise
+          replyTo: expect.stringContaining('@in.noxtill.app'),
+        }),
+      );
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- jest.Mocked method reference
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('fails the send when the SMTP settings are incomplete', async () => {
+      const service = build({
+        EMAIL_TRANSPORT: 'smtp',
+        EMAIL_FROM_ADDRESS: 'hello@noxtill.app',
+        SMTP_HOST: 'smtp.example.com',
+      });
+      await expect(
+        service.send({
+          to: 'owner@example.com',
+          text: 'x',
+          templateKey: 'nightly_close',
+          locale: 'en',
+          businessId: 'biz-1',
+        }),
+      ).rejects.toThrow('SMTP email configuration is incomplete');
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unknown transport instead of guessing', async () => {
+      const service = build({
+        EMAIL_TRANSPORT: 'carrier-pigeon',
+        EMAIL_FROM_ADDRESS: 'hello@noxtill.app',
+      });
+      await expect(
+        service.send({
+          to: 'owner@example.com',
+          text: 'x',
+          templateKey: 'receipt',
+          locale: 'en',
+        }),
+      ).rejects.toThrow('Email transport is not supported');
     });
   });
 });
