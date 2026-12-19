@@ -144,6 +144,10 @@ export const KIND_TO_AI_OPERATION: Record<
   voice_copilot: 'helpdesk.kb_answer',
   digitizer_assistant: 'helpdesk.kb_answer',
   branch_advice: 'profit.insight',
+  // AI Forecasting (SIGNAL module 16): the ranges are computed by plain statistics and the model
+  // only puts them into words, so this is grounded writing over supplied data (medium), not the
+  // Hard-tier `inventory.forecast`, which stays reserved for a model that forecasts by itself.
+  forecast_explain: 'helpdesk.kb_answer',
   // A one-sentence risk line from a few counted facts: easy work, not Business Intelligence.
   projects_insight: 'projects.task_breakdown',
   // The multi-step tool-using workflow agent is the marketing agent run (hard).

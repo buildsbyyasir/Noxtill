@@ -78,6 +78,7 @@ export const REAL_NAV_KEYS = new Set<string>([
   'business-brain',
   'opportunity-radar',
   'business-simulator',
+  'forecasting',
   'diagnosis-center',
   'digital-twin',
   'intelligence-settings',

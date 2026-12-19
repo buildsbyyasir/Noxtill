@@ -189,6 +189,12 @@ export const BUSINESS_MODULES: BusinessModuleDef[] = [
     group: 'AI',
     description: 'A live model of your business.',
   },
+  {
+    key: 'forecasting',
+    label: 'AI Forecasting',
+    group: 'AI',
+    description: 'Sales and demand forecasts shown as likely ranges.',
+  },
 ];
 
 export const BUSINESS_MODULE_KEYS = new Set(BUSINESS_MODULES.map((m) => m.key));
@@ -314,6 +320,7 @@ export const BUSINESS_MODULE_API_PATHS: ReadonlyArray<{
   { prefix: 'business-simulator', moduleKey: 'business-simulator' },
   { prefix: 'diagnosis-center', moduleKey: 'diagnosis-center' },
   { prefix: 'digital-twin', moduleKey: 'digital-twin' },
+  { prefix: 'forecasting', moduleKey: 'forecasting' },
 ];
 
 const ORDERED_BUSINESS_MODULE_API_PATHS = [...BUSINESS_MODULE_API_PATHS].sort(

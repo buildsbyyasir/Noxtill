@@ -920,6 +920,12 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     label: 'Dead-hours offer copy',
     band: 'small',
   },
+  forecast_explain: {
+    code: 'forecasting.explanation',
+    module: 'AI Forecasting',
+    label: 'Forecast explanation',
+    band: 'medium',
+  },
   profit_insight: {
     code: 'profit.insight_explanation',
     module: 'Profit & Analytics',
