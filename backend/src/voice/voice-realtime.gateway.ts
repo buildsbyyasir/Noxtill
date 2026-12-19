@@ -137,6 +137,7 @@ export class VoiceRealtimeGateway
     let initializing = false;
     let closed = false;
     let transitioning = false;
+    let providerAccountSid = '';
     let incomingTimestamp = 0;
     let lastCommittedAt = 0;
     let waitingForFirstAudio = false;
@@ -244,7 +245,12 @@ export class VoiceRealtimeGateway
           runtime.session.call.callSid,
           action,
         );
-        await updateLiveCall(this.config, runtime.session.call.callSid, xml);
+        await updateLiveCall(
+          this.config,
+          runtime.session.call.callSid,
+          xml,
+          providerAccountSid,
+        );
         await close();
       } catch {
         await fail('VOICE_STREAM_TRANSITION_FAILED');
@@ -491,6 +497,7 @@ export class VoiceRealtimeGateway
           if (initializing || runtime || !event.start)
             throw new Error('Duplicate start');
           initializing = true;
+          providerAccountSid = event.start.accountSid;
           runtime = await this.realtime.acceptStart(event.start);
           if (closed) {
             await this.realtime.finish(

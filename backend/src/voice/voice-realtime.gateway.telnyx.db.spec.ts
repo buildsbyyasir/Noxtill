@@ -144,8 +144,12 @@ describe('Voice websocket bridge over Telnyx TeXML streams (real MySQL, simulate
     const xml = await runtime.maybeConnect(
       '<Response><Record /></Response>',
       call.callSid,
+      'f5586561-8ff0-4291-a51b-c7dfe4139ff9',
     );
     expect(xml).toContain('bidirectionalMode="rtp"');
+    expect(xml).toContain(
+      'name="accountSid" value="f5586561-8ff0-4291-a51b-c7dfe4139ff9"',
+    );
     expect(xml).toContain('bidirectionalCodec="PCMU"');
     expect(xml).toContain(`name="callSid" value="${call.callSid}"`);
     const sessionId = xml.match(/name="sessionId" value="([^"]+)"/)![1];

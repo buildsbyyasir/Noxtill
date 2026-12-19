@@ -1892,14 +1892,24 @@ export class VoiceController {
     @Headers('x-twilio-signature') signature?: string,
   ) {
     this.verifySignature(req, signature);
-    const body = req.body as { CallSid: string; Digits?: string };
+    const body = req.body as {
+      CallSid: string;
+      Digits?: string;
+      AccountSid?: string;
+    };
     const xml = await this.voiceCall.handleRecordingConsent(
       body.CallSid,
       body.Digits ?? '',
     );
     res
       .type('text/xml')
-      .send(await this.realtimeVoice.maybeConnect(xml, body.CallSid));
+      .send(
+        await this.realtimeVoice.maybeConnect(
+          xml,
+          body.CallSid,
+          body.AccountSid,
+        ),
+      );
   }
 
   /** Caller keypad input resumes the exact published IVR snapshot pinned to this call. */
@@ -1912,7 +1922,11 @@ export class VoiceController {
     @Headers('x-twilio-signature') signature?: string,
   ) {
     this.verifySignature(req, signature);
-    const body = req.body as { CallSid: string; Digits?: string };
+    const body = req.body as {
+      CallSid: string;
+      Digits?: string;
+      AccountSid?: string;
+    };
     const nodeId =
       typeof req.query.nodeId === 'string' ? req.query.nodeId : undefined;
     const xml = await this.voiceCall.handleIvrInput(
@@ -1922,7 +1936,13 @@ export class VoiceController {
     );
     res
       .type('text/xml')
-      .send(await this.realtimeVoice.maybeConnect(xml, body.CallSid));
+      .send(
+        await this.realtimeVoice.maybeConnect(
+          xml,
+          body.CallSid,
+          body.AccountSid,
+        ),
+      );
   }
 
   /** Twilio's <Dial action> callback reports whether a human actually answered. */
@@ -2246,14 +2266,20 @@ export class VoiceController {
     @Headers('x-twilio-signature') signature?: string,
   ) {
     this.verifySignature(req, signature);
-    const body = req.body as { CallSid?: string };
+    const body = req.body as { CallSid?: string; AccountSid?: string };
     const xml = await this.voiceCall.handleOutboundAiAnswer(
       attemptId,
       body.CallSid ?? '',
     );
     res
       .type('text/xml')
-      .send(await this.realtimeVoice.maybeConnect(xml, body.CallSid ?? ''));
+      .send(
+        await this.realtimeVoice.maybeConnect(
+          xml,
+          body.CallSid ?? '',
+          body.AccountSid,
+        ),
+      );
   }
 
   @Public()

@@ -15,16 +15,18 @@ export function voiceStreamSecret(config: ConfigService): string | undefined {
 /**
  * Replace a live call's instructions with new XML. Twilio takes TwiML on its Calls resource;
  * Telnyx's TeXML API is the Twilio-compatible equivalent (Bearer key, `Texml` field, and the
- * Telnyx account id in place of the Twilio account SID).
+ * Telnyx account UUID in place of the Twilio account SID). Telnyx sends that UUID as AccountSid on
+ * every call webhook, so the caller passes it; TELNYX_ACCOUNT_ID is only a fallback.
  */
 export async function updateLiveCall(
   config: ConfigService,
   callSid: string,
   xml: string,
+  accountSid = '',
 ): Promise<void> {
   if (telephonyProvider(config) === 'telnyx') {
     await axios.post(
-      `${TELNYX_API_BASE}/texml/Accounts/${encodeURIComponent(config.get<string>('TELNYX_ACCOUNT_ID') ?? '')}/Calls/${encodeURIComponent(callSid)}`,
+      `${TELNYX_API_BASE}/texml/Accounts/${encodeURIComponent(accountSid || (config.get<string>('TELNYX_ACCOUNT_ID') ?? ''))}/Calls/${encodeURIComponent(callSid)}`,
       new URLSearchParams({ Texml: xml }).toString(),
       {
         headers: {
