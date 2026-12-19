@@ -142,7 +142,13 @@ const APP_SLUGS = [
 
 const PRIVATE_NO_STORE = "private, no-store";
 
+// Public files in /public can share a first path segment with an app route
+// (for example /marketing/hb/assets/logo.png under the "marketing" app slug).
+// A path that ends in a static-file extension is never an app page.
+const STATIC_FILE = /\.(?:png|jpe?g|webp|avif|gif|svg|ico|mp4|webm|woff2?|ttf|otf|css|js|map|json|txt|xml|pdf)$/i;
+
 function isAppRoute(pathname: string): boolean {
+  if (STATIC_FILE.test(pathname)) return false;
   return APP_SLUGS.some(
     (slug) => pathname === `/${slug}` || pathname.startsWith(`/${slug}/`),
   );
