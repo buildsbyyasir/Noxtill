@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   AiInsightCategory,
@@ -69,8 +69,14 @@ function impactThresholdStatus(
     : 'Below impact threshold';
 }
 
+/** What a customer sees when Business Brain can't answer. Plain words, no setup or vendor details. */
+export const BRAIN_AI_UNAVAILABLE_MESSAGE =
+  'Business Brain is not available right now. Please try again in a few minutes.';
+
 @Injectable()
 export class BusinessIntelligenceService {
+  private readonly logger = new Logger(BusinessIntelligenceService.name);
+
   constructor(
     private readonly tenantPrisma: TenantPrismaService,
     private readonly widgets: WidgetsService,
@@ -902,12 +908,17 @@ export class BusinessIntelligenceService {
         '';
     } catch (error) {
       if (error instanceof AppException) throw error;
-      const providerMessage = this.providerErrorMessage(error);
+      // Setup and provider details go to the server log for the team, never to the customer.
+      this.logger.warn(
+        `Business Brain AI call failed (${
+          isAiNotConfiguredError(error)
+            ? 'no AI provider configured'
+            : 'provider error'
+        }): ${this.providerErrorMessage(error)}`,
+      );
       throw new AppException(
         'BI_AI_UNAVAILABLE',
-        isAiNotConfiguredError(error)
-          ? 'Business Brain AI is not configured on this server. Configure an AI provider API key in the server environment.'
-          : `Business Brain could not get an answer from the AI provider: ${providerMessage}`,
+        BRAIN_AI_UNAVAILABLE_MESSAGE,
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
