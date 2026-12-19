@@ -116,7 +116,7 @@ export default function AiPromisePage() {
                   will never do — because your trust, data and control always come first.
                 </p>
 
-                <div className="mt-7 flex flex-nowrap items-center gap-2 sm:gap-3">
+                <div className="mt-7 flex flex-wrap items-center gap-x-2 gap-y-3 sm:gap-3">
                   <Link
                     href="#principles"
                     className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3.5 py-2.5 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover sm:gap-2 sm:px-6 sm:py-3.5 sm:text-[15px]"
