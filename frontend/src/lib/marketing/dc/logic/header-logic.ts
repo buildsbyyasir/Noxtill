@@ -108,9 +108,12 @@ export class HeaderLogic extends DcLogic<Props, State> {
     }
   }
   componentDidUpdate(prev: Props) {
+    // Lets page-level overlays (the chat launcher) step aside while the mobile menu is open.
+    document.documentElement.classList.toggle("nx-drawer-open", this.state.drawer);
     if (prev.previewMenu !== this.props.previewMenu) this.setState({ open: this.props.previewMenu && this.props.previewMenu !== "none" ? this.props.previewMenu : null });
   }
   componentWillUnmount() {
+    document.documentElement.classList.remove("nx-drawer-open");
     this.mq?.removeEventListener("change", this.onResize);
     window.removeEventListener("scroll", this.onScroll);
     document.removeEventListener("mousedown", this.onDown);
