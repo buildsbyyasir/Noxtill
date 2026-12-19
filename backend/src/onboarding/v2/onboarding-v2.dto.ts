@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsIn,
   IsObject,
   IsOptional,
@@ -24,6 +25,8 @@ export class DetailsDto {
   @IsOptional() @IsString() @MaxLength(8) businessCountry?: string;
   @IsOptional() @IsString() @MaxLength(10) dialCode?: string;
   @IsOptional() @IsString() @MaxLength(40) phoneRaw?: string;
+  /** Owner ticked the SMS opt-in shown under the phone field. */
+  @IsOptional() @IsBoolean() smsConsent?: boolean;
 }
 
 export class CategoryDto {
