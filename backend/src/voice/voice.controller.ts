@@ -70,7 +70,11 @@ import {
 } from './dto/voice-ai-agent.dto';
 import { CAPABILITIES } from '../common/capabilities/capabilities.constants';
 import { SubmitVoiceCallWrapUpDto } from './dto/voice-call-wrap-up.dto';
-import { verifyTwilioSignature } from '../common/webhooks/signature.util';
+import {
+  verifyTelnyxSignature,
+  verifyTwilioSignature,
+} from '../common/webhooks/signature.util';
+import { telephonyProvider } from '../common/telephony/telephony-provider';
 import { voiceWebhookRequestUrl } from './voice-webhook-url.util';
 import { VoiceCopilotService } from './voice-copilot.service';
 import { VoiceQualityService } from './voice-quality.service';
@@ -2378,6 +2382,25 @@ export class VoiceController {
   }
 
   private verifySignature(req: Request, signature: string | undefined) {
+    if (telephonyProvider(this.config) === 'telnyx') {
+      // Telnyx TeXML posts the same form fields as Twilio but signs the raw body with Ed25519.
+      const publicKey = this.config.get<string>('TELNYX_PUBLIC_KEY');
+      if (!publicKey) {
+        throw new ServiceUnavailableException(
+          'Voice webhook is not configured',
+        );
+      }
+      const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+      const timestamp = req.get('telnyx-timestamp');
+      const telnyxSignature = req.get('telnyx-signature-ed25519');
+      if (
+        !rawBody ||
+        !verifyTelnyxSignature(rawBody, timestamp, telnyxSignature, publicKey)
+      ) {
+        throw new ForbiddenException('Invalid signature');
+      }
+      return;
+    }
     const authToken = this.config.get<string>('TWILIO_AUTH_TOKEN');
     if (!authToken) {
       throw new ServiceUnavailableException('Voice webhook is not configured');

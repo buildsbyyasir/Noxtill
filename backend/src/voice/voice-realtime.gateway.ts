@@ -9,8 +9,12 @@ import { ConfigService } from '@nestjs/config';
 import { Server, IncomingMessage } from 'http';
 import { Duplex } from 'stream';
 import WebSocket, { WebSocketServer } from 'ws';
-import axios from 'axios';
-import { verifyTwilioSignature } from '../common/webhooks/signature.util';
+import {
+  safeEqual,
+  verifyTwilioSignature,
+} from '../common/webhooks/signature.util';
+import { telephonyProvider } from '../common/telephony/telephony-provider';
+import { updateLiveCall } from '../common/telephony/voice-rest';
 import { VoiceRealtimeService } from './voice-realtime.service';
 import {
   VoiceRealtimeToolsService,
@@ -22,15 +26,19 @@ import {
   VOICE_MEDIA_PATH,
   realtimeSessionUpdate,
   decodeVoiceSocketMessage,
+  SUPPORTED_REALTIME_MODELS,
+  telnyxStartToTwilio,
 } from './voice-realtime.protocol';
 import { GeminiLiveSocket } from './voice-gemini-live.adapter';
 import {
-  DEFAULT_OPENAI_REALTIME_MODEL,
   providerForModel,
   voiceLiveApiKey,
 } from './voice-live-provider.util';
 
-/** Server-only audio bridge. The Twilio signature and one-use call-bound token are both required. */
+/**
+ * Server-only audio bridge. Twilio streams need its signature and the one-use call-bound token;
+ * Telnyx streams need the token (plus the streaming auth token when one is configured).
+ */
 @Injectable()
 export class VoiceRealtimeGateway
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -47,6 +55,23 @@ export class VoiceRealtimeGateway
     head: Buffer,
   ) => {
     if (req.url?.replace(/\/$/, '') !== VOICE_MEDIA_PATH) return;
+    if (telephonyProvider(this.config) === 'telnyx') {
+      // Telnyx does not sign the WebSocket upgrade. The optional streaming auth token is checked
+      // when configured, and the one-use call-bound token in the start frame is always required.
+      const expected = this.config.get<string>('TELNYX_STREAM_AUTH_TOKEN');
+      const given = req.headers['x-telnyx-streaming-auth-token'];
+      if (
+        (expected &&
+          (typeof given !== 'string' || !safeEqual(given, expected))) ||
+        this.wss.clients.size >= 100
+      ) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, true));
+      return;
+    }
     const publicUrl = this.realtime.mediaUrl();
     const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
     const signature = req.headers['x-twilio-signature'];
@@ -103,7 +128,7 @@ export class VoiceRealtimeGateway
     );
   }
 
-  private connect(peer: WebSocket) {
+  private connect(peer: WebSocket, telnyx = false) {
     let runtime: Awaited<
       ReturnType<VoiceRealtimeService['acceptStart']>
     > | null = null;
@@ -164,6 +189,13 @@ export class VoiceRealtimeGateway
           void fail('VOICE_STREAM_BACKPRESSURE');
           return;
         }
+        // Telnyx frames carry no streamSid; everything else matches Twilio's shape.
+        if (telnyx && data && typeof data === 'object' && 'streamSid' in data) {
+          const { streamSid: _omit, ...rest } = data as Record<string, unknown>;
+          void _omit;
+          peer.send(JSON.stringify(rest));
+          return;
+        }
         peer.send(JSON.stringify(data));
       }
     };
@@ -212,18 +244,7 @@ export class VoiceRealtimeGateway
           runtime.session.call.callSid,
           action,
         );
-        await axios.post(
-          `https://api.twilio.com/2010-04-01/Accounts/${this.config.get<string>('TWILIO_ACCOUNT_SID')}/Calls/${runtime.session.call.callSid}.json`,
-          new URLSearchParams({ Twiml: xml }).toString(),
-          {
-            auth: {
-              username: this.config.get<string>('TWILIO_ACCOUNT_SID') ?? '',
-              password: this.config.get<string>('TWILIO_AUTH_TOKEN') ?? '',
-            },
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            timeout: 8000,
-          },
-        );
+        await updateLiveCall(this.config, runtime.session.call.callSid, xml);
         await close();
       } catch {
         await fail('VOICE_STREAM_TRANSITION_FAILED');
@@ -450,7 +471,16 @@ export class VoiceRealtimeGateway
     };
     peer.on('message', (raw) => {
       void (async () => {
-        const event = JSON.parse(decodeVoiceSocketMessage(raw)) as {
+        const parsed = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
+          string,
+          unknown
+        >;
+        if (telnyx && parsed.event === 'connected') return;
+        const event = (
+          telnyx && parsed.event === 'start'
+            ? { event: 'start', start: telnyxStartToTwilio(parsed) }
+            : parsed
+        ) as {
           event?: string;
           start?: Parameters<VoiceRealtimeService['acceptStart']>[0];
           media?: { timestamp?: string; payload?: string };
@@ -476,7 +506,7 @@ export class VoiceRealtimeGateway
           if (
             !apiKey ||
             (providerForModel(model) === 'openai' &&
-              model !== DEFAULT_OPENAI_REALTIME_MODEL)
+              !SUPPORTED_REALTIME_MODELS.has(model))
           ) {
             await fail('VOICE_REALTIME_NOT_CONFIGURED');
             return;
