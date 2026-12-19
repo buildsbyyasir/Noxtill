@@ -454,13 +454,41 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    res.redirect(
-      await this.social.callback(
-        provider,
-        { code, state, error },
-        requestMeta(req),
-      ),
+    return this.redirectProviderCallback(
+      provider,
+      { code, state, error },
+      req,
+      res,
     );
+  }
+
+  /** Older provider consoles registered `/auth/social/:provider/callback`. */
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('social/:provider/callback')
+  async legacyProviderCallback(
+    @Param('provider') provider: string,
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    return this.redirectProviderCallback(
+      provider,
+      { code, state, error },
+      req,
+      res,
+    );
+  }
+
+  private async redirectProviderCallback(
+    provider: string,
+    query: { code?: string; state?: string; error?: string },
+    req: Request,
+    res: Response,
+  ) {
+    res.redirect(await this.social.callback(provider, query, requestMeta(req)));
   }
 
   @Public()

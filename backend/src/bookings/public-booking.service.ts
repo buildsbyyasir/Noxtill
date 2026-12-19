@@ -83,6 +83,7 @@ export class PublicBookingService {
     });
     return {
       businessName: business.name,
+      currency: business.currency,
       branding: business.branding,
       welcomeText:
         settings?.welcomeText ?? DEFAULT_BOOKING_LINK_SETTINGS.welcomeText,

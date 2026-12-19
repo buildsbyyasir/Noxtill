@@ -8,7 +8,7 @@ import {
   createPublicBooking,
   type PublicService,
 } from "@/lib/public-booking-api";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { ApiError } from "@/lib/api-client";
 
 function nextDates(count: number): string[] {
@@ -26,11 +26,13 @@ type Step = 1 | 2 | 3;
 export function PublicBookingFlow({
   slug,
   businessName,
+  currency,
   welcomeText,
   brandColor,
 }: {
   slug: string;
   businessName: string;
+  currency: string;
   welcomeText?: string | null;
   brandColor?: string | null;
 }) {
@@ -161,7 +163,9 @@ export function PublicBookingFlow({
                     <span className="block text-sm font-medium text-[#1c231e]">{s.name}</span>
                     <span className="block text-xs text-[#a89f8b]">{s.durationMin ?? 30} min</span>
                   </span>
-                  <span className="text-sm font-bold text-[#0c4b3b]">${Number(s.sellingPrice)}</span>
+                  <span className="text-sm font-bold text-[#0c4b3b]">
+                    {formatCurrency(Number(s.sellingPrice), currency)}
+                  </span>
                 </button>
               ))}
             </div>

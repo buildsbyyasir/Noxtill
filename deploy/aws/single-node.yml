@@ -64,6 +64,13 @@ Resources:
               - Effect: Allow
                 Action: [ssm:GetParameter]
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/noxtill/production/smtp-password
+        - PolicyName: NoxtillResendSecretRead
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/noxtill/production/resend-api-key
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -118,11 +125,13 @@ Resources:
           test -s deploy/aws/smtp_password
           chown 1000:1000 deploy/aws/smtp_password
           chmod 400 deploy/aws/smtp_password
+          RESEND_API_KEY=$(aws ssm get-parameter --with-decryption --name /noxtill/production/resend-api-key --query Parameter.Value --output text)
+          test -n "$RESEND_API_KEY"
           MYSQL_PASSWORD=$(openssl rand -hex 24)
           MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
           JWT_SECRET=$(openssl rand -hex 32)
           JWT_REFRESH_SECRET=$(openssl rand -hex 32)
-          INTEGRATIONS_TOKEN_KEY=$(openssl rand -hex 32)
+          INTEGRATIONS_TOKEN_KEY=$(openssl rand -base64 32 | tr -d '\n')
           INTEGRATIONS_STATE_SECRET=$(openssl rand -hex 32)
           EMAIL_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)
           cat > deploy/aws/.env.production <<EOF
@@ -140,8 +149,10 @@ Resources:
           INTEGRATIONS_TOKEN_KEY=$INTEGRATIONS_TOKEN_KEY
           INTEGRATIONS_STATE_SECRET=$INTEGRATIONS_STATE_SECRET
           EMAIL_UNSUBSCRIBE_SECRET=$EMAIL_UNSUBSCRIBE_SECRET
-          EMAIL_TRANSPORT=smtp
+          EMAIL_TRANSPORT=resend
+          EMAIL_PROVIDER_KEY=$RESEND_API_KEY
           EMAIL_FROM_ADDRESS=contact@noxtill.com
+          AUTH_EMAIL_FROM_ADDRESS=Noxtill <contact@noxtill.com>
           SMTP_HOST=smtp.hostinger.com
           SMTP_PORT=465
           SMTP_USER=contact@noxtill.com
@@ -150,6 +161,7 @@ Resources:
           S3_REGION=${AWS::Region}
           FRONTEND_URL=https://noxtill.com
           BACKEND_URL=https://noxtill.com/api/v1
+          AUTH_OAUTH_CALLBACK_STYLE=legacy
           CORS_ALLOWLIST=https://noxtill.com,https://www.noxtill.com,https://noxill.zentraai.tech
           INTERNAL_BACKEND_URL=http://backend:5000/api/v1
           EOF

@@ -20,6 +20,15 @@ describe('TokenCipherService (BE-082)', () => {
     expect(service.encrypt(plaintext)).not.toBe(service.encrypt(plaintext));
   });
 
+  it('supports the legacy 64-character hex key format', () => {
+    const legacyKey = randomBytes(32);
+    const legacyService = new TokenCipherService(
+      new ConfigService({ INTEGRATIONS_TOKEN_KEY: legacyKey.toString('hex') }),
+    );
+    const encrypted = legacyService.encrypt('legacy production key');
+    expect(legacyService.decrypt(encrypted)).toBe('legacy production key');
+  });
+
   it('throws if the encryption key is not configured', () => {
     const unconfigured = new TokenCipherService(new ConfigService({}));
     expect(() => unconfigured.encrypt('x')).toThrow(
@@ -35,5 +44,14 @@ describe('TokenCipherService (BE-082)', () => {
       }),
     );
     expect(() => otherService.decrypt(encrypted)).toThrow();
+  });
+
+  it('rejects malformed keys with a configuration error', () => {
+    const malformed = new TokenCipherService(
+      new ConfigService({ INTEGRATIONS_TOKEN_KEY: 'not-a-key' }),
+    );
+    expect(() => malformed.encrypt('x')).toThrow(
+      'INTEGRATIONS_TOKEN_KEY must be 32-byte Base64 or 64-character hex',
+    );
   });
 });

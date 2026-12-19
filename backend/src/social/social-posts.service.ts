@@ -23,6 +23,7 @@ import {
   SocialPostStatus,
   SocialPostTargetStatus,
 } from '@prisma/client';
+import { describeMetaGraphError } from '../common/utils/meta-graph-error.util';
 
 const RETRY_OPTS = {
   attempts: 3,
@@ -297,7 +298,13 @@ export class SocialPostsService {
         const connector = this.connectors.get(target.platform);
         const result = await connector.publish(
           tokens,
-          { caption: post.caption, mediaUrls },
+          {
+            caption: post.caption,
+            mediaUrls,
+            mediaTypes: mediaKeys.map((key) =>
+              /\.(mp4|quicktime|mov|m4v|webm)$/i.test(key) ? 'video' : 'image',
+            ),
+          },
           (account?.meta as Record<string, unknown>) ?? {},
         );
 
@@ -316,7 +323,7 @@ export class SocialPostsService {
           where: { id: target.id },
           data: {
             status: SocialPostTargetStatus.failed,
-            errorMessage: (error as Error).message,
+            errorMessage: describeMetaGraphError(error).slice(0, 180),
           },
         });
         anyFailure = true;

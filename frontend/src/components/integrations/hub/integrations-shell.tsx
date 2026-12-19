@@ -126,11 +126,18 @@ function useReturnParams() {
   const params = useSearchParams();
   const refresh = useRefreshHub();
   const { data } = useHubOverview();
-  const { notify, openDrawer } = useIntegrations();
+  const { notify, openDrawer, openPanel } = useIntegrations();
 
   const connected = params.get("connected");
   const failed = params.get("error");
   const open = params.get("provider");
+  const startWhatsApp = pathname === "/integrations" && params.get("whatsapp_setup") === "1";
+
+  useEffect(() => {
+    if (!startWhatsApp) return;
+    openPanel({ type: "connect", key: "whatsapp" });
+    router.replace(pathname, { scroll: false });
+  }, [openPanel, pathname, router, startWhatsApp]);
 
   useEffect(() => {
     if (!connected && !failed) return;

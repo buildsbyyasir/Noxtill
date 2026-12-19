@@ -7,6 +7,7 @@ import { ConnectorRegistry } from '../connector-registry';
 import { AudienceContact, CatalogProductInput } from '../connector.interface';
 import { SyncLogService } from './sync-log.service';
 import { IntegrationProvider, Prisma } from '@prisma/client';
+import { describeMetaGraphError } from '../../common/utils/meta-graph-error.util';
 
 export const PAYMENT_PROVIDERS: IntegrationProvider[] = [
   IntegrationProvider.stripe,
@@ -350,13 +351,96 @@ export class CapabilitySyncService {
     }
   }
 
+  /**
+   * Sends active products with a SKU to the business's Meta product catalog (Facebook and
+   * Instagram Shops, catalog ads) through the connected Meta Ads account.
+   */
+  async syncMetaCatalog(businessId: string): Promise<CapabilitySyncResult> {
+    const provider = IntegrationProvider.meta_ads;
+    const startedAt = Date.now();
+    const integration = await this.runs.requireRunnable(businessId, provider);
+    const connector = this.connectors.get(provider);
+    const tokens = await this.integrations.getTokens(businessId, provider);
+    if (!tokens || !connector.pushProducts) {
+      throw new AppException(
+        'INTEGRATION_NOT_READY',
+        'Meta cannot receive products right now',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    try {
+      const [business, listing, products] = await Promise.all([
+        this.prisma.business.findUniqueOrThrow({
+          where: { id: businessId },
+          select: { currency: true, name: true },
+        }),
+        this.prisma.masterListing.findFirst({
+          where: { businessId },
+          select: { website: true },
+        }),
+        this.prisma.product.findMany({
+          where: {
+            businessId,
+            active: true,
+            kind: 'product',
+            sku: { not: null },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: MERCHANT_BATCH,
+        }),
+      ]);
+      const website = listing?.website?.trim();
+      if (!website) {
+        throw new Error(
+          'Add your website in Business Listings first — Meta needs a link for every product',
+        );
+      }
+      const inputs: CatalogProductInput[] = [];
+      for (const p of products) {
+        inputs.push({
+          sku: p.sku as string,
+          title: p.name,
+          price: Number(p.sellingPrice),
+          currency: business.currency,
+          link: website,
+          imageLink: p.photoKey
+            ? await this.s3.getSignedDownloadUrl(p.photoKey)
+            : undefined,
+          inStock: p.stockQty > 0,
+        });
+      }
+      const meta = (integration.meta as Record<string, unknown>) ?? {};
+      const result = await connector.pushProducts(
+        tokens,
+        { catalogName: `${business.name} products`, ...meta },
+        inputs,
+      );
+      const message = `Sent ${result.pushed} product(s) to your Meta catalog${result.failed ? `, ${result.failed} not sent` : ''}${result.errors[0] ? ` — ${result.errors[0]}` : ''}`;
+      await this.runs.record(businessId, provider, {
+        startedAt,
+        success: result.failed === 0,
+        processed: result.pushed,
+        failed: result.failed,
+        message,
+      });
+      return {
+        provider,
+        processed: result.pushed,
+        failed: result.failed,
+        message,
+      };
+    } catch (error) {
+      return this.failed(businessId, provider, startedAt, error);
+    }
+  }
+
   private async failed(
     businessId: string,
     provider: IntegrationProvider,
     startedAt: number,
     error: unknown,
   ): Promise<CapabilitySyncResult> {
-    const message = (error as Error).message;
+    const message = describeMetaGraphError(error);
     this.logger.warn(`Sync failed for provider=${provider}: ${message}`);
     await this.runs.record(businessId, provider, {
       startedAt,

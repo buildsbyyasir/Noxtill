@@ -65,6 +65,6 @@ import { AiModule } from '../ai/ai.module';
     AdStatsSyncScheduler,
     AdStatsSyncProcessor,
   ],
-  exports: [AdCampaignsService, AdStatsSyncProcessor],
+  exports: [AdCampaignsService, AdStatsSyncProcessor, AdLeadsService],
 })
 export class AdsModule {}

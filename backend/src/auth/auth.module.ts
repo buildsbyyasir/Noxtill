@@ -15,6 +15,7 @@ import { MfaService } from './mfa/mfa.service';
 import { PasswordService } from './security/password.service';
 import { AuthRateLimitService } from './security/auth-rate-limit.service';
 import { TurnstileService } from './security/turnstile.service';
+import { AdminDirectController } from './admin-direct.controller';
 
 /**
  * Authentication (auth security spec v1.0). Sessions are opaque HttpOnly-cookie tokens resolved by
@@ -23,7 +24,12 @@ import { TurnstileService } from './security/turnstile.service';
  */
 @Module({
   imports: [JwtModule.register({})],
-  controllers: [AuthController, SessionsController, PasskeysController],
+  controllers: [
+    AuthController,
+    SessionsController,
+    PasskeysController,
+    AdminDirectController,
+  ],
   providers: [
     AuthService,
     SessionsService,

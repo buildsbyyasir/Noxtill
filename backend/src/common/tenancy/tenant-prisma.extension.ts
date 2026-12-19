@@ -1,6 +1,40 @@
+import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
-import { CLS_KEY_BUSINESS_ID, TENANT_SCOPED_MODELS } from './tenant.constants';
+import {
+  CLS_KEY_BUSINESS_ID,
+  CLS_KEY_PLATFORM_SCOPE,
+  TENANT_SCOPED_MODELS,
+} from './tenant.constants';
+
+const logger = new Logger('TenantScoping');
+const warnedUnscoped = new Set<string>();
+
+/**
+ * ATLAS-003: a tenant-scoped query with no business bound used to run silently
+ * unscoped. Now it throws when TENANCY_STRICT=true (tests, CI, staging) and
+ * logs one warning per model.operation in production, with the caller, so
+ * every remaining unbound path can be found and fixed. Deliberate
+ * platform-wide code wraps itself in runAsPlatform().
+ */
+function onUnscoped(model: string, operation: string): void {
+  const key = `${model}.${operation}`;
+  if (process.env.TENANCY_STRICT === 'true') {
+    throw new Error(
+      `Tenant scope missing: ${key} ran with no business bound (ATLAS-003)`,
+    );
+  }
+  if (warnedUnscoped.has(key)) return;
+  warnedUnscoped.add(key);
+  const caller = (new Error().stack ?? '')
+    .split('\n')
+    .filter((l) => l.includes('/src/') || l.includes('/dist/'))
+    .filter((l) => !l.includes('tenant-prisma.extension'))
+    .slice(0, 3)
+    .map((l) => l.trim())
+    .join(' | ');
+  logger.warn(`Unscoped tenant query ${key} (no business bound) at ${caller}`);
+}
 
 type Scoped = Record<string, unknown>;
 
@@ -50,6 +84,9 @@ export function tenantScopingExtension(cls: ClsService) {
 
           const businessId = cls.get<string>(CLS_KEY_BUSINESS_ID);
           if (!businessId) {
+            if (!cls.get<boolean>(CLS_KEY_PLATFORM_SCOPE)) {
+              onUnscoped(model, operation);
+            }
             return query(args);
           }
 

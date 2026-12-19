@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNxPortalTarget } from "@/hooks/use-nx-portal-target";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, CheckCircle2, PackageX, AlertTriangle, Wallet2, MoreVertical, Pencil, Trash2, LayoutGrid, List as ListIcon } from "lucide-react";
 import { useSession } from "@/lib/session";
@@ -43,6 +45,7 @@ function KpiCard({ icon, tint, color, label, value, note }: { icon: React.ReactN
 
 export function AllProductsView() {
   const session = useSession();
+  const portalTarget = useNxPortalTarget();
   const isOwner = session.user.role === "owner";
   const queryClient = useQueryClient();
   const query = useProductsSearchStore((s) => s.query);
@@ -56,6 +59,9 @@ export function AllProductsView() {
   const [view, setView] = useState<ViewMode>("table");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
@@ -143,6 +149,54 @@ export function AllProductsView() {
   }
 
   const showEmpty = products && filtered.length === 0;
+
+  useLayoutEffect(() => {
+    const anchor = menuAnchorRef.current;
+    const menu = menuRef.current;
+    if (!menuOpenId || !anchor || !menu) return;
+
+    const anchorRect = anchor.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const gap = 8;
+    const top =
+      anchorRect.bottom + menuRect.height + gap <= window.innerHeight
+        ? anchorRect.bottom + gap
+        : Math.max(gap, anchorRect.top - menuRect.height - gap);
+    const left = Math.max(
+      gap,
+      Math.min(anchorRect.right - menuRect.width, window.innerWidth - menuRect.width - gap),
+    );
+
+    setMenuPosition((current) =>
+      current?.top === top && current.left === left ? current : { top, left },
+    );
+  }, [menuOpenId]);
+
+  useEffect(() => {
+    if (!menuOpenId) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || menuAnchorRef.current?.contains(target)) return;
+      setMenuOpenId(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpenId(null);
+    };
+    const onScroll = () => setMenuOpenId(null);
+
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [menuOpenId]);
 
   return (
     <main className="flex flex-col gap-[15px] px-[22px] pb-[26px] pt-4">
@@ -296,15 +350,45 @@ export function AllProductsView() {
                           <span className="absolute top-0.5 h-[17px] w-[17px] rounded-full bg-white transition-all" style={{ left: p.active ? 19 : 2 }} />
                         </button>
                       </td>
-                      <td className="relative p-[11px_17px] text-end">
-                        <button type="button" onClick={() => setMenuOpenId(menuOpenId === p.id ? null : p.id)} aria-label={`Actions for ${p.name}`} className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[9px]" style={{ border: "1px solid var(--app-border)", color: "var(--app-text-faint)" }}>
+                      <td className="p-[11px_17px] text-end">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            if (menuOpenId === p.id) {
+                              setMenuOpenId(null);
+                              return;
+                            }
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            menuAnchorRef.current = event.currentTarget;
+                            setMenuPosition({ top: rect.bottom + 8, left: Math.max(8, rect.right - 150) });
+                            setMenuOpenId(p.id);
+                          }}
+                          aria-label={`Actions for ${p.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpenId === p.id}
+                          className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[9px]"
+                          style={{ border: "1px solid var(--app-border)", color: "var(--app-text-faint)" }}
+                        >
                           <MoreVertical className="h-4 w-4" aria-hidden />
                         </button>
-                        {menuOpenId === p.id && (
-                          <div className="absolute right-[17px] top-11 z-20 w-[150px] rounded-[11px] p-[5px] text-start" style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", boxShadow: "0 14px 34px rgba(16,24,40,.16)" }}>
+                        {menuOpenId === p.id && menuPosition && portalTarget && createPortal(
+                          <div
+                            ref={menuRef}
+                            role="menu"
+                            className="z-[1000] w-[150px] rounded-[11px] p-[5px] text-start"
+                            style={{
+                              position: "fixed",
+                              top: menuPosition.top,
+                              left: menuPosition.left,
+                              background: "var(--app-surface)",
+                              border: "1px solid var(--app-border)",
+                              boxShadow: "0 14px 34px rgba(16,24,40,.16)",
+                            }}
+                          >
                             <button type="button" onClick={() => { setEditing(p); setMenuOpenId(null); }} className="flex w-full items-center gap-2 rounded-[8px] p-[9px_10px] text-start text-[12px] font-semibold" style={{ color: "var(--app-text-muted)" }}><Pencil className="h-3.5 w-3.5" aria-hidden /> Edit</button>
                             <button type="button" onClick={() => { setDeleting(p); setMenuOpenId(null); }} className="flex w-full items-center gap-2 rounded-[8px] p-[9px_10px] text-start text-[12px] font-semibold" style={{ color: "var(--app-danger-strong)" }}><Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete</button>
-                          </div>
+                          </div>,
+                          portalTarget,
                         )}
                       </td>
                     </tr>

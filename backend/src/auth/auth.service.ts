@@ -685,6 +685,28 @@ export class AuthService {
     throw new UnauthorizedException('No business associated with this account');
   }
 
+  /** Owner-only direct admin entry (admin-direct.controller.ts). No password/MFA step: the caller already proved the signed admin pass. */
+  async adminDirectSignIn(userId: string, meta: RequestMeta) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    const businessUser = await this.resolveActiveBusinessUser(user.id);
+    await this.securityEvents?.record({
+      identifier: user.email ?? user.phone ?? null,
+      ipAddress: meta.ipAddress ?? null,
+      userAgent: meta.userAgent ?? null,
+      type: 'login_success',
+      userId: user.id,
+      businessId: businessUser.businessId,
+      metadata: { method: 'admin_direct' },
+    });
+    return this.issueSession(user.id, businessUser, meta, {
+      shared: false,
+      method: 'admin_direct' as LoginMethod,
+      mfaSetupRequired: false,
+    });
+  }
+
   private async claimsFor(bu: {
     businessId: string;
     role: Role;

@@ -28,6 +28,7 @@ function lucideSvg(nodes: LucideNode[]): ReactNode {
  */
 
 export type DcNode = string | [tag: string, attrs: Record<string, string>, kids: DcNode[]];
+type DcElementNode = [tag: string, attrs: Record<string, string>, kids: DcNode[]];
 export type DcVals = Record<string, unknown>;
 export type DcPageData = {
   tree: DcNode[];
@@ -42,6 +43,18 @@ export type DcContext = {
   /** Swap a design node for a component (e.g. a placeholder form made real); undefined = render as-is. */
   replace?: (node: Exclude<DcNode, string>, key: string | number) => ReactNode | undefined;
 };
+
+function isElementNode(node: unknown): node is DcElementNode {
+  return (
+    Array.isArray(node) &&
+    node.length === 3 &&
+    typeof node[0] === "string" &&
+    node[1] !== null &&
+    typeof node[1] === "object" &&
+    !Array.isArray(node[1]) &&
+    Array.isArray(node[2])
+  );
+}
 
 // ── expressions (support.js expr.ts) ──────────────────────────────────────
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*/;
@@ -324,6 +337,16 @@ function renderNode(node: DcNode, vals: DcVals, ctx: DcContext, key: string | nu
   if (Array.isArray(nodeArr) && nodeArr.length === 1 && typeof nodeArr[0] === "string") {
     return nodeArr[0] as string;
   }
+  // Some converted design trees group inline siblings in nested arrays. Render those as
+  // fragments instead of interpreting the first text child as an HTML tag.
+  if (!isElementNode(node)) {
+    return createElement(
+      Fragment,
+      { key },
+      ...((node as unknown as DcNode[]).map((child, i) => renderNode(child, vals, ctx, i))),
+    );
+  }
+
   const [tag, attrsRaw, kidsRaw] = node;
   const attrs = attrsRaw || {};
   const kids = Array.isArray(kidsRaw) ? kidsRaw : [];

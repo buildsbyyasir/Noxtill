@@ -534,6 +534,11 @@ enum IntegrationStatus {
   needs_attention
 }
 
+enum WhatsappConnectionMode {
+  coexistence
+  standard_cloud_api
+}
+
 enum EmailEventType {
   sent
   delivered
@@ -824,6 +829,7 @@ model Business {
   auditLogs                     AuditLog[]
   importBatches                 ImportBatch[]
   integrations                  Integration[]
+  whatsappSignupSessions       WhatsappSignupSession[]
   adCampaigns                   AdCampaign[]
   emailCampaigns                EmailCampaign[]
   productFeedItems              ProductFeedItem[]
@@ -1167,6 +1173,7 @@ model User {
   authIdentities                AuthIdentity[]
   passkeyCredentials            PasskeyCredential[]
   knownDevices                  KnownDevice[]
+  whatsappSignupSessions       WhatsappSignupSession[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -4956,6 +4963,28 @@ model Integration {
 
   @@unique([businessId, provider])
   @@map("integrations")
+}
+
+/// Short-lived, tenant-bound state for Meta Embedded Signup. Only a hash of the browser nonce is
+/// stored; the Meta authorization code is exchanged immediately and is never persisted.
+model WhatsappSignupSession {
+  id                 String                 @id @default(uuid())
+  businessId         String                 @map("business_id")
+  business           Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  initiatedByUserId  String                 @map("initiated_by_user_id")
+  initiatedBy        User                   @relation(fields: [initiatedByUserId], references: [id], onDelete: Cascade)
+  connectionMode     WhatsappConnectionMode @map("connection_mode")
+  nonceHash          String                 @map("nonce_hash") @db.VarChar(64)
+  status             String                 @default("pending") @db.VarChar(24)
+  failureCode        String?                @map("failure_code") @db.VarChar(64)
+  expiresAt          DateTime               @map("expires_at")
+  completedAt        DateTime?              @map("completed_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+
+  @@index([businessId, status, expiresAt])
+  @@index([initiatedByUserId, createdAt])
+  @@map("whatsapp_signup_sessions")
 }
 
 /// Connection Detail depth fix (UPD-BE-132) — a real, generic sync-activity log across Accounting

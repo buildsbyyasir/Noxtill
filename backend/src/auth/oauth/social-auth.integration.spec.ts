@@ -145,9 +145,7 @@ describe('Social sign-in (integration)', () => {
     );
     expect(off.providers()).toEqual({
       google: false,
-      microsoft: !!(
-        process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET
-      ),
+      microsoft: false,
       facebook: false,
       passkeys: false,
     });

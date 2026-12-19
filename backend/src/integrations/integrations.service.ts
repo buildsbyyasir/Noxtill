@@ -207,13 +207,39 @@ export class IntegrationsService {
     // Fetched before revoking so a real revoke call (QuickBooks, Xero) has a token to send —
     // most connectors ignore this argument entirely (their `disconnect()` is a documented no-op).
     const tokens = await this.getTokens(businessId, provider);
-    await connector
-      .disconnect(tokens ?? undefined)
-      .catch((error: Error) =>
+    try {
+      await connector.disconnect(tokens ?? undefined);
+    } catch (error) {
+      if (provider === IntegrationProvider.whatsapp) {
+        await this.tenantPrisma.client.integration.updateMany({
+          where: { businessId, provider },
+          data: { status: IntegrationStatus.needs_attention },
+        });
+        try {
+          await this.audit?.record({
+            businessId,
+            key: provider,
+            action: 'whatsapp.disconnect_failed',
+            actorUserId,
+          });
+        } catch {
+          this.logger.warn(
+            'WhatsApp disconnect failure could not be written to the audit log.',
+          );
+        }
         this.logger.warn(
-          `disconnect() failed for provider=${provider}: ${error.message}`,
-        ),
+          'WhatsApp could not be unsubscribed from Meta; credentials were retained for retry.',
+        );
+        throw new AppException(
+          'WHATSAPP_DISCONNECT_FAILED',
+          'Meta could not remove Noxtill’s webhook subscription. The connection credentials were retained so an owner or admin can retry disconnecting.',
+          HttpStatus.BAD_GATEWAY,
+        );
+      }
+      this.logger.warn(
+        `disconnect() failed for provider=${provider}: ${(error as Error).message}`,
       );
+    }
     await this.tenantPrisma.client.integration.updateMany({
       where: { businessId, provider },
       data: {

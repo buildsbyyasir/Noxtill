@@ -232,7 +232,9 @@ const nextConfig: NextConfig = {
     const backendUrl =
       process.env.INTERNAL_BACKEND_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
-      "http://127.0.0.1:5000";
+      // Local backend/.env uses PORT=5001. On macOS, port 5000 is commonly
+      // occupied by ControlCenter and returns a misleading 403 Forbidden.
+      "http://127.0.0.1:5001";
 
     // Normalize backend base URL by stripping trailing /api or /api/v1 if present
     const cleanBackendUrl = backendUrl.replace(/\/api(\/v1)?\/?$/, "");

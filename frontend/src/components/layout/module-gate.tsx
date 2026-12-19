@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { ApiError } from "@/lib/api-client";
 import { BUSINESS_MODULES_QUERY_KEY, fetchBusinessModules } from "@/lib/business-modules-api";
 import { navItemForPath, NAV_ITEMS } from "@/lib/nav-items";
 import { useSession } from "@/lib/session";
@@ -15,15 +16,24 @@ const ALWAYS_REACHABLE = ["/assistant/help"];
 const ALL_OPTIONAL_MODULES = new Set(NAV_ITEMS.map((item) => item.key).filter((key) => key !== "dashboard"));
 
 export function useBusinessModulesQuery() {
-  return useQuery({ queryKey: BUSINESS_MODULES_QUERY_KEY, queryFn: fetchBusinessModules, staleTime: 60_000 });
+  return useQuery({
+    queryKey: BUSINESS_MODULES_QUERY_KEY,
+    queryFn: fetchBusinessModules,
+    staleTime: 60_000,
+    retry: (failureCount, error) => {
+      if (error instanceof ApiError) return (error.status === 429 || error.status >= 500) && failureCount < 3;
+      return failureCount < 3;
+    },
+    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 3_000),
+  });
 }
 
 /** Fail closed while module access is unknown; legacy businesses resolve to all-on from the API. */
 export function useDisabledModules(): ReadonlySet<string> {
   const query = useBusinessModulesQuery();
   return useMemo(
-    () => new Set(query.isError ? ALL_OPTIONAL_MODULES : query.data?.disabled ?? ALL_OPTIONAL_MODULES),
-    [query.data, query.isError],
+    () => new Set(query.data?.disabled ?? ALL_OPTIONAL_MODULES),
+    [query.data],
   );
 }
 
@@ -37,10 +47,10 @@ export function ModuleGate({ children }: { children: ReactNode }) {
   const reachable = ALWAYS_REACHABLE.some((href) => pathname === href || pathname.startsWith(`${href}/`));
   if (!item || reachable || item.key === "dashboard") return <>{children}</>;
 
-  if (modulesQuery.isPending) {
+  if (modulesQuery.isPending && !modulesQuery.data) {
     return <div className="p-6 text-sm" role="status" style={{ color: "var(--app-text-muted)" }}>Checking module access…</div>;
   }
-  if (modulesQuery.isError || !modulesQuery.data) {
+  if (!modulesQuery.data) {
     return (
       <div className="flex min-h-full items-center justify-center p-6" style={{ color: "var(--app-text)" }}>
         <div className="max-w-md rounded-2xl border p-6 text-center" style={{ borderColor: "var(--app-border)", background: "var(--app-surface)" }}>

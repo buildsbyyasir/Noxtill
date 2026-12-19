@@ -41,7 +41,7 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
               `Data flows ${dir} between Noxtill and ${card.name}`,
               `It feeds ${card.modules.join(", ")}`,
               card.attention.length ? `Attention: ${card.attention.map((a) => a.text.toLowerCase()).join("; ")}` : card.token.state === "not_applicable" ? "This connection has no expiring token" : "Authentication is valid",
-              "Disconnecting stops the sync but never deletes data already imported",
+              card.key === "whatsapp" ? "Disconnecting removes Noxtill’s Meta webhook subscription; existing inbox data is kept" : "Disconnecting stops the sync but never deletes data already imported",
             ],
             note: truthNote(card),
           }
@@ -56,6 +56,18 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
             note: card.setupRequired ? "This server does not have the platform credentials for this provider configured yet, so connecting is not possible until the platform owner adds them." : truthNote(card),
           };
     case "Health":
+      if (card.key === "whatsapp") {
+        return {
+          title: "WhatsApp connection checks",
+          bullets: [
+            "The health check verifies the Meta token, WABA, selected phone number and webhook subscription",
+            "Meta webhook events keep account, template and phone-quality details current",
+            "A failed check marks the connection for attention; recheck it after resolving the Meta issue",
+            "The messaging limit is shown only when Meta returns it",
+          ],
+          note: "A successful check verifies account access and webhook wiring; it does not send a test message.",
+        };
+      }
       return {
         title: "Why two sync timestamps",
         bullets: [
@@ -67,6 +79,17 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
         note: "Noxtill does not show a green health badge it cannot verify from real connection data.",
       };
     case "Sync activity":
+      if (card.key === "whatsapp") {
+        return {
+          title: "Outbound message activity",
+          bullets: [
+            "Counts cover messages Noxtill submitted through this business number in the last 14 days",
+            "A successful send means Meta accepted the request; delivery and read updates arrive separately",
+            "Inbound customer messages go to Unified Inbox and are not counted in this outbound log",
+          ],
+          note: "Only messages sent through this business’s connected number appear in this log.",
+        };
+      }
       return {
         title: "What these numbers are",
         bullets: [
@@ -78,6 +101,17 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
         note: "Nothing is silently dropped. A record that did not sync is counted as failed, not as synced.",
       };
     case "Sync log":
+      if (card.key === "whatsapp") {
+        return {
+          title: "Outbound message log",
+          bullets: [
+            "Each entry records when Meta accepted or rejected an outbound message request",
+            "A successful entry confirms acceptance by Meta, not delivery to the recipient",
+            "Delivery status and failures reported later by Meta appear on the message itself",
+          ],
+          note: "This list shows the 30 most recent outbound attempts from the last 14 days.",
+        };
+      }
       return {
         title: "Every entry records",
         bullets: [
@@ -103,7 +137,7 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
         bullets: [
           "The access listed is exactly what the connector asks the provider for when you authorise",
           "The provider shows you these permissions before you approve them",
-          "Disconnecting in Noxtill stops the sync immediately",
+          card.key === "whatsapp" ? "Disconnecting removes Noxtill’s Meta subscription and stops new WhatsApp traffic" : "Disconnecting in Noxtill stops the sync immediately",
           "You can also remove Noxtill’s access from the provider’s own settings",
         ],
         note: "Noxtill stores the access token encrypted and never shows it in the interface or in any log.",
@@ -124,7 +158,7 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
         title: "How a failure is reported",
         bullets: [
           "What failed, when, what the provider returned, and how many records were affected",
-          card.attention.some((a) => a.code === "auth_failed" || a.code === "auth_expired") ? "Authorisation has to be renewed — reconnect the account" : "A failed sync is tried again the next time a sync runs, and every attempt is logged",
+          card.attention.some((a) => a.code === "auth_failed" || a.code === "auth_expired") ? "Authorisation has to be renewed — reconnect the account" : card.key === "whatsapp" ? "A rejected send is recorded on the message; a later Meta delivery failure updates its status separately" : "A failed sync is tried again the next time a sync runs, and every attempt is logged",
           "A conflict is not a failure — it is a decision waiting for you",
         ],
         note: "An error keeps its reason so it is diagnosable rather than merely visible.",
@@ -134,7 +168,7 @@ function bulletsFor(section: DrawerSection, card: HubProvider, d: HubConnectionD
         title: "Every sensitive action is recorded",
         bullets: [
           "Who connected or disconnected, and when",
-          "Who paused or resumed syncing, and who ran a sync",
+          card.key === "whatsapp" ? "Who paused or resumed sending, and who checked the connection" : "Who paused or resumed syncing, and who ran a sync",
           "Who changed a mapping, a source of truth, or resolved a conflict",
           "Each entry stores the actor, timestamp and integration",
         ],
@@ -151,12 +185,18 @@ function statusTone(status: string): Tone {
   return status === "Mapped" ? "green" : status === "Conflict" ? "red" : status === "Needs review" ? "amber" : "neutral";
 }
 
-function LogRow({ e, i }: { e: HubConnectionDetail["syncLog"][number]; i: number }) {
+function LogRow({ e, i, whatsapp = false }: { e: HubConnectionDetail["syncLog"][number]; i: number; whatsapp?: boolean }) {
   return (
     <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "11px 13px", borderTop: i === 0 ? "none" : `1px solid ${R.divider}`, background: i % 2 ? "#FCFCFD" : "#fff" }}>
       <div style={{ fontSize: 12, color: R.muted, fontWeight: 600, flex: "0 0 34%" }}>{timeStamp(e.at)}</div>
       <div style={{ fontSize: 12.5, fontWeight: 700, textAlign: "right", flex: 1, color: e.success ? "#15803D" : "#B42318", textWrap: "pretty" }}>
-        {e.success ? `${e.records} record${e.records === 1 ? "" : "s"} · completed` : `${e.failed || 0} failed`}
+        {whatsapp
+          ? e.success
+            ? "Accepted by Meta"
+            : "Send failed"
+          : e.success
+            ? `${e.records} record${e.records === 1 ? "" : "s"} · completed`
+            : `${e.failed || 0} failed`}
         {e.durationMs !== null ? ` · ${(e.durationMs / 1000).toFixed(1)}s` : ""}
         {e.message ? <div style={{ fontWeight: 500, color: R.muted, fontSize: 11.5, marginTop: 2 }}>{e.message}</div> : null}
       </div>
@@ -180,7 +220,7 @@ function SectionBody({ d, section }: { d: HubConnectionDetail; section: DrawerSe
   if (section === "Errors") rows = d.errors.rows;
 
   if (section === "Sync log") {
-    custom = d.syncLog.length ? d.syncLog.map((e, i) => <LogRow key={`${e.at}-${i}`} e={e} i={i} />) : <Rows rows={[{ label: "Sync log", value: connected ? "No syncs in the last 14 days" : "Empty", tone: "muted" }]} />;
+    custom = d.syncLog.length ? d.syncLog.map((e, i) => <LogRow key={`${e.at}-${i}`} e={e} i={i} whatsapp={card.key === "whatsapp"} />) : <Rows rows={[{ label: card.key === "whatsapp" ? "Outbound message log" : "Sync log", value: connected ? card.key === "whatsapp" ? "No outbound messages in the last 14 days" : "No syncs in the last 14 days" : "Empty", tone: "muted" }]} />;
   }
   if (section === "Audit") {
     custom = d.audit.length ? (
@@ -232,8 +272,8 @@ function SectionBody({ d, section }: { d: HubConnectionDetail; section: DrawerSe
       ) : (
         <div style={{ flex: "0 0 auto", border: `1px solid ${R.border}`, borderRadius: 12, overflow: "hidden" }}>
           <div style={{ padding: "11px 13px", background: "#FAFBFC", borderBottom: `1px solid ${R.divider}`, display: "flex", alignItems: "center", gap: 9 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: R.label }}>{section}</div>
-            <div style={{ marginLeft: "auto", fontSize: 10.5, color: R.faint }}>{SECTION_LINEAGE[section](connected)}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: R.label }}>{card.key === "whatsapp" && section === "Sync activity" ? "Message activity" : card.key === "whatsapp" && section === "Sync log" ? "Message log" : section}</div>
+            <div style={{ marginLeft: "auto", fontSize: 10.5, color: R.faint }}>{card.key === "whatsapp" && section === "Sync log" ? "Last 14 days" : SECTION_LINEAGE[section](connected)}</div>
           </div>
           {custom ?? <Rows rows={rows.map((r) => ({ label: r.label, value: r.value, tone: toneOf(r.tone) }))} />}
         </div>
@@ -242,7 +282,7 @@ function SectionBody({ d, section }: { d: HubConnectionDetail; section: DrawerSe
         <div style={{ flex: "0 0 auto", border: `1px solid ${R.border}`, borderRadius: 12, overflow: "hidden" }}>
           <div style={{ padding: "11px 13px", background: "#FAFBFC", borderBottom: `1px solid ${R.divider}`, fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: R.label }}>Failed attempts</div>
           {d.errors.log.map((e, i) => (
-            <LogRow key={`${e.at}-${i}`} e={e} i={i} />
+            <LogRow key={`${e.at}-${i}`} e={e} i={i} whatsapp={card.key === "whatsapp"} />
           ))}
         </div>
       ) : null}
@@ -256,7 +296,7 @@ export function ConnectionDrawer() {
   const { drawer, closeOverlays, setDrawerSection, openPanel, notify } = useIntegrations();
   const overview = useHubOverview();
   const router = useRouter();
-  const { startConnect, syncNow, pause, resume, disconnect } = useHubActions();
+  const { startConnect, syncNow, pause, resume, disconnect, checkWhatsApp } = useHubActions();
   const key = drawer?.key ?? null;
   const detail = useQuery({ queryKey: HUB_KEYS.connection(key ?? ""), queryFn: () => fetchConnectionDetail(key as string), enabled: !!key });
   if (!drawer || !key) return null;
@@ -283,14 +323,18 @@ export function ConnectionDrawer() {
             : { label: "Authenticated", icon: tokenBad ? "triangle-alert" : "circle-check", tone: tokenBad ? "amber" : "green", arrow: true },
           card.status === "paused"
             ? { label: "Paused", icon: "pause", tone: "neutral", arrow: true }
+            : card.key === "whatsapp"
+              ? { label: "Message-based", icon: "message-circle", tone: "green", arrow: true }
             : card.syncMode === "event"
               ? { label: "Event-driven", icon: "zap", tone: "green", arrow: true }
               : card.syncMode === "scheduled"
                 ? { label: "Scheduled sync", icon: "refresh-cw", tone: "green", arrow: true }
                 : { label: "Manual sync", icon: "refresh-cw", tone: "neutral", arrow: true },
-          card.syncMode === "event"
-            ? { label: "No sync to run", icon: "circle-check", tone: "neutral", arrow: false }
-            : { label: card.lastSuccessAt ? "Last success" : "Never synced", icon: syncTrouble ? "triangle-alert" : card.lastSuccessAt ? "circle-check" : "circle-dashed", tone: syncTrouble ? "amber" : card.lastSuccessAt ? "green" : "neutral", arrow: false },
+          card.key === "whatsapp"
+            ? { label: card.lastSuccessAt ? "Last outbound send" : "No messages sent", icon: syncTrouble ? "triangle-alert" : card.lastSuccessAt ? "circle-check" : "circle-dashed", tone: syncTrouble ? "amber" : card.lastSuccessAt ? "green" : "neutral", arrow: false }
+            : card.syncMode === "event"
+              ? { label: "No sync to run", icon: "circle-check", tone: "neutral", arrow: false }
+              : { label: card.lastSuccessAt ? "Last success" : "Never synced", icon: syncTrouble ? "triangle-alert" : card.lastSuccessAt ? "circle-check" : "circle-dashed", tone: syncTrouble ? "amber" : card.lastSuccessAt ? "green" : "neutral", arrow: false },
         ]
       : [
           { label: "Not connected", icon: "circle-dashed", tone: "neutral", arrow: true },
@@ -316,9 +360,10 @@ export function ConnectionDrawer() {
     : connected
       ? [
           card.canSync ? actionBtn("Sync now", "refresh-cw", () => syncNow(card)) : null,
+          card.key === "whatsapp" ? actionBtn("Check connection", "refresh-cw", () => void checkWhatsApp()) : null,
           card.connectKind !== "channel" && card.connectKind !== "developer" ? actionBtn("Reconnect", "key-round", () => startConnect(card)) : null,
           detail.data?.fieldMapping.editor ? actionBtn("Edit mapping", "git-compare", () => openPanel(detail.data?.fieldMapping.editor === "accounting" ? { type: "accounting-mapping" } : { type: "source-of-truth" })) : null,
-          card.canPause ? (card.status === "paused" ? actionBtn("Resume sync", "play", () => void resume(card)) : actionBtn("Pause sync", "pause", () => pause(card))) : null,
+          card.canPause ? (card.status === "paused" ? actionBtn(card.key === "whatsapp" ? "Resume sending" : "Resume sync", "play", () => void resume(card)) : actionBtn(card.key === "whatsapp" ? "Pause sending" : "Pause sync", "pause", () => pause(card))) : null,
           actionBtn("View audit", "history", () => setDrawerSection("Audit")),
           card.workspaceHref ? actionBtn("Open workspace", "external-link", () => { closeOverlays(); router.push(card.workspaceHref as string); }) : null,
           card.connectKind === "developer" ? actionBtn("Open Developer", "external-link", () => { closeOverlays(); router.push("/integrations/developer"); }) : null,

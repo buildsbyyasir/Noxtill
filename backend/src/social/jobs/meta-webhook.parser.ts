@@ -26,6 +26,8 @@ export interface MetaWebhookEntry {
       sender_name?: string;
       message?: string;
       message_id?: string;
+      leadgen_id?: string;
+      page_id?: string;
       created_time?: number;
       id?: string;
       text?: string;

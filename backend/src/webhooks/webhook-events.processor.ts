@@ -12,14 +12,21 @@ import {
 } from '../unified-inbox/inbox.constants';
 import { WhatsappWindowService } from '../whatsapp/whatsapp-window.service';
 import { InboxAutomationService } from '../unified-inbox/inbox-automation.service';
+import {
+  EmailEventType,
+  IntegrationProvider,
+  IntegrationStatus,
+  MessageChannel,
+  MessageStatus,
+  Prisma,
+} from '@prisma/client';
 import { WEBHOOK_EVENTS_QUEUE } from './webhooks.constants';
-import { EmailEventType, MessageChannel, MessageStatus } from '@prisma/client';
-import { normalizePhoneE164 } from '../common/utils/phone.util';
 import {
   CUSTOMER_AGENT_MESSAGE_SEND_IDEMPOTENCY_PREFIX,
   CUSTOMER_MESSAGE_DELIVERY_CONFIRMED_EVENT_JOB,
   SPECIALIST_AGENT_CUSTOMER_EVENTS_QUEUE,
 } from '../common/agents/specialist-agent-events.constants';
+import { normalizePhoneE164 } from '../common/utils/phone.util';
 
 interface MetaInboundMessage {
   context?: { id?: string };
@@ -133,6 +140,29 @@ const RESEND_CAMPAIGN_EVENT_MAP: Record<string, EmailEventType> = {
   'email.complained': EmailEventType.unsub,
 };
 
+interface MetaWabaUpdate {
+  wabaId: string;
+  event: string;
+  phoneNumber?: string;
+  reason?: string;
+}
+
+interface MetaTemplateStatusUpdate {
+  wabaId: string;
+  templateId: string;
+  name?: string;
+  language?: string;
+  event: string;
+  reason?: string;
+}
+
+interface MetaPhoneQualityUpdate {
+  wabaId: string;
+  phoneNumberId?: string;
+  qualityRating?: string;
+  currentLimit?: string;
+}
+
 const STATUS_ORDER: Record<MessageStatus, number> = {
   [MessageStatus.queued]: 0,
   [MessageStatus.sent]: 1,
@@ -171,6 +201,14 @@ export class WebhookEventsProcessor extends WorkerHost {
         );
       case 'meta-inbound':
         return this.handleMetaInbound(job.data as MetaInboundMessage);
+      case 'meta-account-update':
+        return this.handleMetaAccountUpdate(job.data as MetaWabaUpdate);
+      case 'meta-template-status':
+        return this.handleMetaTemplateStatus(
+          job.data as MetaTemplateStatusUpdate,
+        );
+      case 'meta-number-quality':
+        return this.handleMetaPhoneQuality(job.data as MetaPhoneQualityUpdate);
       case 'twilio-status':
         return this.handleTwilioStatus(
           job.data as {
@@ -221,10 +259,229 @@ export class WebhookEventsProcessor extends WorkerHost {
   private async handleMetaStatus(status: {
     id: string;
     status: string;
+    errors?: Array<{
+      code?: number;
+      title?: string;
+      error_data?: { details?: string };
+    }>;
   }): Promise<void> {
     const mapped = META_STATUS_MAP[status.status];
     if (!mapped) return;
     await this.applyProviderStatus(status.id, MessageChannel.whatsapp, mapped);
+
+    if (mapped !== MessageStatus.failed || !status.errors?.length) return;
+
+    const errors = status.errors.map((error) => ({
+      ...(typeof error.code === 'number' ? { code: error.code } : {}),
+      ...(typeof error.title === 'string'
+        ? { title: error.title.slice(0, 160) }
+        : {}),
+      ...(typeof error.error_data?.details === 'string'
+        ? { details: error.error_data.details.slice(0, 320) }
+        : {}),
+    }));
+    const reason = errors
+      .map((error) =>
+        [
+          typeof error.code === 'number'
+            ? `Meta ${error.code}`
+            : 'Meta delivery failed',
+          error.title,
+          error.details,
+        ]
+          .filter(Boolean)
+          .join(': '),
+      )
+      .join('; ')
+      .slice(0, 500);
+    const message = await this.prisma.message.findFirst({
+      where: { providerRef: status.id },
+      select: { id: true, businessId: true },
+    });
+    if (!message) return;
+
+    const details = {
+      kind: 'message_delivery_failure',
+      provider: 'meta',
+      errors,
+    } as Prisma.InputJsonValue;
+    await Promise.all([
+      this.prisma.inboxMessage
+        .updateMany({
+          where: { messageId: message.id },
+          data: { sendError: reason },
+        })
+        .catch(() => undefined),
+      this.prisma.integrationSyncLog
+        .create({
+          data: {
+            businessId: message.businessId,
+            provider: IntegrationProvider.whatsapp,
+            success: false,
+            recordsProcessed: 0,
+            recordsFailed: 1,
+            message: reason,
+            details,
+          },
+        })
+        .catch(() => undefined),
+    ]);
+  }
+
+  private async handleMetaAccountUpdate(update: MetaWabaUpdate): Promise<void> {
+    const event = update.event.toUpperCase();
+    const requiresAction = new Set([
+      'PARTNER_REMOVED',
+      'BANNED',
+      'RESTRICTED',
+      'DISABLED_UPDATE',
+      'ACCOUNT_VIOLATION',
+      'REJECTED',
+    ]).has(event);
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        meta: { path: '$.wabaId', equals: update.wabaId },
+      },
+    });
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          ...(requiresAction
+            ? { status: IntegrationStatus.needs_attention }
+            : {}),
+          meta: {
+            ...prior,
+            ...(requiresAction ? { status: 'unhealthy' } : {}),
+            lastMetaAccountEvent: event,
+            lastMetaAccountEventAt: new Date().toISOString(),
+            ...(update.phoneNumber
+              ? { metaPhoneNumber: update.phoneNumber }
+              : {}),
+            ...(update.reason ? { lastMetaAccountReason: update.reason } : {}),
+          },
+        },
+      });
+      await this.prisma.auditLog.create({
+        data: {
+          businessId: row.businessId,
+          actorUserId: null,
+          entity: 'Integration',
+          entityId: IntegrationProvider.whatsapp,
+          action: requiresAction
+            ? 'whatsapp.meta_account_needs_attention'
+            : 'whatsapp.meta_account_updated',
+          after: { event, reason: update.reason ?? null },
+        },
+      });
+    }
+  }
+
+  private async handleMetaTemplateStatus(
+    update: MetaTemplateStatusUpdate,
+  ): Promise<void> {
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        meta: { path: '$.wabaId', equals: update.wabaId },
+      },
+    });
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      const templates = Array.isArray(prior.templates)
+        ? (prior.templates as Array<Record<string, unknown>>)
+        : [];
+      const index = templates.findIndex(
+        (item) => item.id === update.templateId,
+      );
+      if (index < 0 && (!update.name || !update.language)) continue;
+      const template = {
+        ...(index >= 0 ? templates[index] : {}),
+        id: update.templateId,
+        ...(update.name ? { name: update.name } : {}),
+        ...(update.language ? { language: update.language } : {}),
+        status: update.event,
+        ...(update.reason ? { reason: update.reason } : {}),
+      };
+      const nextTemplates = [...templates];
+      if (index >= 0) nextTemplates[index] = template;
+      else nextTemplates.push(template);
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          meta: {
+            ...prior,
+            templates: nextTemplates,
+            templateSyncStatus: 'synced',
+            templateSyncUpdatedAt: new Date().toISOString(),
+          } as Prisma.InputJsonObject,
+        },
+      });
+    }
+  }
+
+  private async handleMetaPhoneQuality(
+    update: MetaPhoneQualityUpdate,
+  ): Promise<void> {
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: IntegrationProvider.whatsapp,
+        status: {
+          in: [IntegrationStatus.connected, IntegrationStatus.needs_attention],
+        },
+        AND: [
+          { meta: { path: '$.wabaId', equals: update.wabaId } },
+          ...(update.phoneNumberId
+            ? [
+                {
+                  meta: {
+                    path: '$.phoneNumberId',
+                    equals: update.phoneNumberId,
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+    const rating = update.qualityRating?.toUpperCase();
+    for (const row of rows) {
+      const prior =
+        row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? (row.meta as Record<string, unknown>)
+          : {};
+      await this.prisma.integration.update({
+        where: { id: row.id },
+        data: {
+          ...(rating === 'RED'
+            ? { status: IntegrationStatus.needs_attention }
+            : {}),
+          meta: {
+            ...prior,
+            ...(rating === 'RED' ? { status: 'unhealthy' } : {}),
+            qualityRating: rating ?? prior.qualityRating ?? null,
+            ...(update.currentLimit
+              ? { currentMessagingLimit: update.currentLimit }
+              : {}),
+            lastQualityUpdateAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
   }
 
   private async handleMetaInbound(message: MetaInboundMessage): Promise<void> {
@@ -237,7 +494,7 @@ export class WebhookEventsProcessor extends WorkerHost {
       ? await this.prisma.integration.findFirst({
           where: {
             provider: 'whatsapp',
-            status: 'connected',
+            status: { in: ['connected', 'needs_attention'] },
             meta: { path: '$.phoneNumberId', equals: message.phoneNumberId },
           },
           select: { businessId: true },
