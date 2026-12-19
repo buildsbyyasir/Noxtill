@@ -4,7 +4,7 @@
  *
  *   cd backend
  *   node scripts/nightly-close-trial-business.js --phone +923001234567 --email you@example.com \
- *     [--timezone Asia/Karachi] [--time 22:00] [--days-ahead 8]
+ *     [--timezone Asia/Karachi] [--time 22:00] [--days-ahead 8] [--plan starter]
  *
  * - Creates one business marked as test data, with WhatsApp + email Nightly Close at --time.
  * - Its owner is the account with that phone AND email; a new login-less account is made when
@@ -14,6 +14,9 @@
  *   so every night of the trial has real figures to report.
  * - Prints the business id to put in NIGHTLY_CLOSE_ONLY_BUSINESS_IDS, which keeps the
  *   scheduled close off every real business during the trial.
+ * - Puts the business on an active --plan (default starter) with no billing attached, because a
+ *   trialing business may not send email, and gives it the default messaging spend cap. Nothing
+ *   is charged: there is no Stripe subscription, and the business is marked as test data.
  * - Re-running reuses the trial business it made before (matched by its slug).
  */
 try {
@@ -46,6 +49,7 @@ async function main() {
   const timezone = arg('timezone', 'Asia/Karachi');
   const time = arg('time', '22:00');
   const daysAhead = Number(arg('days-ahead', '8'));
+  const planKey = arg('plan', 'starter');
   if (!/^\+\d{8,15}$/.test(phone) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     console.error('Usage: --phone +<country><number> --email <address> [--timezone Area/City] [--time HH:MM]');
     process.exit(2);
@@ -143,6 +147,32 @@ async function main() {
       await prisma.order.createMany({ data: rows });
       console.log(`Seeded ${rows.length} test orders.`);
     }
+
+    const plan = await prisma.plan.findUnique({ where: { key: planKey } });
+    if (!plan || planKey === 'trial') {
+      console.error(`--plan must be a paid plan key (starter, growth, ...); got ${planKey}`);
+      process.exit(2);
+    }
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + 31 * 24 * 3600 * 1000);
+    await prisma.subscription.upsert({
+      where: { businessId: business.id },
+      create: {
+        businessId: business.id,
+        planId: plan.id,
+        status: 'active',
+        periodStart: now,
+        periodEnd,
+        trialRemindersSent: [],
+      },
+      update: { planId: plan.id, status: 'active', periodStart: now, periodEnd, trialEndsAt: null },
+    });
+    await prisma.usageSpendCap.upsert({
+      where: { businessId_capGroup: { businessId: business.id, capGroup: 'messaging' } },
+      create: { businessId: business.id, capGroup: 'messaging', capUsd: 10 },
+      update: {},
+    });
+    console.log(`Plan: ${plan.key} (active, no billing attached).`);
 
     console.log(`Trial business id: ${business.id}`);
     console.log(`Set NIGHTLY_CLOSE_ONLY_BUSINESS_IDS=${business.id} before the trial starts.`);
