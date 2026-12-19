@@ -27,7 +27,10 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
   const [phone, setPhone] = useState(init.rest);
   // SMS opt-in is never pre-ticked; it only counts for the number shown beside it. The label below
   // must match SMS_CONSENT_TEXT in backend/src/common/telephony/sms-consent.ts word for word.
-  const [smsConsent, setSmsConsent] = useState(session.smsConsent);
+  const [smsConsent, setSmsConsent] = useState(session.smsConsent === true);
+  // An older API (deployed separately) rejects unknown fields, so the opt-in is only shown and sent
+  // once the API reports its wording.
+  const consentSupported = typeof session.smsConsentText === "string";
   const [detected, setDetected] = useState<string | null>(null);
   // What the owner has edited by hand — detection must never overwrite it.
   const touched = useRef({ country: false, phone: false });
@@ -36,7 +39,7 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
   const [error, setError] = useState<string | null>(null);
 
   const dialCode = ONBOARDING_COUNTRIES.find((c) => c.iso === dialIso)?.dial ?? "+1";
-  const payload = { businessName: name, businessDescription: desc, businessWebsite: website, businessCountry: country, dialCode, phoneRaw: phone, smsConsent: smsConsent && phone.trim() !== "" };
+  const payload = { businessName: name, businessDescription: desc, businessWebsite: website, businessCountry: country, dialCode, phoneRaw: phone, ...(consentSupported ? { smsConsent: smsConsent && phone.trim() !== "" } : {}) };
 
   // First visit only: prefill the country (and the phone's calling code) from where the request came
   // from. It never overrides a country the owner already saved or picked while this was loading.
@@ -165,7 +168,7 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
             </div>
           </div>
         </div>
-        {phone.trim() !== "" && (
+        {consentSupported && phone.trim() !== "" && (
           <label className="flex items-start gap-2.5 text-xs leading-relaxed text-[#4A5A53]">
             <input
               type="checkbox"
