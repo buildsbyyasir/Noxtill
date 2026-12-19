@@ -11,7 +11,11 @@ import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
-import { STAFF_ERROR_CODES, TEMP_PASSWORD_BYTES } from './staff.constants';
+import {
+  SAFE_STAFF_USER_SELECT,
+  STAFF_ERROR_CODES,
+  TEMP_PASSWORD_BYTES,
+} from './staff.constants';
 import {
   AppointmentStatus,
   FeedbackStatus,
@@ -60,7 +64,8 @@ export class StaffService {
       },
       include: {
         user: {
-          include: {
+          select: {
+            ...SAFE_STAFF_USER_SELECT,
             // Most recent session = "last active" (and none at all = invited, never signed in).
             sessions: {
               select: { lastUsedAt: true },
@@ -188,7 +193,7 @@ export class StaffService {
             commissionRule: (dto.commissionRule ?? {}) as Prisma.InputJsonValue,
             hourlyRate: dto.hourlyRate,
           },
-          include: { user: true },
+          include: { user: { select: SAFE_STAFF_USER_SELECT } },
         });
         return { ...reactivated, tempPassword };
       }
@@ -220,7 +225,7 @@ export class StaffService {
         commissionRule: (dto.commissionRule ?? {}) as Prisma.InputJsonValue,
         hourlyRate: dto.hourlyRate,
       },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
 
     return { ...businessUser, tempPassword };
@@ -249,7 +254,7 @@ export class StaffService {
           dto.customRoleId === undefined ? undefined : dto.customRoleId,
         hourlyRate: dto.hourlyRate === undefined ? undefined : dto.hourlyRate,
       },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
   }
 
@@ -298,7 +303,7 @@ export class StaffService {
     return this.tenantPrisma.client.businessUser.update({
       where: { id: existing.id },
       data: { active: true },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
   }
 

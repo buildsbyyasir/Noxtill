@@ -162,18 +162,35 @@ export class CustomersExportService {
         format: dto.format,
         rowCount: rows.length,
         fields,
-        fileUrl: url,
+        // `file_url` is VARCHAR(191): a signed URL (S3 presign or local HMAC link) is longer than
+        // that and would 500 the whole export, and it expires anyway. Store the short object key
+        // and sign a fresh link whenever the history is read.
+        fileUrl: key,
       },
     });
 
     return { url, rowCount: rows.length };
   }
 
-  history(businessId: string) {
-    return this.tenantPrisma.client.customerExportLog.findMany({
+  async history(businessId: string) {
+    const logs = await this.tenantPrisma.client.customerExportLog.findMany({
       where: { businessId },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    const ownPrefix = `customer-exports/${businessId}/`;
+    return Promise.all(
+      logs.map(async (log) => ({
+        ...log,
+        fileUrl: !log.fileUrl
+          ? null
+          : log.fileUrl.startsWith(ownPrefix)
+            ? await this.s3.getSignedDownloadUrl(log.fileUrl)
+            : // Legacy rows stored the signed URL itself; never sign a foreign key.
+              /^https?:\/\//.test(log.fileUrl)
+              ? log.fileUrl
+              : null,
+      })),
+    );
   }
 }

@@ -1,17 +1,8 @@
 import { IsIn, IsOptional, IsString } from 'class-validator';
 import { StockMovementKind } from '@prisma/client';
 
-const MOVEMENT_KINDS: StockMovementKind[] = [
-  'purchase',
-  'sale',
-  'wastage',
-  'adjustment',
-  'return',
-  'transfer_out',
-  'transfer_in',
-  'maintenance',
-  'field_service',
-];
+/** Every kind the DB can hold (incl. production_consume / production_output) is filterable. */
+export const MOVEMENT_KINDS = Object.values(StockMovementKind);
 
 export class QueryMovementsDto {
   @IsOptional()

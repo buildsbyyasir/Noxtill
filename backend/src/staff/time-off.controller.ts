@@ -23,7 +23,11 @@ export class TimeOffController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateTimeOffDto,
   ) {
-    return this.timeOff.create(user.businessId, dto);
+    return this.timeOff.create(
+      user.businessId,
+      dto,
+      user.capabilities.includes(CAPABILITIES.STAFF_MANAGE_SCHEDULE),
+    );
   }
 
   @Get('time-off')

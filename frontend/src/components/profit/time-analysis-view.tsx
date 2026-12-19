@@ -144,9 +144,6 @@ export function TimeAnalysisView() {
         <select value={bucket} onChange={(e) => onBucketChange(e.target.value)} aria-label="Bucket" style={selectStyle}>
           <option>Hour</option>
           <option>Day of Week</option>
-          <option>Week</option>
-          <option>Month</option>
-          <option>+ Add your own…</option>
         </select>
         <select
           value={period}
@@ -157,8 +154,6 @@ export function TimeAnalysisView() {
           <option>This Month</option>
           <option>Quarter</option>
           <option>Year</option>
-          <option>Custom</option>
-          <option>+ Add your own…</option>
         </select>
         <select
           value={branchId}
@@ -170,7 +165,6 @@ export function TimeAnalysisView() {
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           {rows.length > 0 && (

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AppException } from '../common/filters/app.exception';
 import { ConfigService } from '@nestjs/config';
 import { toDataURL } from 'qrcode';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
@@ -156,20 +157,33 @@ export class BookingLinkService {
     let buffer: Buffer;
     let contentType: string;
     let extension: string;
-    if (dto.fileType === 'pdf') {
-      buffer = await this.pdfRenderer.renderPdf(html, {
-        width: `${width}mm`,
-        height: `${height}mm`,
-      });
-      contentType = 'application/pdf';
-      extension = 'pdf';
-    } else {
-      buffer = await this.pdfRenderer.renderPng(html, {
-        width: mmToPx(width),
-        height: mmToPx(height),
-      });
-      contentType = 'image/png';
-      extension = 'png';
+    try {
+      if (dto.fileType === 'pdf') {
+        buffer = await this.pdfRenderer.renderPdf(html, {
+          width: `${width}mm`,
+          height: `${height}mm`,
+        });
+        contentType = 'application/pdf';
+        extension = 'pdf';
+      } else {
+        buffer = await this.pdfRenderer.renderPng(html, {
+          width: mmToPx(width),
+          height: mmToPx(height),
+        });
+        contentType = 'image/png';
+        extension = 'png';
+      }
+    } catch (error) {
+      // A server without a Chrome binary for puppeteer is a deployment gap, not a client bug.
+      const message = error instanceof Error ? error.message : '';
+      if (/could not find chrom|failed to launch the browser/i.test(message)) {
+        throw new AppException(
+          'QR_RENDERER_UNAVAILABLE',
+          'QR poster rendering is not available on this server right now',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      throw error;
     }
 
     const key = `booking-qr-posters/${businessId}/${dto.format}-${Date.now()}.${extension}`;

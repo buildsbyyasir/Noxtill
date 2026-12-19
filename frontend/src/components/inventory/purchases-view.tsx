@@ -106,7 +106,8 @@ export function PurchasesView({ currency }: { currency: string }) {
   }, [orders, status, supplier, rangeDays, query]);
 
   const thisMonth = new Date().toISOString().slice(0, 7);
-  const ordersThisMonth = orders.filter((o) => o.createdAt.slice(0, 7) === thisMonth);
+  // Cancelled POs never became spend (matches the Procurement module's spend figures).
+  const ordersThisMonth = orders.filter((o) => o.status !== "cancelled" && o.createdAt.slice(0, 7) === thisMonth);
   const spendThisMonth = ordersThisMonth.reduce((sum, o) => sum + o.items.reduce((s, i) => s + i.qtyOrdered * i.unitCost, 0), 0);
   const pendingCount = orders.filter((o) => o.status === "sent" || o.status === "confirmed" || o.status === "partially_received").length;
 
@@ -119,6 +120,7 @@ export function PurchasesView({ currency }: { currency: string }) {
   const spendBySupplier = useMemo(() => {
     const map = new Map<string, number>();
     for (const o of orders) {
+      if (o.status === "cancelled") continue;
       const total = o.items.reduce((s, i) => s + i.qtyOrdered * i.unitCost, 0);
       map.set(o.supplier.name, (map.get(o.supplier.name) ?? 0) + total);
     }

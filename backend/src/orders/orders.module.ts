@@ -39,13 +39,15 @@ import { SettingsModule } from '../settings/settings.module';
     SettingsModule,
   ],
   controllers: [
+    // InvoicesController must come before OrdersController: Nest matches routes in
+    // registration order, so `GET orders/:id` would otherwise swallow `GET orders/invoices`.
+    InvoicesController,
     OrdersController,
     HeldSalesController,
     VoiceSaleController,
     TablesController,
     ReturnsController,
     SalesHistoryController,
-    InvoicesController,
     ReceiptsController,
   ],
   providers: [

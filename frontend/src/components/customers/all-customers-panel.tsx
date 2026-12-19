@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchCustomers, updateCustomer, type LiveCustomer } from "@/lib/customers-api";
 import { fetchDebtors } from "@/lib/credit-api";
-import { createSegment, previewSegmentCount, type SegmentRules } from "@/lib/segments-api";
+import { createSegment, fetchSegments, previewSegmentCount, type SegmentRules } from "@/lib/segments-api";
 import { createCampaign } from "@/lib/campaigns-api";
 import { fetchCustomerPrivacySettings } from "@/lib/customer-privacy-settings-api";
 import { lifecycleOf, isIncompleteProfile, initialsFor, avatarColorFor, daysSince, HIGH_VALUE_THRESHOLD, LIFECYCLE_TONE } from "@/lib/customer-lifecycle";
@@ -61,7 +61,7 @@ export function AllCustomersPanel() {
   const [maxSpend, setMaxSpend] = useState("");
   const [creditFilter, setCreditFilter] = useState("All customers");
   const [optOutFilter, setOptOutFilter] = useState("All consent");
-  const [incompleteOnly] = useState(() => searchParams.get("filter") === "incomplete");
+  const incompleteOnly = searchParams.get("filter") === "incomplete";
   const [selected, setSelected] = useState<string[]>([]);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -99,8 +99,8 @@ export function AllCustomersPanel() {
       const hasCredit = balances.has(c.id);
       if (creditFilter === "Has credit" && !hasCredit) return false;
       if (creditFilter === "No credit" && hasCredit) return false;
-      if (optOutFilter === "Opted out only" && c.consentMarketing) return false;
-      if (optOutFilter === "Marketing allowed" && !c.consentMarketing) return false;
+      if (optOutFilter === "Opted out only" && !c.optedOut) return false;
+      if (optOutFilter === "Marketing allowed" && (!c.consentMarketing || c.optedOut)) return false;
       if (incompleteOnly && !isIncompleteProfile(c)) return false;
       return true;
     });
@@ -350,7 +350,9 @@ function TagSegmentMessageDialog({ tag, onClose }: { tag: string; onClose: () =>
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const segment = await createSegment({ name: `Tag: ${tag}`, rules });
+      // LEDGER B20: reuse the "Tag: <tag>" segment instead of saving a new copy on every send.
+      const name = `Tag: ${tag}`;
+      const segment = (await fetchSegments()).find((x) => x.name === name) ?? (await createSegment({ name, rules }));
       return createCampaign({ segment: segment.id, body });
     },
     onSuccess: (campaign) => {

@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { assertStaffInBusiness } from './staff-scope.util';
+import { SAFE_STAFF_USER_SELECT } from './staff.constants';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { Role } from '@prisma/client';
 
@@ -42,7 +44,7 @@ export class TimesheetsService {
 
     const staff = await this.tenantPrisma.client.businessUser.findMany({
       where: { role: { in: [Role.manager, Role.staff] } },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
 
     return Promise.all(
@@ -107,12 +109,17 @@ export class TimesheetsService {
     );
   }
 
-  approve(
+  async approve(
     businessId: string,
     staffUserId: string,
     month: string,
     approvedByUserId: string,
   ) {
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      staffUserId,
+    );
     return this.tenantPrisma.client.timesheetApproval.upsert({
       where: {
         businessId_staffUserId_month: { businessId, staffUserId, month },

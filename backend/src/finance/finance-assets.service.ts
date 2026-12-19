@@ -212,7 +212,15 @@ export class FinanceAssetsService {
       if (!f || f.isHeader || !f.active || f.id === faCost.id)
         throw new AppException(
           FIN_ERRORS.INVALID,
-          'Choose the account the asset was paid from (bank, A/P or clearing).',
+          'Choose the account the asset was paid from (bank or clearing).',
+          HttpStatus.BAD_REQUEST,
+        );
+      // LEDGER F2: a direct post to a sub-ledger control account (A/P, A/R, tax...) leaves the
+      // control out of step with its sub-ledger. Bought on credit = enter the vendor bill first.
+      if (f.control && f.control !== 'bank')
+        throw new AppException(
+          FIN_ERRORS.INVALID,
+          'That is a control account. Enter the vendor bill, then capitalize the asset from the bill.',
           HttpStatus.BAD_REQUEST,
         );
     }

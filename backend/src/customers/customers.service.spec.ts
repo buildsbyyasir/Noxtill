@@ -72,6 +72,21 @@ describe('CustomersService (BE-040)', () => {
     expect(customer.phone).toBe('+14155550132');
   });
 
+  it('rejects a duplicate phone with 409 DUPLICATE_PHONE instead of a 500', async () => {
+    await customersService.create(businessId, {
+      phone: '+14155550177',
+      name: 'First',
+    });
+    const err = await customersService
+      .create(businessId, { phone: '(415) 555-0177', name: 'Second' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppException);
+    expect((err as AppException).getStatus()).toBe(409);
+    expect((err as AppException).getResponse()).toMatchObject({
+      code: 'DUPLICATE_PHONE',
+    });
+  });
+
   it('rejects an unparseable phone number', async () => {
     await expect(
       customersService.create(businessId, {
@@ -101,6 +116,12 @@ describe('CustomersService (BE-040)', () => {
     expect(erased.name).toBe('Erased Customer');
     expect(erased.email).toBeNull();
     expect(erased.phone).not.toBe('+14155550199');
+    expect(erased.consentMarketing).toBe(false);
+    expect(erased.optedOut).toBe(true);
+    expect(erased.status).toBe('archived');
+    expect(erased.customFieldValues).toEqual({});
+    const listed = await customersService.findAll({});
+    expect(listed.some((c) => c.id === customer.id)).toBe(false);
 
     const audits = await prisma.auditLog.findMany({
       where: { entityId: customer.id, action: 'customer.erase' },

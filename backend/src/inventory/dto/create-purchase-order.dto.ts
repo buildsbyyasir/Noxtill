@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsInt,
   IsNumber,
@@ -31,6 +32,7 @@ export class CreatePurchaseOrderDto {
   note?: string;
 
   @IsArray()
+  @ArrayMinSize(1, { message: 'Add at least one item' })
   @ValidateNested({ each: true })
   @Type(() => PurchaseOrderItemDto)
   items!: PurchaseOrderItemDto[];

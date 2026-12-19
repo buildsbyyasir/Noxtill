@@ -276,10 +276,6 @@ export class CtEsignService {
     title: string,
   ) {
     const t = token();
-    await this.db.ctSigner.update({
-      where: { id: x.id },
-      data: { tokenHash: sha256(t) },
-    });
     const text = `${kind === 'reminder' ? 'Reminder: ' : ''}${bizName} has sent you “${title}” to sign as ${x.role}.\n\nReview and sign here: ${this.link(t)}\n\nThis link is personal to you and expires on ${iso(s.deadline)}.${x.auth === 'Email + OTP' ? ' You’ll be asked for a one-time code sent to this address.' : ''}\nIf you weren’t expecting this, you can ignore this email.`;
     try {
       await this.email.send({
@@ -290,9 +286,12 @@ export class CtEsignService {
         locale: 'en',
         businessId: s.businessId,
       });
+      // LEDGER CT-1: rotate the signing token only once the email with the new link went out.
+      // A failed send used to kill the link the sender had already handed over.
       await this.db.ctSigner.update({
         where: { id: x.id },
         data: {
+          tokenHash: sha256(t),
           status: x.status === 'Viewed' ? 'Viewed' : 'Sent',
           sentAt: x.sentAt ?? new Date(),
           lastReminded: kind === 'reminder' ? new Date() : x.lastReminded,

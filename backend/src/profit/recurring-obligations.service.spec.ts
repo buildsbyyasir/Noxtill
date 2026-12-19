@@ -69,6 +69,27 @@ describe('RecurringObligationsService (UPD-BE-078)', () => {
     await expect(service.update(created.id, { amount: 1 })).rejects.toThrow();
   });
 
+  it('clears the category on update when sent null or blank, and keeps it when omitted', async () => {
+    const created = await service.create(businessId, {
+      name: 'Rent',
+      amount: 2000,
+      frequency: RecurringObligationFrequency.monthly,
+      nextDueDate: '2026-09-01',
+      category: 'Rent',
+    });
+    const kept = await service.update(created.id, { amount: 2100 });
+    expect(kept.category).toBe('Rent');
+
+    const cleared = await service.update(created.id, { category: null });
+    expect(cleared.category).toBeNull();
+
+    await service.update(created.id, { category: 'Office' });
+    const blank = await service.update(created.id, { category: '   ' });
+    expect(blank.category).toBeNull();
+
+    await service.remove(created.id);
+  });
+
   it('rejects updating/removing an obligation that does not exist', async () => {
     await expect(service.update('no-such-id', { amount: 1 })).rejects.toThrow();
     await expect(service.remove('no-such-id')).rejects.toThrow();

@@ -95,9 +95,58 @@ describe('TimeOffService (UPD-BE-031)', () => {
     expect(approved.approved).toBe(true);
     expect(approved.reviewedByUserId).toBe(staffUserId);
 
-    const rejected = await service.reject(request.id);
+    // LEDGER B9: a decision is final.
+    await expect(service.reject(request.id)).rejects.toThrow('already decided');
+
+    const second = await service.create(businessId, {
+      staffUserId: businessUserId,
+      startsAt: '2026-10-12T00:00:00.000Z',
+      endsAt: '2026-10-13T00:00:00.000Z',
+    });
+    const rejected = await service.reject(second.id);
     expect(rejected.approved).toBe(false);
     expect(rejected.reviewedByUserId).toBe(staffUserId);
+    await expect(service.approve(second.id)).rejects.toThrow('already decided');
+  });
+
+  it('refuses time off for a colleague without schedule rights, and for another business', async () => {
+    const other = await prisma.business.create({
+      data: { name: 'Other TimeOff Biz', slug: `other-timeoff-${Date.now()}` },
+    });
+    const outsider = await prisma.user.create({
+      data: {
+        name: 'Outsider',
+        passwordHash: 'x',
+        email: `out-${Date.now()}@example.test`,
+      },
+    });
+    const foreign = await prisma.businessUser.create({
+      data: { businessId: other.id, userId: outsider.id, role: 'staff' },
+    });
+    try {
+      await expect(
+        service.create(
+          businessId,
+          {
+            staffUserId: foreign.id,
+            startsAt: '2026-10-20T00:00:00.000Z',
+            endsAt: '2026-10-21T00:00:00.000Z',
+          },
+          true,
+        ),
+      ).rejects.toThrow('not part of this business');
+      await expect(
+        service.create(businessId, {
+          staffUserId: foreign.id,
+          startsAt: '2026-10-20T00:00:00.000Z',
+          endsAt: '2026-10-21T00:00:00.000Z',
+        }),
+      ).rejects.toThrow('only request time off for yourself');
+    } finally {
+      await prisma.businessUser.delete({ where: { id: foreign.id } });
+      await prisma.user.delete({ where: { id: outsider.id } });
+      await prisma.business.delete({ where: { id: other.id } });
+    }
   });
 
   it('rejects operations on an unknown request', async () => {

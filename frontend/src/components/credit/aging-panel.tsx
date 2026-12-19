@@ -11,7 +11,7 @@ import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { useCreditSearchStore } from "@/store/credit-search-store";
 
-const BUCKET_LABEL: Record<string, string> = { current: "Current", thirtyPlus: "1–30 days", sixtyPlus: "31–60 days", ninetyPlus: "60+ days" };
+const BUCKET_LABEL: Record<string, string> = { current: "Current (0–29 days)", thirtyPlus: "30–59 days", sixtyPlus: "60–89 days", ninetyPlus: "90+ days" };
 const BUCKET_COLOR: Record<string, string> = { current: "#12A150", thirtyPlus: "#F59E0B", sixtyPlus: "#F97316", ninetyPlus: "#B42318" };
 
 function bucketFor(days: number): "current" | "thirtyPlus" | "sixtyPlus" | "ninetyPlus" {
@@ -70,7 +70,7 @@ export function AgingPanel() {
   const largest = useMemo(() => debtors.reduce((m, d) => Math.max(m, d.balance), 0), [debtors]);
 
   const filtered = useMemo(() => {
-    const ageMap: Record<string, string> = { Current: "current", "1–30 days": "thirtyPlus", "31–60 days": "sixtyPlus", "60+ days": "ninetyPlus" };
+    const ageMap: Record<string, string> = { Current: "current", "30–59 days": "thirtyPlus", "60–89 days": "sixtyPlus", "90+ days": "ninetyPlus" };
     return debtors.filter((d) => {
       if (query && !d.name.toLowerCase().includes(query.toLowerCase()) && !d.phone.includes(query)) return false;
       if (ageFilter !== "All ageing" && bucketFor(d.daysOutstanding) !== ageMap[ageFilter]) return false;
@@ -158,7 +158,7 @@ export function AgingPanel() {
       <div className="overflow-hidden rounded-[16px]" style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)" }}>
         <div className="flex flex-wrap items-center gap-2 p-[13px_17px]" style={{ borderBottom: "1px solid var(--app-surface-2)" }}>
           <select value={ageFilter} onChange={(e) => setAgeFilter(e.target.value)} aria-label="Ageing bucket" style={selectStyle}>
-            {["All ageing", "Current", "1–30 days", "31–60 days", "60+ days"].map((o) => <option key={o}>{o}</option>)}
+            {["All ageing", "Current", "30–59 days", "60–89 days", "90+ days"].map((o) => <option key={o}>{o}</option>)}
           </select>
           <select value={activityFilter} onChange={(e) => setActivityFilter(e.target.value)} aria-label="Last activity" style={selectStyle}>
             {["Any activity", "Last 7 days", "Last 30 days"].map((o) => <option key={o}>{o}</option>)}

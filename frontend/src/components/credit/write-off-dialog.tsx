@@ -9,6 +9,7 @@ import { writeOffCredit } from "@/lib/credit-api";
 import { ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { invalidateCreditMoney } from "./credit-cache";
 
 const CONFIRM_PHRASE = "WRITE OFF";
 
@@ -37,9 +38,7 @@ export function WriteOffDialog({
   const mutation = useMutation({
     mutationFn: () => writeOffCredit(customerId, { amount: parsed, reason, confirm }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debtors"] });
-      queryClient.invalidateQueries({ queryKey: ["ledger", customerId] });
-      queryClient.invalidateQueries({ queryKey: ["credit-overdue"] });
+      invalidateCreditMoney(queryClient, customerId);
       toast.success(`Wrote off ${formatCurrency(parsed, currency)} for ${customerName}.`);
       onClose();
     },

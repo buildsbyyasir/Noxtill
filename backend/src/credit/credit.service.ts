@@ -19,6 +19,7 @@ import {
   WRITE_OFF_CONFIRM_PHRASE,
 } from './credit.constants';
 import { generateReviewToken } from '../reviews/review-token.util';
+import { resolvePolicies } from '../common/policies/policies.service';
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -78,7 +79,13 @@ export class CreditService {
       where: { businessId, kind: 'credit' },
       include: {
         customer: true,
-        order: { include: { staffUser: { include: { user: true } } } },
+        order: {
+          include: {
+            staffUser: {
+              include: { user: { select: { id: true, name: true } } },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -268,6 +275,86 @@ export class CreditService {
     return rows[0] ? Number(rows[0].balance) : 0;
   }
 
+  /**
+   * Credit Limits screen (C-4). The limit that `enforceCreditLimit` applies on every credit sale is
+   * the customer's own `creditLimit` when set, otherwise the business default policy
+   * `credit.defaultLimit` (null = no limit). Lists everyone who owes something or has their own
+   * limit, with used / available against the effective limit.
+   */
+  async listLimits() {
+    const businessId = this.cls.get<string>(CLS_KEY_BUSINESS_ID);
+    const business = await this.tenantPrisma.client.business.findUnique({
+      where: { id: businessId },
+      select: { policies: true },
+    });
+    const defaultLimit = resolvePolicies(business).num('credit.defaultLimit');
+    const balanceRows = await this.tenantPrisma.client.$queryRaw<
+      { customer_id: string; balance: string }[]
+    >`
+      SELECT customer_id, balance FROM v_credit_balances WHERE business_id = ${businessId} AND balance > 0
+    `;
+    const balances = new Map(
+      balanceRows.map((r) => [r.customer_id, round2(Number(r.balance))]),
+    );
+    const customers = await this.tenantPrisma.client.customer.findMany({
+      where: {
+        businessId,
+        OR: [
+          { creditLimit: { not: null } },
+          { id: { in: [...balances.keys()] } },
+        ],
+      },
+      select: { id: true, name: true, phone: true, creditLimit: true },
+    });
+    const rows = customers.map((c) => {
+      const ownLimit = c.creditLimit === null ? null : Number(c.creditLimit);
+      const limit = ownLimit ?? defaultLimit;
+      const balance = balances.get(c.id) ?? 0;
+      return {
+        customerId: c.id,
+        name: c.name,
+        phone: c.phone,
+        balance,
+        creditLimit: ownLimit,
+        effectiveLimit: limit,
+        limitSource:
+          ownLimit !== null ? 'customer' : limit !== null ? 'default' : 'none',
+        available: limit === null ? null : round2(Math.max(0, limit - balance)),
+        utilisation:
+          limit === null || limit <= 0 ? null : round2(balance / limit),
+        overLimit: limit !== null && balance > limit + 1e-9,
+      };
+    });
+    rows.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+    return { defaultLimit, rows };
+  }
+
+  async setLimit(customerId: string, creditLimit: number | null) {
+    const customer = await this.tenantPrisma.client.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true, name: true, creditLimit: true },
+    });
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+    const value = creditLimit === null ? null : round2(creditLimit);
+    await this.tenantPrisma.client.customer.update({
+      where: { id: customerId },
+      data: { creditLimit: value },
+    });
+    await this.auditService.log({
+      entity: 'Customer',
+      entityId: customerId,
+      action: 'credit.limit_set',
+      before: {
+        creditLimit:
+          customer.creditLimit === null ? null : Number(customer.creditLimit),
+      },
+      after: { creditLimit: value },
+    });
+    return { customerId, creditLimit: value };
+  }
+
   async recordPayment(dto: RecordPaymentDto) {
     const customer = await this.tenantPrisma.client.customer.findUnique({
       where: { id: dto.customerId },
@@ -276,19 +363,41 @@ export class CreditService {
       throw new NotFoundException('Customer not found');
     }
 
-    const before = await this.getBalance(dto.customerId);
-
     const businessId = customer.businessId;
-    const entry = await this.tenantPrisma.client.creditEntry.create({
-      data: {
-        businessId,
-        customerId: dto.customerId,
-        kind: 'payment',
-        amount: dto.amount,
-        method: dto.method,
-        note: dto.note,
+    // C-1: a payment may not exceed what the customer owes (it would push the balance negative and
+    // inflate "collected today"). Read + insert run in one transaction with the customer row locked,
+    // so two tills recording at once can't both pass the check.
+    const { entry, before } = await this.tenantPrisma.client.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
+          SELECT id FROM customers WHERE id = ${dto.customerId} AND business_id = ${businessId} FOR UPDATE
+        `;
+        const rows = await tx.$queryRaw<{ balance: string }[]>`
+          SELECT balance FROM v_credit_balances WHERE business_id = ${businessId} AND customer_id = ${dto.customerId}
+        `;
+        const balance = rows[0] ? round2(Number(rows[0].balance)) : 0;
+        if (dto.amount > balance + 0.004) {
+          throw new AppException(
+            CREDIT_ERROR_CODES.PAYMENT_EXCEEDS_BALANCE,
+            balance > 0
+              ? `Cannot record ${dto.amount}: the outstanding balance is only ${balance}`
+              : 'This customer has no outstanding credit balance to pay',
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        const created = await tx.creditEntry.create({
+          data: {
+            businessId,
+            customerId: dto.customerId,
+            kind: 'payment',
+            amount: dto.amount,
+            method: dto.method,
+            note: dto.note,
+          },
+        });
+        return { entry: created, before: balance };
       },
-    });
+    );
 
     const after = await this.getBalance(dto.customerId);
 

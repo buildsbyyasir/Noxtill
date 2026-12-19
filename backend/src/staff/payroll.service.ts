@@ -202,13 +202,24 @@ export class PayrollService {
     month: string,
     commit: boolean,
   ): Promise<{ deducted: number; netPay: number }> {
+    // LEDGER B4: advances an earlier export already netted against THIS month still count for
+    // this month. Before, the first export flipped them to `deducted` and every later preview or
+    // export of the same month showed no deduction and too high a net pay.
+    const alreadyDeducted =
+      await this.tenantPrisma.client.staffAdvance.findMany({
+        where: {
+          staffUserId,
+          status: StaffAdvanceStatus.deducted,
+          deductedInMonth: month,
+        },
+      });
     const outstanding = await this.tenantPrisma.client.staffAdvance.findMany({
       where: { staffUserId, status: StaffAdvanceStatus.outstanding },
       orderBy: { createdAt: 'asc' },
     });
 
-    let remaining = commission;
-    let deducted = 0;
+    let deducted = alreadyDeducted.reduce((a, x) => a + Number(x.amount), 0);
+    let remaining = commission - deducted;
     const toMarkDeducted: string[] = [];
     for (const advance of outstanding) {
       const amount = Number(advance.amount);

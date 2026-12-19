@@ -1683,6 +1683,17 @@ export class FinanceRecordsService {
         why: !banks.length ? 'Add a bank or cash account first' : '',
       });
     }
+    // LEDGER F3: a wrong payment (amount, bank, date) can be voided from the bill itself.
+    for (const p of pays) {
+      if (p.voidedAt) continue;
+      acts.push({
+        l: `Void Payment ${num(p.amount).toFixed(2)} (${p.date.toISOString().slice(0, 10)})`,
+        a: `voidBillPayment:${p.id}`,
+        kind: 'd',
+        dis: !a.approve,
+        why: a.approve ? '' : 'Needs Finance Manager',
+      });
+    }
     if (b.status === 'On Hold')
       acts.push({
         l: 'Release Accounting Hold',

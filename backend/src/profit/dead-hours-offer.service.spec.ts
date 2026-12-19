@@ -101,7 +101,9 @@ describe('DeadHoursOfferService (UPD-BE-106)', () => {
   it('reports honestly when there is not enough sales history to find a dead window', async () => {
     const draft = await service.generate();
     expect(draft.windowLabel).toBe('');
-    expect(draft.offerText).toMatch(/not enough sales history/i);
+    // The instruction sentence is a notice, never pre-filled as the message to send.
+    expect(draft.offerText).toBe('');
+    expect(draft.notice).toMatch(/not enough sales history/i);
     expect(aiInfra.complete).not.toHaveBeenCalled();
   });
 
@@ -146,7 +148,8 @@ describe('DeadHoursOfferService (UPD-BE-106)', () => {
     aiInfra.complete.mockRejectedValueOnce(new Error('AI down'));
 
     const draft = await service.generate();
-    expect(draft.offerText).toMatch(/isn't available|write your own/i);
+    expect(draft.offerText).toBe('');
+    expect(draft.notice).toMatch(/isn't available|write your own/i);
 
     await prisma.order.deleteMany({ where: { businessId } });
   });
@@ -174,6 +177,20 @@ describe('DeadHoursOfferService (UPD-BE-106)', () => {
           variables: { body: 'Come by Dana for a treat!' },
         }),
       );
+    });
+
+    it('refuses to send the helper notice or blank text, before touching the segment', async () => {
+      await expect(
+        service.send(
+          'all',
+          'Not enough sales history yet to spot a real dead-hours window.',
+        ),
+      ).rejects.toBeInstanceOf(AppException);
+      await expect(service.send('all', '     ')).rejects.toBeInstanceOf(
+        AppException,
+      );
+      expect(segments.getSegment).not.toHaveBeenCalled();
+      expect(sendGate.send).not.toHaveBeenCalled();
     });
 
     it('refuses to send to an empty (all-opted-out) segment', async () => {

@@ -26,7 +26,10 @@ import {
 import { FinanceViewsService } from './finance-views.service';
 import { FinanceRecordsService } from './finance-records.service';
 import { FinanceJournalsService } from './finance-journals.service';
-import { FinanceSettingsService } from './finance-settings.service';
+import {
+  assertKnownSettingsKeys,
+  FinanceSettingsService,
+} from './finance-settings.service';
 import { FinanceBankingService } from './finance-banking.service';
 import { FinanceReceivablesService } from './finance-receivables.service';
 import { FinancePayablesService } from './finance-payables.service';
@@ -1116,6 +1119,8 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: SettingsDto,
   ) {
+    // LEDGER F6: an unknown key is a 400 now, not silently dropped (with a version bump).
+    assertKnownSettingsKeys(dto.patch);
     const patch = Object.fromEntries(
       Object.entries(dto.patch).filter(([k]) =>
         (CONFIG_KEYS as string[]).includes(k),

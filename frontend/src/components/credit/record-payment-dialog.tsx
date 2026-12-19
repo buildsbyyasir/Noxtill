@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { invalidateCreditMoney } from "./credit-cache";
 
 type PaymentMethod = "cash" | "card" | "online";
 
@@ -50,14 +51,16 @@ function RecordPaymentDialogBody({
   const queryClient = useQueryClient();
 
   const parsed = Number(amount);
-  const validAmount = amount.trim() !== "" && !Number.isNaN(parsed) && parsed > 0;
+  const isNumber = amount.trim() !== "" && !Number.isNaN(parsed) && parsed > 0;
+  // A payment can't exceed what is owed (the API refuses it too); half a cent of slack for rounding.
+  const overBalance = isNumber && parsed > debtor.balance + 0.004;
+  const validAmount = isNumber && !overBalance;
   const newBalance = validAmount ? Math.max(0, debtor.balance - parsed) : debtor.balance;
 
   const mutation = useMutation({
     mutationFn: () => recordPayment({ customerId: debtor.customerId, amount: parsed, method }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debtors"] });
-      queryClient.invalidateQueries({ queryKey: ["ledger", debtor.customerId] });
+      invalidateCreditMoney(queryClient, debtor.customerId);
       toast.success(`Payment of ${formatCurrency(parsed, currency)} recorded for ${debtor.name}.`);
       onClose();
     },
@@ -92,6 +95,7 @@ function RecordPaymentDialogBody({
           autoFocus
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
+          error={overBalance ? `More than the outstanding balance of ${formatCurrency(debtor.balance, currency)}.` : undefined}
           leadingSlot={<span className="text-sm">$</span>}
         />
         <div className="grid grid-cols-3 gap-1.5">

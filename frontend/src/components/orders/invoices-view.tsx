@@ -159,7 +159,7 @@ export function InvoicesView() {
             <select value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} aria-label="Staff" style={selectStyle}>
               <option value="all">All staff</option>
               {staff.map((s) => (
-                <option key={s.userId} value={s.userId}>{s.name}</option>
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           )}
@@ -218,7 +218,7 @@ export function InvoicesView() {
         )}
       </div>
 
-      <RecordPaymentModal row={paying} onClose={() => setPaying(null)} currency={session.business.currency} onSuccess={() => queryClient.invalidateQueries({ queryKey: ["invoices"] })} />
+      <RecordPaymentModal row={paying} onClose={() => setPaying(null)} currency={session.business.currency} onSuccess={() => { void queryClient.invalidateQueries({ queryKey: ["invoices"] }); void queryClient.invalidateQueries({ queryKey: ["invoices-summary"] }); }} />
       <InvoicePreviewModal row={previewing} currency={session.business.currency} businessName={session.business.name} onClose={() => setPreviewing(null)} />
 
       <PosModalShell

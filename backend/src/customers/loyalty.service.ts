@@ -20,6 +20,7 @@ interface LoyaltyTxClient {
   loyaltyProgram: {
     findFirst(args: {
       where: Record<string, unknown>;
+      orderBy?: Record<string, 'asc' | 'desc'>;
     }): Promise<{ id: string } | null>;
   };
   loyaltyMember: {
@@ -118,15 +119,36 @@ export class LoyaltyService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    if (member.stampCount < member.program.stampsRequired) {
-      throw new AppException(
+    const notEnough = (has: number) =>
+      new AppException(
         LOYALTY_ERROR_CODES.NOT_ENOUGH_STAMPS,
-        `Needs ${member.program.stampsRequired} stamps, has ${member.stampCount}`,
+        `Needs ${member.program.stampsRequired} stamps, has ${has}`,
         HttpStatus.BAD_REQUEST,
       );
+    if (member.stampCount < member.program.stampsRequired) {
+      throw notEnough(member.stampCount);
     }
 
     return this.tenantPrisma.client.$transaction(async (tx) => {
+      // LEDGER L3: take the stamps with a conditional update, so two clicks or two tills can't
+      // both pass the check above and redeem one card twice (or drive the count negative).
+      const taken = await tx.loyaltyMember.updateMany({
+        where: {
+          id: memberId,
+          stampCount: { gte: member.program.stampsRequired },
+        },
+        data: {
+          stampCount: { decrement: member.program.stampsRequired },
+          redeemedCount: { increment: 1 },
+        },
+      });
+      if (taken.count === 0) {
+        const now = await tx.loyaltyMember.findUnique({
+          where: { id: memberId },
+          select: { stampCount: true },
+        });
+        throw notEnough(now?.stampCount ?? 0);
+      }
       const unredeemed = await tx.stamp.findMany({
         where: { memberId, redeemed: false },
         orderBy: { createdAt: 'asc' },
@@ -136,13 +158,7 @@ export class LoyaltyService {
         where: { id: { in: unredeemed.map((s) => s.id) } },
         data: { redeemed: true },
       });
-      return tx.loyaltyMember.update({
-        where: { id: memberId },
-        data: {
-          stampCount: { decrement: member.program.stampsRequired },
-          redeemedCount: { increment: 1 },
-        },
-      });
+      return tx.loyaltyMember.findUniqueOrThrow({ where: { id: memberId } });
     });
   }
 
@@ -158,13 +174,22 @@ export class LoyaltyService {
     orderId: string,
     tx: LoyaltyTxClient,
   ): Promise<void> {
-    const program = await tx.loyaltyProgram.findFirst({
-      where: {
-        businessId,
-        type: LoyaltyProgramType.punch_card,
-        active: true,
-      },
-    });
+    // LEDGER L1: stamp the punch card the customer is enrolled in. Only a customer with no card
+    // yet falls back to the business's oldest active punch-card program (stable, not arbitrary).
+    const base = {
+      businessId,
+      type: LoyaltyProgramType.punch_card,
+      active: true,
+    };
+    const program =
+      (await tx.loyaltyProgram.findFirst({
+        where: { ...base, members: { some: { customerId } } },
+        orderBy: { createdAt: 'asc' },
+      })) ??
+      (await tx.loyaltyProgram.findFirst({
+        where: base,
+        orderBy: { createdAt: 'asc' },
+      }));
     if (!program) return;
 
     const member = await tx.loyaltyMember.upsert({

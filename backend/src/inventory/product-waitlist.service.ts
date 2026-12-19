@@ -26,6 +26,15 @@ export class ProductWaitlistService {
     if (!product) throw new NotFoundException('Product not found');
     if (!customer) throw new NotFoundException('Customer not found');
 
+    // Adding someone who is already waiting returns their entry instead of a duplicate,
+    // so a later notify never messages the same customer twice.
+    const existing =
+      await this.tenantPrisma.client.productWaitlistEntry.findFirst({
+        where: { productId, customerId, notifiedAt: null },
+        include: { customer: true },
+      });
+    if (existing) return existing;
+
     return this.tenantPrisma.client.productWaitlistEntry.create({
       data: { businessId, productId, customerId },
       include: { customer: true },
@@ -65,7 +74,7 @@ export class ProductWaitlistService {
     if (!product) throw new NotFoundException('Product not found');
     if (product.stockQty <= 0) {
       throw new AppException(
-        INVENTORY_ERROR_CODES.PRODUCT_NOT_FOUND,
+        INVENTORY_ERROR_CODES.WAITLIST_OUT_OF_STOCK,
         `${product.name} is still out of stock — restock it before notifying the waitlist`,
         HttpStatus.BAD_REQUEST,
       );

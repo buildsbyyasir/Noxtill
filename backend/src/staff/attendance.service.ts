@@ -1,8 +1,10 @@
+import { assertStaffInBusiness } from './staff-scope.util';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { STAFF_USER_SAFE_INCLUDE } from './staff.constants';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AuditService } from '../common/audit/audit.service';
 import { Prisma } from '@prisma/client';
@@ -55,7 +57,7 @@ export class AttendanceService {
         },
       },
       orderBy: { checkIn: 'desc' },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
   }
 
@@ -67,6 +69,7 @@ export class AttendanceService {
    * from a normal self clock-in/out.
    */
   async manualEntry(
+    businessId: string,
     staffUserId: string,
     checkIn: string,
     checkOut: string,
@@ -77,6 +80,11 @@ export class AttendanceService {
     if (checkOutDate <= checkInDate) {
       throw new BadRequestException('Check-out must be after check-in');
     }
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      staffUserId,
+    );
 
     const created = await this.tenantPrisma.client.attendance.create({
       data: {
@@ -85,7 +93,7 @@ export class AttendanceService {
         checkOut: checkOutDate,
         edited: true,
       } as Prisma.AttendanceUncheckedCreateInput,
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
 
     await this.audit.log({
@@ -124,7 +132,7 @@ export class AttendanceService {
     const updated = await this.tenantPrisma.client.attendance.update({
       where: { id },
       data: { checkIn: checkInDate, checkOut: checkOutDate, edited: true },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
 
     await this.audit.log({

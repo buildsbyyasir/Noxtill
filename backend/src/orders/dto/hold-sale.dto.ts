@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsNumber,
@@ -37,6 +38,7 @@ export class HoldSaleDto {
   staffUserId?: string;
 
   @IsArray()
+  @ArrayMinSize(1, { message: 'Add at least one item' })
   @ValidateNested({ each: true })
   @Type(() => SaleItemDto)
   items!: SaleItemDto[];

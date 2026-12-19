@@ -38,6 +38,20 @@ function ymd(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** LEDGER B16: these screens saved several shifts at once and always said "saved", even when every
+ * request failed. Count the failures and tell the truth. */
+function summarize(results: PromiseSettledResult<unknown>[]): { ok: number; failed: number; firstError?: string } {
+  const failed = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+  const reason = failed[0]?.reason as unknown;
+  return { ok: results.length - failed.length, failed: failed.length, firstError: reason instanceof Error ? reason.message : undefined };
+}
+
+function reportSaved(r: { ok: number; failed: number; firstError?: string }, okMsg: string) {
+  if (r.failed === 0) toast.success(okMsg);
+  else if (r.ok === 0) toast.error(`Nothing was saved. ${r.firstError ?? ""}`.trim());
+  else toast.error(`${r.ok} saved, ${r.failed} failed. ${r.firstError ?? ""}`.trim());
+}
+
 export function AvailabilityPanel() {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -124,6 +138,10 @@ export function AvailabilityPanel() {
       const lastTo = new Date(`${lastDates[6]}T23:59:59.999`).toISOString();
       const lastWeekShifts = await fetchShifts({ from: lastFrom, to: lastTo });
       const targetStaffIds = staffFilter ? [staffFilter] : staff.map((s) => s.id);
+      // Never clear this week when last week has nothing to copy.
+      if (!lastWeekShifts.some((s) => targetStaffIds.includes(s.staffUserId))) {
+        throw new Error("Last week has no shifts to copy.");
+      }
 
       // Clear this week's shifts first so copying is idempotent, not additive.
       const toDelete = shifts.filter((s) => targetStaffIds.includes(s.staffUserId));
@@ -138,14 +156,14 @@ export function AvailabilityPanel() {
           newEnd.setDate(newEnd.getDate() + 7);
           return createShift({ staffUserId: s.staffUserId, startsAt: newStart.toISOString(), endsAt: newEnd.toISOString(), note: s.note ?? undefined });
         });
-      return Promise.allSettled(creates);
+      return summarize(await Promise.allSettled(creates));
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success("Last week's schedule copied.");
+      reportSaved(r, "Last week's schedule copied.");
       setCopyWeekConfirm(false);
     },
-    onError: () => toast.error("Couldn't copy last week's schedule."),
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't copy last week's schedule."),
   });
 
   const applyAllMutation = useMutation({
@@ -161,11 +179,11 @@ export function AvailabilityPanel() {
       const creates = others.flatMap((o) =>
         referenceShifts.map((s) => createShift({ staffUserId: o.id, startsAt: s.startsAt, endsAt: s.endsAt, note: s.note ?? undefined })),
       );
-      return Promise.allSettled(creates);
+      return summarize(await Promise.allSettled(creates));
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success("Schedule applied to all staff.");
+      reportSaved(r, "Schedule applied to all staff.");
       setApplyAllConfirm(false);
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't apply this schedule."),
@@ -375,7 +393,7 @@ function WorkingHoursModal({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      await Promise.allSettled(
+      return summarize(await Promise.allSettled(
         dates.map(async (d) => {
           const existing = (shiftsByStaffDay.get(`${staffId}:${d}`) ?? [])[0];
           const cfg = hours[d];
@@ -388,12 +406,12 @@ function WorkingHoursModal({
           if (existing) await deleteShift(existing.id);
           await createShift({ staffUserId: staffId, startsAt, endsAt });
         }),
-      );
+      ));
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success(`${staffName}'s working hours saved.`);
-      onClose();
+      reportSaved(r, `${staffName}'s working hours saved.`);
+      if (r.failed === 0) onClose();
     },
     onError: () => toast.error("Couldn't save these working hours."),
   });
@@ -532,12 +550,12 @@ function RecurringPatternModal({ staff, onClose }: { staff: { id: string; name: 
           creates.push(createShift({ staffUserId, startsAt: new Date(`${day}T${start}:00`).toISOString(), endsAt: new Date(`${day}T${end}:00`).toISOString() }));
         }
       }
-      return Promise.allSettled(creates);
+      return summarize(await Promise.allSettled(creates));
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["shifts"] });
-      toast.success("Recurring shifts created for the next 4 weeks.");
-      onClose();
+      reportSaved(r, "Recurring shifts created for the next 4 weeks.");
+      if (r.failed === 0) onClose();
     },
     onError: () => toast.error("Couldn't create these shifts."),
   });

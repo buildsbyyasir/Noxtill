@@ -330,7 +330,11 @@ export class ProcurementContractsService {
       where: { id: businessId },
       select: { currency: true },
     });
-    const data = this.normalizeTerms({ currency: business.currency, ...input });
+    // An explicit `currency: undefined` on the DTO must not override the business default.
+    const data = this.normalizeTerms({
+      ...input,
+      currency: input.currency ?? business.currency,
+    });
     if (!data.title) bad('Title is required.');
     if (!data.effectiveFrom) bad('Effective date is required.');
     if (

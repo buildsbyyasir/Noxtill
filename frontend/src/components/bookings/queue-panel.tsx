@@ -56,6 +56,21 @@ export function QueuePanel() {
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["queue"] }); toast.success("Marked as served."); },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't update this token."),
   });
+  // LEDGER B9: "Call Next" finishes whoever is being served (if anyone) and calls the next
+  // waiting token in number order. It used to only mark the current one served, and was
+  // disabled when nobody had been called yet.
+  const nextWaiting = [...waiting].sort((a, b) => a.number - b.number)[0];
+  const callNextMutation = useMutation({
+    mutationFn: async () => {
+      if (nowServing) await serveQueueToken(nowServing.id);
+      return nextWaiting ? callQueueToken(nextWaiting.id) : null;
+    },
+    onSuccess: (t) => {
+      queryClient.invalidateQueries({ queryKey: ["queue"] });
+      toast.success(t ? `Calling token #${t.number}.` : "Marked as served. Nobody else is waiting.");
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't call the next token."),
+  });
   const skipMutation = useMutation({
     mutationFn: (id: string) => skipQueueToken(id),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["queue"] }); toast.success("Token skipped."); },
@@ -69,7 +84,7 @@ export function QueuePanel() {
         <div className="ms-auto flex flex-wrap gap-2.5">
           <button type="button" onClick={() => refetch()} style={outlineBtn}>Refresh</button>
           <button type="button" onClick={() => setJoining(true)} style={outlineBtn}>Add to Queue</button>
-          <button type="button" onClick={() => nowServing && serveMutation.mutate(nowServing.id)} disabled={!nowServing || serveMutation.isPending} style={{ ...primaryHeaderBtn, opacity: !nowServing ? 0.5 : 1 }}>Call Next</button>
+          <button type="button" onClick={() => callNextMutation.mutate()} disabled={(!nowServing && !nextWaiting) || callNextMutation.isPending} style={{ ...primaryHeaderBtn, opacity: !nowServing && !nextWaiting ? 0.5 : 1 }}>Call Next</button>
         </div>
       </div>
 

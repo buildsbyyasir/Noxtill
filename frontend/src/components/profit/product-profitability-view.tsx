@@ -132,8 +132,6 @@ export function ProductProfitabilityView() {
         >
           <option>30 Days</option>
           <option>90 Days</option>
-          <option>Custom</option>
-          <option>+ Add your own…</option>
         </select>
         <select
           value={category}
@@ -145,7 +143,6 @@ export function ProductProfitabilityView() {
           {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <select value={band} onChange={(e) => setBand(e.target.value)} aria-label="Margin band" style={selectStyle}>
           {MARGIN_BANDS.map((b) => (
@@ -162,7 +159,6 @@ export function ProductProfitabilityView() {
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           <button type="button" onClick={() => exportCsv(filtered)} style={outlineBtnStyle}>Export</button>

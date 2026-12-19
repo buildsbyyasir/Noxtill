@@ -116,21 +116,18 @@ export function CustomerAnalyticsView() {
           <option>Last 6 months</option>
           <option>Last 12 months</option>
           <option>This year</option>
-          <option>+ Add your own…</option>
         </select>
         <select value={segment} onChange={(e) => { if (handleFakeOption(e.target.value)) return; setSegment(e.target.value); }} aria-label="Segment" style={selectStyle}>
           <option>All segments</option>
           <option>VIP</option>
           <option>New</option>
           <option>Lapsed</option>
-          <option>+ Add your own…</option>
         </select>
         <select value={branchId} onChange={(e) => { if (handleFakeOption(e.target.value)) return; setBranchId(e.target.value); }} aria-label="Branch" style={selectStyle}>
           <option value="all">All branches</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           <button type="button" onClick={() => exportCsv(cohorts)} style={outlineBtnStyle}>Export</button>

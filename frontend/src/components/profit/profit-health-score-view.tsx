@@ -138,7 +138,6 @@ export function ProfitHealthScoreView() {
           {HEALTH_SCORE_PERIOD_MONTHS.map((m) => (
             <option key={m}>{PERIOD_LABEL[m]}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           <button type="button" onClick={() => setMethodologyOpen(true)} className="flex items-center gap-1.5" style={outlineBtnStyle}>

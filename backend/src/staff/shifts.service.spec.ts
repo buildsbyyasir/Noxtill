@@ -441,4 +441,63 @@ describe('ShiftsService (UPD-BE-031)', () => {
     await service.remove(shiftB.id);
     await service.remove(shiftC.id);
   });
+
+  describe('LEDGER guards', () => {
+    it('refuses a shift that ends before it starts', async () => {
+      await expect(
+        service.create(businessId, {
+          staffUserId: requesterBusinessUserId,
+          startsAt: '2026-11-03T17:00:00.000Z',
+          endsAt: '2026-11-03T09:00:00.000Z',
+        }),
+      ).rejects.toThrow('end after it starts');
+    });
+
+    it("refuses another business's staff id (B2)", async () => {
+      const other = await prisma.business.create({
+        data: { name: 'Other Shift Biz', slug: `other-shift-${Date.now()}` },
+      });
+      const outsider = await prisma.user.create({
+        data: { name: 'Outsider', passwordHash: 'x' },
+      });
+      const foreign = await prisma.businessUser.create({
+        data: { businessId: other.id, userId: outsider.id, role: 'staff' },
+      });
+      try {
+        await expect(
+          service.create(businessId, {
+            staffUserId: foreign.id,
+            startsAt: '2026-11-04T09:00:00.000Z',
+            endsAt: '2026-11-04T17:00:00.000Z',
+          }),
+        ).rejects.toThrow('not part of this business');
+      } finally {
+        await prisma.businessUser.delete({ where: { id: foreign.id } });
+        await prisma.user.delete({ where: { id: outsider.id } });
+        await prisma.business.delete({ where: { id: other.id } });
+      }
+    });
+
+    it('refuses a bad weekStart on publish-status instead of a 500', async () => {
+      await expect(service.publishStatus(businessId, 'nope')).rejects.toThrow(
+        'weekStart must be an ISO date',
+      );
+    });
+
+    it("refuses a swap request on someone else's shift without schedule rights (B3)", async () => {
+      cls.set(CLS_KEY_USER_ID, coveringUserId);
+      const shift = await service.create(businessId, {
+        staffUserId: requesterBusinessUserId,
+        startsAt: '2026-11-05T09:00:00.000Z',
+        endsAt: '2026-11-05T17:00:00.000Z',
+      });
+      await expect(
+        service.requestSwap(businessId, shift.id, {
+          coveringUserId: coveringBusinessUserId,
+        }),
+      ).rejects.toThrow('your own shift');
+      await service.remove(shift.id);
+      cls.set(CLS_KEY_USER_ID, requesterUserId);
+    });
+  });
 });

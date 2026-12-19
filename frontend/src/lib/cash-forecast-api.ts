@@ -71,7 +71,8 @@ export async function createRecurringObligation(draft: RecurringObligationDraft)
 
 export async function updateRecurringObligation(
   id: string,
-  draft: Partial<RecurringObligationDraft & { active: boolean }>,
+  // `category: null` clears it.
+  draft: Partial<Omit<RecurringObligationDraft, "category"> & { category: string | null; active: boolean }>,
 ): Promise<RecurringObligation> {
   const raw = await apiFetch<RawRecurringObligation>(`/recurring-obligations/${id}`, {
     method: "PUT",

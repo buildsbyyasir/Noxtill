@@ -59,7 +59,7 @@ export class TodayBusinessService {
       include: {
         items: true,
         payments: true,
-        staffUser: { include: { user: true } },
+        staffUser: { include: { user: { select: { id: true, name: true } } } },
       },
       orderBy: { createdAt: 'desc' },
     });

@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { assertStaffInBusiness } from './staff-scope.util';
+import { SAFE_STAFF_USER_SELECT } from './staff.constants';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AuditService } from '../common/audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -70,7 +72,7 @@ export class CommissionsService {
 
     const staff = await this.tenantPrisma.client.businessUser.findMany({
       where: { role: { in: ['manager', 'staff'] } },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
 
     const payments = await this.tenantPrisma.client.commissionPayment.findMany({
@@ -148,6 +150,11 @@ export class CommissionsService {
     month: string,
     paidByUserId?: string,
   ) {
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      staffUserId,
+    );
     const saved = await this.tenantPrisma.client.commissionPayment.upsert({
       where: {
         businessId_staffUserId_month: { businessId, staffUserId, month },
@@ -174,7 +181,7 @@ export class CommissionsService {
   async sendStatement(businessId: string, staffUserId: string, month: string) {
     const member = await this.tenantPrisma.client.businessUser.findUnique({
       where: { id: staffUserId },
-      include: { user: true },
+      include: { user: { select: SAFE_STAFF_USER_SELECT } },
     });
     if (!member) {
       throw new NotFoundException('Staff member not found');
@@ -183,10 +190,20 @@ export class CommissionsService {
     const report = await this.report(month);
     const row = report.find((r) => r.businessUserId === staffUserId);
     const commission = row?.commission ?? 0;
+    // LEDGER B7: use the business's own currency, not a hard-coded "Rs.".
+    const business = await this.tenantPrisma.client.business.findUnique({
+      where: { id: businessId },
+      select: { currency: true },
+    });
+    const money = (n: number) =>
+      new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: business?.currency || 'USD',
+      }).format(n);
 
     return this.notifications.create(businessId, member.userId, {
       title: `Commission statement — ${month}`,
-      body: `Your commission for ${month} is Rs. ${commission.toLocaleString('en-US')}, based on Rs. ${(row?.totalSales ?? 0).toLocaleString('en-US')} in attributed sales.`,
+      body: `Your commission for ${month} is ${money(commission)}, based on ${money(row?.totalSales ?? 0)} in attributed sales.`,
       link: '/staff/commissions',
     });
   }

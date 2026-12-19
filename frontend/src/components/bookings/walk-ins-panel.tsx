@@ -54,12 +54,12 @@ export function WalkInsPanel() {
   const [converting, setConverting] = useState<QueueToken | null>(null);
 
   const todayRange = useMemo(() => dayRange(0), []);
-  const { data: todayTokens } = useQuery({ queryKey: ["queue-history", "today"], queryFn: () => fetchQueue(todayRange) });
+  const { data: todayTokens } = useQuery({ queryKey: ["queue", "history", "today"], queryFn: () => fetchQueue(todayRange) });
   const { data: todayAppointments } = useQuery({ queryKey: ["appointments", "today-for-walkins"], queryFn: () => fetchAppointments({ from: todayRange.from, to: todayRange.to }) });
 
   const activeRange = RANGE_OPTIONS.find((r) => r.key === range)!;
   const filterRange = useMemo(() => dayRange(activeRange.days, "single" in activeRange && activeRange.single ? activeRange.days : 0), [activeRange]);
-  const { data: tokens, isPending } = useQuery({ queryKey: ["queue-history", range], queryFn: () => fetchQueue(filterRange) });
+  const { data: tokens, isPending } = useQuery({ queryKey: ["queue", "history", range], queryFn: () => fetchQueue(filterRange) });
   const { data: services } = useQuery({ queryKey: ["products", "service"], queryFn: () => fetchProducts({ kind: "service" }) });
 
   const filtered = useMemo(() => (tokens ?? []).filter((t) => !serviceFilter || t.serviceName === services?.find((s) => s.id === serviceFilter)?.name), [tokens, serviceFilter, services]);
@@ -88,7 +88,7 @@ export function WalkInsPanel() {
   const convertMutation = useMutation({
     mutationFn: (phone: string) => createCustomer({ name: converting!.customerName, phone }),
     onSuccess: (customer) => {
-      queryClient.invalidateQueries({ queryKey: ["queue-history"] });
+      queryClient.invalidateQueries({ queryKey: ["queue"] });
       toast.success(`${customer.name} saved as a customer.`);
       setConverting(null);
     },

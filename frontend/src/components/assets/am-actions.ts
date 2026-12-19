@@ -722,8 +722,8 @@ export function useAmActions(opt: AmOptions | undefined) {
       }
       if (k.startsWith("p-")) return st.getState().set({ seg: { ...s.seg, pm: k === "p-7" || k === "p-today" ? "cal" : "list" } });
       if (k.startsWith("h-")) {
-        const type = ({ "h-insp": "Inspection", "h-fail": "Inspection", "h-cond": "Condition Change", "h-read": "Reading", "h-wty": "Warranty Service" } as Record<string, string>)[k] ?? "";
-        return st.getState().set({ f: { ...s.f, hist: { type, result: k === "h-fail" ? "Fail" : "", days: ["h-insp", "h-fail", "h-cond", "h-svc", "h-read"].includes(k) ? "30" : "" } } });
+        const type = ({ "h-insp": "Inspection", "h-fail": "Inspection", "h-cond": "Condition Change", "h-read": "Reading", "h-wty": "Warranty Service", "h-svc": "service" } as Record<string, string>)[k] ?? "";
+        return st.getState().set({ f: { ...s.f, hist: { type, result: k === "h-fail" ? "Fail" : "", critical: k === "h-critf" ? "1" : "", days: ["h-insp", "h-fail", "h-cond", "h-svc", "h-read"].includes(k) ? "30" : "" } } });
       }
       if (["a-down", "a-un", "a-pl", "a-avail", "a-crel", "a-mttr", "a-mtbf"].includes(k)) {
         if (k === "a-un" || k === "a-pl") st.getState().set({ f: { ...s.f, an: { ...(s.f.an ?? {}), pu: k === "a-un" ? "Unplanned" : "Planned" } } });

@@ -8,7 +8,8 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { QueryCustomersDto } from './dto/query-customers.dto';
 import { CUSTOMER_ERROR_CODES } from './customers.constants';
-import { Prisma } from '@prisma/client';
+import { NOT_ERASED_CUSTOMER } from './segment-rules.util';
+import { Customer, Prisma } from '@prisma/client';
 
 /** Customers CRUD, search, and GDPR erasure (BE-040). */
 @Injectable()
@@ -32,18 +33,47 @@ export class CustomersService {
       );
     }
 
-    const customer = await this.tenantPrisma.client.customer.create({
-      data: {
-        phone,
-        name: dto.name,
-        email: dto.email,
-        address: dto.address,
-        birthday: dto.birthday ? new Date(dto.birthday) : undefined,
-        notes: dto.notes,
-        tags: dto.tags ?? [],
-        consentMarketing: dto.consentMarketing ?? true,
-      } as unknown as Prisma.CustomerUncheckedCreateInput,
+    // `@@unique([businessId, phone])`: a duplicate is a 409 the dialog can show, never a 500.
+    const existing = await this.tenantPrisma.client.customer.findFirst({
+      where: { phone },
+      select: { id: true, name: true },
     });
+    if (existing) {
+      throw new AppException(
+        CUSTOMER_ERROR_CODES.DUPLICATE_PHONE,
+        `A customer with phone ${phone} already exists (${existing.name})`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    let customer: Customer;
+    try {
+      customer = await this.tenantPrisma.client.customer.create({
+        data: {
+          phone,
+          name: dto.name,
+          email: dto.email,
+          address: dto.address,
+          birthday: dto.birthday ? new Date(dto.birthday) : undefined,
+          notes: dto.notes,
+          tags: dto.tags ?? [],
+          consentMarketing: dto.consentMarketing ?? true,
+        } as unknown as Prisma.CustomerUncheckedCreateInput,
+      });
+    } catch (error) {
+      // Race between the check above and the insert.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new AppException(
+          CUSTOMER_ERROR_CODES.DUPLICATE_PHONE,
+          `A customer with phone ${phone} already exists`,
+          HttpStatus.CONFLICT,
+        );
+      }
+      throw error;
+    }
 
     // Same real mechanism the import pipeline uses for opening balances (BE-099) — a real
     // CreditEntry, so it shows up in the customer's own ledger rather than a stored Customer field.
@@ -73,6 +103,8 @@ export class CustomersService {
     // column type), so the array-contains check uses the Json filter API instead of the old
     // scalar-list `has` operator.
     const where: Prisma.CustomerWhereInput = {
+      // GDPR-erased rows stay for anonymized history but are not customers any more.
+      ...NOT_ERASED_CUSTOMER,
       tags: query.tag ? { array_contains: [query.tag] } : undefined,
       OR: query.q
         ? [{ name: { contains: query.q } }, { phone: { contains: query.q } }]
@@ -156,6 +188,10 @@ export class CustomersService {
         birthday: null,
         notes: null,
         tags: [],
+        customFieldValues: {},
+        consentMarketing: false,
+        optedOut: true,
+        status: 'archived',
       },
     });
 

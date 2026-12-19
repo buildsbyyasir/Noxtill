@@ -126,20 +126,17 @@ export function StaffAnalyticsView() {
           <option>This month</option>
           <option>Last month</option>
           <option>This quarter</option>
-          <option>+ Add your own…</option>
         </select>
         <select value={branchId} onChange={(e) => { if (handleFakeOption(e.target.value)) return; setBranchId(e.target.value); }} aria-label="Branch" style={selectStyle}>
           <option value="all">All branches</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <select value={role} onChange={(e) => { if (handleFakeOption(e.target.value)) return; setRole(e.target.value); }} aria-label="Role" style={selectStyle}>
           <option>All roles</option>
           <option>Manager</option>
           <option>Staff</option>
-          <option>+ Add your own…</option>
         </select>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           {rows.length > 0 && (

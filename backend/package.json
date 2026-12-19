@@ -149,7 +149,7 @@
     "unzipper": "^0.12.5",
     "archiver-utils": "^5.0.2",
     "uuid": "^11.1.1",
-    "readdir-glob": "^2.0.0",
+    "readdir-glob": "^3.0.0",
     "test-exclude": "^7.0.1",
     "@eslint/config-array": "^0.21.1",
     "babel-plugin-istanbul": "^7.0.0",

@@ -83,7 +83,7 @@ export class SalesHistoryService {
       include: {
         items: true,
         payments: true,
-        staffUser: { include: { user: true } },
+        staffUser: { include: { user: { select: { id: true, name: true } } } },
         customer: true,
       },
       orderBy: { createdAt: 'desc' },
@@ -118,7 +118,7 @@ export class SalesHistoryService {
         items: { include: { product: true } },
         payments: true,
         customer: true,
-        staffUser: { include: { user: true } },
+        staffUser: { include: { user: { select: { id: true, name: true } } } },
       },
     });
     return order;

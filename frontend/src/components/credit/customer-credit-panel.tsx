@@ -110,7 +110,7 @@ export function CustomerCreditPanel() {
     router.push(`/credit/customer?id=${id}`);
   }
 
-  if (debtors.length === 0) {
+  if (debtors.length === 0 && !selectedId) {
     return (
       <main className="flex flex-col gap-[15px] px-[22px] pb-[26px] pt-4">
         <div className="rounded-[16px] p-[40px] text-center" style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)" }}>
@@ -147,6 +147,8 @@ export function CustomerCreditPanel() {
       <div className="flex flex-wrap items-center gap-[10px]">
         <label className="text-[12px] font-bold" style={{ color: "var(--app-text-faint)" }}>VIEWING</label>
         <select value={customerId} onChange={(e) => pickCustomer(e.target.value)} aria-label="Choose customer" style={{ ...selectStyle, padding: "10px 12px", minHeight: 44 }}>
+          {/* C-5: a customer who has paid down to 0 is no longer in the debtors list; keep them selectable. */}
+          {!debtors.some((d) => d.customerId === customerId) && <option value={customerId}>{ledger.name}</option>}
           {debtors.map((d) => (
             <option key={d.customerId} value={d.customerId}>{d.name}</option>
           ))}

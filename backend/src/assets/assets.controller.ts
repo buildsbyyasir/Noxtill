@@ -842,9 +842,13 @@ export class AssetsController {
   @Get('views/:id')
   async view(@CurrentUser() u: AuthenticatedUser, @Param('id') id: string) {
     const a = await this.actor(u);
-    return this.ctx.db.amSavedView.findFirstOrThrow({
+    // LEDGER: a deleted or unknown view is a 404, not a Prisma "not found" turned into a 500.
+    const view = await this.ctx.db.amSavedView.findFirst({
       where: { id, businessId: a.rootId, userId: a.userId },
     });
+    if (!view)
+      throw amErr(AM_ERRORS.NOT_FOUND, 'VIEW_NOT_FOUND', HttpStatus.NOT_FOUND);
+    return view;
   }
 
   @Delete('views/:id')

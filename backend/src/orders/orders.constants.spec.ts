@@ -36,4 +36,10 @@ describe('ORDER_STATUS_TRANSITIONS (BE-026 flow guard)', () => {
       OrderStatus.completed,
     );
   });
+
+  it('lets a draft be discarded (cancelled) but never moved forward by a status flip', () => {
+    expect(ORDER_STATUS_TRANSITIONS[OrderStatus.draft]).toEqual([
+      OrderStatus.cancelled,
+    ]);
+  });
 });

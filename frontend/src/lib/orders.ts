@@ -9,7 +9,7 @@ export const ORDER_STATUS_COLUMNS: { key: OrderStatus; label: string }[] = [
 
 /** Mirrors the backend's flow guard (BE-M2 ORDER_STATUS_TRANSITIONS) so the board can pre-validate drags before the server round-trip. */
 export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  draft: [],
+  draft: ["cancelled"],
   pending: ["confirmed", "cancelled"],
   confirmed: ["in_progress", "cancelled"],
   in_progress: ["completed", "cancelled"],

@@ -524,6 +524,21 @@ export class FinanceCloseService {
   async assign(actor: FinActor, id: string, ownerUserId: string) {
     this.ctx.need(actor, 'manage', 'Assigning a close task');
     await this.mustTask(actor.rootId, id);
+    // LEDGER F5: the owner must be a member of this business (root or one of its branches).
+    const member = await this.prisma.businessUser.findFirst({
+      where: {
+        userId: ownerUserId,
+        active: true,
+        business: { OR: [{ id: actor.rootId }, { parentId: actor.rootId }] },
+      },
+      select: { id: true },
+    });
+    if (!member)
+      throw new AppException(
+        FIN_ERRORS.INVALID,
+        'That person is not a member of this business.',
+        HttpStatus.BAD_REQUEST,
+      );
     await this.prisma.finCloseTask.update({
       where: { id },
       data: { ownerUserId },

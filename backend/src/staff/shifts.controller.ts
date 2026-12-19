@@ -70,7 +70,12 @@ export class ShiftsController {
     @Param('id') id: string,
     @Body() dto: RequestShiftSwapDto,
   ) {
-    return this.shifts.requestSwap(user.businessId, id, dto);
+    return this.shifts.requestSwap(
+      user.businessId,
+      id,
+      dto,
+      user.capabilities.includes(CAPABILITIES.STAFF_MANAGE_SCHEDULE),
+    );
   }
 
   @RequireCapability(CAPABILITIES.STAFF_MANAGE_SCHEDULE)

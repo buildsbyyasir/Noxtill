@@ -328,3 +328,34 @@ export function writeOffCredit(customerId: string, input: WriteOffInput): Promis
     body: JSON.stringify(input),
   });
 }
+
+/** Credit Limits screen (C-4). `effectiveLimit` is what a credit sale is checked against: the
+ * customer's own limit when set, else the business default (null = no limit). */
+export interface CreditLimitRow {
+  customerId: string;
+  name: string;
+  phone: string;
+  balance: number;
+  creditLimit: number | null;
+  effectiveLimit: number | null;
+  limitSource: "customer" | "default" | "none";
+  available: number | null;
+  utilisation: number | null;
+  overLimit: boolean;
+}
+
+export interface CreditLimits {
+  defaultLimit: number | null;
+  rows: CreditLimitRow[];
+}
+
+export function fetchCreditLimits(): Promise<CreditLimits> {
+  return apiFetch<CreditLimits>("/credit/limits");
+}
+
+export function setCustomerCreditLimit(customerId: string, creditLimit: number | null): Promise<{ customerId: string; creditLimit: number | null }> {
+  return apiFetch(`/credit/limits/${customerId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ creditLimit }),
+  });
+}

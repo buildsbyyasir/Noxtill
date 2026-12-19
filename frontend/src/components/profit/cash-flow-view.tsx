@@ -125,8 +125,6 @@ export function CashFlowView() {
           <option value="14">14 Days</option>
           <option value="30">30 Days</option>
           <option value="60">60 Days</option>
-          <option>Custom</option>
-          <option>+ Add your own…</option>
         </select>
         <span className="flex items-center gap-[9px] rounded-[11px]" style={{ border: "1px solid var(--app-border)", background: "var(--app-surface)", padding: "9px 13px", minHeight: 44 }}>
           <span className="text-[12.5px] font-bold" style={{ color: "var(--app-text-muted)" }}>Include projections</span>

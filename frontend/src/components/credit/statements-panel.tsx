@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchDebtors, fetchStatementStats, generateStatement, sendStatement, bulkGenerateStatements, type LiveDebtor } from "@/lib/credit-api";
 import { StatementDialog } from "./statement-dialog";
 import { ApiError } from "@/lib/api-client";
@@ -17,6 +17,7 @@ export function StatementsPanel({ currency }: { currency: string }) {
   const query = useCreditSearchStore((s) => s.query);
   const [selected, setSelected] = useState<string[]>([]);
   const [previewing, setPreviewing] = useState<LiveDebtor | null>(null);
+  const queryClient = useQueryClient();
 
   const { data: debtors = [], isPending } = useQuery({ queryKey: ["debtors"], queryFn: () => fetchDebtors() });
   const { data: stats } = useQuery({ queryKey: ["credit-statement-stats", 30], queryFn: () => fetchStatementStats(30) });
@@ -28,14 +29,20 @@ export function StatementsPanel({ currency }: { currency: string }) {
   });
   const sendMutation = useMutation({
     mutationFn: (customerId: string) => sendStatement(customerId),
-    onSuccess: () => toast.success("Statement sent."),
+    onSuccess: () => {
+      toast.success("Statement sent.");
+      queryClient.invalidateQueries({ queryKey: ["credit-statement-stats"] });
+    },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't send this statement."),
   });
+  // C-6: this only builds the PDFs and opens them, so it is labelled Download, not Send.
   const bulkMutation = useMutation({
     mutationFn: (customerIds: string[]) => bulkGenerateStatements(customerIds),
     onSuccess: (results) => {
       const ok = results.filter((r) => r.url).length;
-      toast.success(`Generated ${ok} of ${results.length} statement(s).`);
+      if (ok === 0) toast.error("Couldn't create any of the selected statements. Please try again.");
+      else if (ok < results.length) toast.error(`Created ${ok} of ${results.length} statements; the rest failed.`);
+      else toast.success(`Created ${ok} statement(s).`);
       results.forEach((r) => r.url && window.open(r.url, "_blank", "noopener,noreferrer"));
       setSelected([]);
     },
@@ -56,7 +63,7 @@ export function StatementsPanel({ currency }: { currency: string }) {
         <h2 className="m-0 text-[19px] font-extrabold" style={{ color: "var(--app-text)", letterSpacing: "-.4px" }}>Statements</h2>
         <div className="ml-auto flex flex-wrap gap-[9px]">
           {selected.length > 0 && (
-            <button type="button" onClick={() => bulkMutation.mutate(selected)} disabled={bulkMutation.isPending} style={outlineBtn}>Send Selected ({selected.length})</button>
+            <button type="button" onClick={() => bulkMutation.mutate(selected)} disabled={bulkMutation.isPending} style={outlineBtn}>Download Selected ({selected.length})</button>
           )}
         </div>
       </div>

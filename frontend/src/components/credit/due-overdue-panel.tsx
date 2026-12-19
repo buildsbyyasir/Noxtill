@@ -15,6 +15,7 @@ import {
   type LiveDebtor,
 } from "@/lib/credit-api";
 import { RecordPaymentDialog } from "./record-payment-dialog";
+import { invalidateCreditMoney } from "./credit-cache";
 import { ApiError } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { toast } from "@/lib/toast";
@@ -63,9 +64,7 @@ export function DueOverduePanel() {
   const payMutation = useMutation({
     mutationFn: (id: string) => payInstallment(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["installments"] });
-      queryClient.invalidateQueries({ queryKey: ["collected-today"] });
-      queryClient.invalidateQueries({ queryKey: ["debtors"] });
+      invalidateCreditMoney(queryClient);
       toast.success("Instalment marked paid.");
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't mark this instalment paid."),
