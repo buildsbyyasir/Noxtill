@@ -67,6 +67,7 @@ export class FinanceSettingsService {
         `Settings were changed by someone else (now v${row.version}). Reload and try again.`,
         HttpStatus.CONFLICT,
       );
+    assertKnownSettingsKeys(patch);
     const cur = mergeConfig(row.config);
     const next = mergeConfig({
       ...cur,
@@ -712,4 +713,55 @@ export class FinanceSettingsService {
     }
     return due.length;
   }
+}
+
+/**
+ * LEDGER F6: a patch key that isn't a real setting used to be accepted with a 200 (and a version
+ * bump) and then silently dropped. Reject it so a typo or a stale client is visible.
+ */
+/** Sections with a fixed set of keys (expenseMap and lists are free-form). */
+const FIXED_SECTIONS = new Set([
+  'profile',
+  'posting',
+  'thresholds',
+  'sod',
+  'close',
+]);
+
+export function assertKnownSettingsKeys(patch: unknown): void {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    throw new AppException(
+      FIN_ERRORS.INVALID,
+      'Settings patch must be an object.',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  const defaults = mergeConfig({}) as unknown as Record<string, unknown>;
+  const unknownKeys: string[] = [];
+  for (const [key, value] of Object.entries(patch)) {
+    if (!(key in defaults)) {
+      unknownKeys.push(key);
+      continue;
+    }
+    const section = defaults[key];
+    if (
+      FIXED_SECTIONS.has(key) &&
+      section &&
+      typeof section === 'object' &&
+      !Array.isArray(section) &&
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value)
+    ) {
+      for (const sub of Object.keys(value)) {
+        if (!(sub in section)) unknownKeys.push(`${key}.${sub}`);
+      }
+    }
+  }
+  if (unknownKeys.length)
+    throw new AppException(
+      FIN_ERRORS.INVALID,
+      `Unknown setting${unknownKeys.length > 1 ? 's' : ''}: ${unknownKeys.join(', ')}.`,
+      HttpStatus.BAD_REQUEST,
+    );
 }

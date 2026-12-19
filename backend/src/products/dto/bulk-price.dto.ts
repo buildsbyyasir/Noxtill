@@ -19,6 +19,11 @@ export class BulkPriceDto {
   @IsString()
   category?: string;
 
+  /** Preferred over `category` (the name): unaffected by renames. */
+  @IsOptional()
+  @IsString()
+  categoryId?: string;
+
   @IsIn(['percent', 'amount'])
   mode!: 'percent' | 'amount';
 

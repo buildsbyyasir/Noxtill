@@ -293,6 +293,8 @@ function WastageBody({ productId: initialProductId }: { productId?: string }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      queryClient.invalidateQueries({ queryKey: ["reorder-suggestions"] });
       toast.success(`Recorded ${qty} units of ${item?.name} as wastage.`);
       close();
     },

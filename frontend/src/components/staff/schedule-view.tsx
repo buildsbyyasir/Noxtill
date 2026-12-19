@@ -320,7 +320,7 @@ export function ScheduleView() {
                               return (
                                 <button key={s.id} type="button" onClick={() => setSelectedShift(s)} className="rounded-[7px] text-left" style={{ background: c.bg, padding: "5px 7px" }}>
                                   <span className="block text-[11px] font-extrabold" style={{ color: c.fg }}>
-                                    {new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}–{new Date(s.endsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                                    {new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })}–{new Date(s.endsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })}
                                   </span>
                                   {s.swapStatus === "pending" && <span className="text-[9.5px] font-bold" style={{ color: "#B54708" }}>Swap pending</span>}
                                 </button>
@@ -369,7 +369,7 @@ export function ScheduleView() {
                   <div key={s.id} className="rounded-[11px] p-3" style={{ border: "1px solid var(--app-border)" }}>
                     <p className="m-0 text-[12.5px] font-bold" style={{ color: "var(--app-text)" }}>{s.staffName}</p>
                     <p className="m-0 mt-1 text-[12px]" style={{ color: "var(--app-text-faint)" }}>
-                      Wants to swap <b>{new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</b> with {targetName}
+                      Wants to swap <b>{new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })}</b> with {targetName}
                     </p>
                     {s.swapReason && <p className="m-0 mt-1 text-[11.5px] italic" style={{ color: "var(--app-text-disabled)" }}>&quot;{s.swapReason}&quot;</p>}
                     <div className="mt-2 flex gap-2">
@@ -568,7 +568,7 @@ function ShiftDetailDrawer({
               const paired = shifts.find((s) => s.id === shift.swapWithShiftId);
               return (
                 <p className="m-0 mb-2 text-[11.5px]" style={{ color: "#93370D" }}>
-                  {paired ? `Real trade: they'll take this shift, you'll get their ${new Date(paired.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}–${new Date(paired.endsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} shift.` : "Real trade — the proposed shift back is no longer visible in this week."}
+                  {paired ? `Real trade: they'll take this shift, you'll get their ${new Date(paired.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })}–${new Date(paired.endsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })} shift.` : "Real trade — the proposed shift back is no longer visible in this week."}
                 </p>
               );
             })()
@@ -619,7 +619,7 @@ function RequestSwapInline({ shift, staffList, shifts, onDone }: { shift: Shift;
         <select value={swapWithShiftId} onChange={(e) => setSwapWithShiftId(e.target.value)} style={selectStyle} className="w-full">
           <option value="">One-way — just give them this shift</option>
           {coveringPersonShifts.map((s) => (
-            <option key={s.id} value={s.id}>Trade for their {new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} shift</option>
+            <option key={s.id} value={s.id}>Trade for their {new Date(s.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })} shift</option>
           ))}
         </select>
       )}

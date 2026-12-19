@@ -7,7 +7,7 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { ReorderCategoriesDto } from './dto/reorder-categories.dto';
 import { CATEGORY_ERROR_CODES } from './categories.constants';
-import { Prisma } from '@prisma/client';
+import { Category, Prisma } from '@prisma/client';
 
 interface CategoryRevenueRow {
   categoryId: string;
@@ -69,19 +69,33 @@ export class CategoriesService {
 
   async update(id: string, dto: UpdateCategoryDto) {
     await this.findOne(id);
+    let category: Category;
     try {
-      return await this.tenantPrisma.client.category.update({
+      category = await this.tenantPrisma.client.category.update({
         where: { id },
         data: { name: dto.name, sortOrder: dto.sortOrder },
       });
     } catch (err) {
       throw this.mapDuplicateNameError(err, dto.name);
     }
+    // Products also keep the denormalized name (POS chips, pricing by category): keep it in step.
+    if (dto.name) {
+      await this.tenantPrisma.client.product.updateMany({
+        where: { categoryId: id },
+        data: { category: category.name },
+      });
+    }
+    return category;
   }
 
-  /** Products keep their real row — only `categoryId` is cleared (the FK is `ON DELETE SET NULL`). */
+  /** Products keep their real row — only `categoryId` is cleared (the FK is `ON DELETE SET NULL`),
+   * along with the denormalized `category` name so the POS stops showing the deleted category. */
   async remove(id: string) {
     await this.findOne(id);
+    await this.tenantPrisma.client.product.updateMany({
+      where: { categoryId: id },
+      data: { category: null },
+    });
     await this.tenantPrisma.client.category.delete({ where: { id } });
   }
 
@@ -109,11 +123,11 @@ export class CategoriesService {
       );
     }
     await this.findOne(id);
-    await this.findOne(targetCategoryId);
+    const target = await this.findOne(targetCategoryId);
 
     const { count } = await this.tenantPrisma.client.product.updateMany({
       where: { categoryId: id },
-      data: { categoryId: targetCategoryId },
+      data: { categoryId: targetCategoryId, category: target.name },
     });
     await this.tenantPrisma.client.category.delete({ where: { id } });
 

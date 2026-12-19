@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
-import { fetchInventory, fetchWaitlist, addToWaitlist, notifyWaitlist } from "@/lib/inventory-api";
+import { fetchInventory, fetchWaitlist, addToWaitlist, notifyWaitlist, removeFromWaitlist } from "@/lib/inventory-api";
 import { createStockCount, applyStockCount } from "@/lib/stock-count-api";
 import { updateLowStockThreshold } from "@/lib/inventory-api";
 import { fetchPurchaseOrder, receivePurchaseOrder } from "@/lib/purchase-orders-api";
@@ -57,6 +57,8 @@ function AdjustBody({ productId }: { productId: string }) {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
       queryClient.invalidateQueries({ queryKey: ["stock-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      queryClient.invalidateQueries({ queryKey: ["reorder-suggestions"] });
       toast.success("Stock adjusted.");
       close();
     },
@@ -166,9 +168,24 @@ function WaitlistBody({ productId }: { productId: string }) {
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't add this customer — please try again."),
   });
+  const removeMutation = useMutation({
+    mutationFn: (entryId: string) => removeFromWaitlist(entryId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["waitlist", productId] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      toast.success("Removed from the waitlist.");
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't remove this customer — please try again."),
+  });
+  const waitingIds = new Set(waitlist.filter((w) => !w.notifiedAt).map((w) => w.customerId));
+  const addable = results.filter((c) => !waitingIds.has(c.id));
   const notifyMutation = useMutation({
     mutationFn: () => notifyWaitlist(productId),
-    onSuccess: (result) => toast.success(`Notified ${result.notifiedCount} waiting customer${result.notifiedCount === 1 ? "" : "s"}.`),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["waitlist", productId] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      toast.success(`Notified ${result.notifiedCount} waiting customer${result.notifiedCount === 1 ? "" : "s"}.`);
+    },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't notify the waitlist — please try again."),
   });
 
@@ -184,9 +201,9 @@ function WaitlistBody({ productId }: { productId: string }) {
         <div>
           <label style={fieldLabelStyle}>Add a customer</label>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a customer to add…" style={fieldInputStyle} />
-          {results.length > 0 && (
+          {addable.length > 0 && (
             <div style={{ border: `1px solid ${INV.borderStrong}`, borderRadius: 11, marginTop: 7, overflow: "hidden" }}>
-              {results.map((c: CustomerSearchResult) => (
+              {addable.map((c: CustomerSearchResult) => (
                 <button
                   key={c.id}
                   type="button"
@@ -207,7 +224,20 @@ function WaitlistBody({ productId }: { productId: string }) {
             waitlist.map((w) => (
               <div key={w.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", border: `1px solid ${INV.border}`, borderRadius: 10, padding: "9px 12px" }}>
                 <span style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{w.customer.name}</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: w.notifiedAt ? "#0E8442" : INV.textFaint }}>{w.notifiedAt ? "Notified" : "Waiting"}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: w.notifiedAt ? "#0E8442" : INV.textFaint }}>{w.notifiedAt ? "Notified" : "Waiting"}</span>
+                  {!w.notifiedAt && (
+                    <button
+                      type="button"
+                      onClick={() => removeMutation.mutate(w.id)}
+                      disabled={removeMutation.isPending}
+                      aria-label={`Remove ${w.customer.name} from the waitlist`}
+                      style={{ border: `1px solid ${INV.border}`, background: "#fff", borderRadius: 8, padding: "4px 9px", fontSize: 11, fontWeight: 700, color: INV.textSubtle, cursor: "pointer" }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </span>
               </div>
             ))
           )}
@@ -249,7 +279,11 @@ function ReceiveBody({ orderId }: { orderId: string }) {
       ),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["purchase-order", orderId] });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      queryClient.invalidateQueries({ queryKey: ["reorder-suggestions"] });
       toast.success(updated.status === "received" ? "Fully received — stock updated." : "Partially received — stock updated.");
       close();
     },

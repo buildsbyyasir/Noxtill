@@ -8,6 +8,7 @@ import { useSession } from "@/lib/session";
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { ApiError } from "@/lib/api-client";
+import { Dialog } from "@/components/ui/dialog";
 import {
   fetchAppointments,
   bulkCancelAppointments,
@@ -90,6 +91,9 @@ export function AppointmentsListPanel() {
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't cancel these appointments."),
   });
 
+  // LEDGER B8: cancelling (and messaging) appointments in bulk, or one by one, now asks first.
+  const [confirm, setConfirm] = useState<{ kind: "cancel" | "remind"; ids: string[] } | null>(null);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (appointments ?? []).filter((a) => {
@@ -160,8 +164,8 @@ export function AppointmentsListPanel() {
         </select>
         <div className="ms-auto flex flex-wrap gap-2.5">
           <button type="button" onClick={exportCsv} style={outlineBtn}>Export</button>
-          <button type="button" onClick={() => remindMutation.mutate(filtered.map((a) => a.id))} disabled={filtered.length === 0 || remindMutation.isPending} style={outlineBtn}>Bulk Remind</button>
-          <button type="button" onClick={() => cancelMutation.mutate(filtered.map((a) => a.id))} disabled={filtered.length === 0 || cancelMutation.isPending} style={{ ...outlineBtn, color: "var(--app-danger-strong)" }}>Bulk Cancel</button>
+          <button type="button" onClick={() => setConfirm({ kind: "remind", ids: filtered.map((a) => a.id) })} disabled={filtered.length === 0 || remindMutation.isPending} style={outlineBtn}>Bulk Remind</button>
+          <button type="button" onClick={() => setConfirm({ kind: "cancel", ids: filtered.map((a) => a.id) })} disabled={filtered.length === 0 || cancelMutation.isPending} style={{ ...outlineBtn, color: "var(--app-danger-strong)" }}>Bulk Cancel</button>
         </div>
       </div>
 
@@ -280,7 +284,7 @@ export function AppointmentsListPanel() {
                     <td className="p-[11px_17px] text-end">
                       <span className="inline-flex gap-1.5">
                         <button type="button" onClick={() => remindMutation.mutate([a.id])} style={smallOutline}>Remind</button>
-                        <button type="button" onClick={() => cancelMutation.mutate([a.id])} style={{ ...smallOutline, color: "var(--app-text-faint)" }}>Cancel</button>
+                        <button type="button" onClick={() => setConfirm({ kind: "cancel", ids: [a.id] })} style={{ ...smallOutline, color: "var(--app-text-faint)" }}>Cancel</button>
                       </span>
                     </td>
                   </tr>
@@ -290,6 +294,30 @@ export function AppointmentsListPanel() {
           </div>
         )}
       </div>
+      <Dialog
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        preventCasualDismiss
+        title={confirm?.kind === "cancel" ? `Cancel ${confirm.ids.length} appointment${confirm.ids.length === 1 ? "" : "s"}?` : `Send ${confirm?.ids.length ?? 0} reminder${confirm?.ids.length === 1 ? "" : "s"}?`}
+        description={confirm?.kind === "cancel" ? "Customers lose these slots. This can't be undone from here." : "Each customer gets a reminder message now."}
+        footer={
+          <>
+            <button type="button" onClick={() => setConfirm(null)} style={outlineBtn}>Keep</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirm) return;
+                if (confirm.kind === "cancel") cancelMutation.mutate(confirm.ids);
+                else remindMutation.mutate(confirm.ids);
+                setConfirm(null);
+              }}
+              style={{ ...outlineBtn, color: confirm?.kind === "cancel" ? "var(--app-danger-strong)" : undefined }}
+            >
+              {confirm?.kind === "cancel" ? "Cancel appointments" : "Send reminders"}
+            </button>
+          </>
+        }
+      />
     </main>
   );
 }

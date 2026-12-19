@@ -51,7 +51,9 @@ const BOOLEAN_FIELDS: SegmentField[] = ['consentMarketing', 'optedOut'];
 function coerceValue(field: SegmentField, value: SegmentCondition['value']) {
   if (NUMBER_FIELDS.includes(field)) return Number(value);
   if (DATE_FIELDS.includes(field)) return new Date(String(value));
-  if (BOOLEAN_FIELDS.includes(field)) return Boolean(value);
+  // The builder sends the select's string value; `Boolean("false")` would be true.
+  if (BOOLEAN_FIELDS.includes(field))
+    return value === true || String(value).trim().toLowerCase() === 'true';
   return String(value);
 }
 
@@ -97,8 +99,16 @@ function conditionToWhere(
   }
 }
 
+/** GDPR-erased customers keep their row (anonymized history) but never match a list or audience. */
+export const NOT_ERASED_CUSTOMER: Prisma.CustomerWhereInput = {
+  NOT: { phone: { startsWith: 'erased-' } },
+};
+
 export function rulesToWhere(rules: SegmentRules): Prisma.CustomerWhereInput {
-  if (!rules.conditions || rules.conditions.length === 0) return {};
+  if (!rules.conditions || rules.conditions.length === 0)
+    return { ...NOT_ERASED_CUSTOMER };
   const clauses = rules.conditions.map(conditionToWhere);
-  return rules.combinator === 'OR' ? { OR: clauses } : { AND: clauses };
+  return rules.combinator === 'OR'
+    ? { AND: [NOT_ERASED_CUSTOMER, { OR: clauses }] }
+    : { AND: [NOT_ERASED_CUSTOMER, ...clauses] };
 }

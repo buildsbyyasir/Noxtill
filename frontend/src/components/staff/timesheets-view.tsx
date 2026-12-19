@@ -29,6 +29,7 @@ import {
 import { DrawerLabel } from "@/components/shared/side-drawer";
 import { ApiError } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
+import { localDateKey, localHHMM, localWallToIso } from "@/lib/local-time";
 
 function durationHours(checkIn: string, checkOut: string | null, breakMinutesPerShift: number, breakThresholdHours: number, now: number): { hours: number; brokeThreshold: boolean } {
   const end = checkOut ? new Date(checkOut).getTime() : now;
@@ -286,14 +287,14 @@ function SessionsBreakdown({ staffUserId, month, settings }: { staffUserId: stri
 
 function SessionCorrectionModal({ row, onClose }: { row: AttendanceRow; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [checkInTime, setCheckInTime] = useState(row.checkIn.slice(11, 16));
-  const [checkOutTime, setCheckOutTime] = useState(row.checkOut ? row.checkOut.slice(11, 16) : "");
+  const [checkInTime, setCheckInTime] = useState(localHHMM(row.checkIn));
+  const [checkOutTime, setCheckOutTime] = useState(row.checkOut ? localHHMM(row.checkOut) : "");
   const [note, setNote] = useState("");
-  const dateKey = row.checkIn.slice(0, 10);
+  const dateKey = localDateKey(row.checkIn);
   const valid = note.trim() !== "";
 
   const mutation = useMutation({
-    mutationFn: () => correctAttendance(row.id, { checkIn: `${dateKey}T${checkInTime}:00.000Z`, checkOut: checkOutTime ? `${dateKey}T${checkOutTime}:00.000Z` : null, note }),
+    mutationFn: () => correctAttendance(row.id, { checkIn: localWallToIso(dateKey, checkInTime), checkOut: checkOutTime ? localWallToIso(dateKey, checkOutTime) : null, note }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance"] });
       queryClient.invalidateQueries({ queryKey: ["timesheets"] });

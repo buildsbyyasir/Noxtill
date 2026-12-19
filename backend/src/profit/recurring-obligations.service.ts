@@ -36,6 +36,9 @@ export class RecurringObligationsService {
       data: {
         ...dto,
         ...(dto.nextDueDate ? { nextDueDate: new Date(dto.nextDueDate) } : {}),
+        ...(dto.category !== undefined
+          ? { category: dto.category?.trim() || null }
+          : {}),
       },
     });
   }

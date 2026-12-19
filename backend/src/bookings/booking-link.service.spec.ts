@@ -167,4 +167,15 @@ describe('BookingLinkService (UPD-BE-090)', () => {
       'application/pdf',
     );
   }, 30_000);
+
+  it('returns a 503 QR_RENDERER_UNAVAILABLE when the server has no Chrome for puppeteer', async () => {
+    pdfRenderer.renderPng.mockRejectedValueOnce(
+      new Error('Could not find Chrome (ver. 158.0). This can occur if...'),
+    );
+    const err = await service
+      .generateQr(businessId, { format: 'a5', fileType: 'png' })
+      .catch((e: unknown) => e);
+    expect((err as { getStatus?: () => number }).getStatus?.()).toBe(503);
+    expect(s3.uploadAndSign).not.toHaveBeenCalled();
+  });
 });

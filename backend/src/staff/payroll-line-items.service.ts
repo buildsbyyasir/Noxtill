@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { assertStaffInBusiness } from './staff-scope.util';
+import { STAFF_USER_SAFE_INCLUDE } from './staff.constants';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { PayrollLineItemType } from '@prisma/client';
 
@@ -11,7 +13,7 @@ import { PayrollLineItemType } from '@prisma/client';
 export class PayrollLineItemsService {
   constructor(private readonly tenantPrisma: TenantPrismaService) {}
 
-  create(
+  async create(
     businessId: string,
     staffUserId: string,
     month: string,
@@ -20,6 +22,11 @@ export class PayrollLineItemsService {
     type: PayrollLineItemType,
     createdByUserId?: string,
   ) {
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      staffUserId,
+    );
     return this.tenantPrisma.client.payrollLineItem.create({
       data: {
         businessId,
@@ -36,7 +43,7 @@ export class PayrollLineItemsService {
   listForMonth(month: string) {
     return this.tenantPrisma.client.payrollLineItem.findMany({
       where: { month },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
   }

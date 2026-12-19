@@ -52,7 +52,10 @@ export function DeadHoursOfferDialog({ onClose }: { onClose: () => void }) {
   });
 
   const windowLabel = generateMutation.data?.windowLabel;
-  const valid = offerText.trim().length >= 5;
+  const notice = generateMutation.data?.notice;
+  // Only sendable once a real dead window exists (no window = nothing to target) and the
+  // message is real text — the helper notice is never put in the box or sent.
+  const valid = !!windowLabel && offerText.trim().length >= 5;
 
   return (
     <Dialog
@@ -87,8 +90,14 @@ export function DeadHoursOfferDialog({ onClose }: { onClose: () => void }) {
               value={offerText}
               onChange={(e) => setEditedOfferText(e.target.value)}
               rows={4}
+              placeholder={windowLabel ? `Write your offer for ${windowLabel}…` : undefined}
+              disabled={!windowLabel}
               className="w-full rounded-[var(--radius-sm)] border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-fg focus:border-primary focus:ring-2 focus:ring-primary/15"
             />
+            {notice && <p className="mt-1.5 text-xs text-fg-muted">{notice}</p>}
+            {generateMutation.isError && (
+              <InlineError message="Couldn't draft an offer right now — please try again later." />
+            )}
           </div>
           <Select label="Send to" value={segment} onChange={(e) => setSegment(e.target.value)}>
             {SEGMENTS.map((s) => (

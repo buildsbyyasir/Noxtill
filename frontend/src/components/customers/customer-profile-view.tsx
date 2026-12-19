@@ -11,7 +11,7 @@ import { fetchLedger } from "@/lib/credit-api";
 import { fetchAppointments } from "@/lib/bookings-api";
 import { fetchReviewRequests } from "@/lib/reviews-api";
 import { fetchCustomerMessages } from "@/lib/messages-api";
-import { createMemoryNote } from "@/lib/memory-notes-api";
+import { createMemoryNote, fetchMemoryNotes } from "@/lib/memory-notes-api";
 import { fetchCustomerPrivacySettings } from "@/lib/customer-privacy-settings-api";
 import { lifecycleOf, initialsFor, avatarColorFor, LIFECYCLE_TONE } from "@/lib/customer-lifecycle";
 import { ApiError } from "@/lib/api-client";
@@ -53,6 +53,9 @@ export function CustomerProfileView({ customer, currency }: { customer: Customer
   const { data: appointments = [] } = useQuery({ queryKey: ["appointments", "all"], queryFn: () => fetchAppointments() });
   const { data: reviews = [] } = useQuery({ queryKey: ["review-requests"], queryFn: fetchReviewRequests });
   const { data: messages = [] } = useQuery({ queryKey: ["customer-messages", customer.id], queryFn: () => fetchCustomerMessages(customer.id) });
+
+  // LEDGER B11: notes saved with "Add Note" are now shown on the profile.
+  const { data: notes = [] } = useQuery({ queryKey: ["memory-notes", "customer", customer.id], queryFn: () => fetchMemoryNotes("customer", customer.id) });
 
   const myAppointments = useMemo(() => appointments.filter((a) => a.customerId === customer.id), [appointments, customer.id]);
   const myReviews = useMemo(() => reviews.filter((r) => r.customerId === customer.id && r.status === "rated"), [reviews, customer.id]);
@@ -197,6 +200,23 @@ export function CustomerProfileView({ customer, currency }: { customer: Customer
       {!manager && (
         <div className="rounded-[12px] p-[11px_14px] text-[12px]" style={{ background: "#FFFBF2", border: "1px solid #FDE3B3", color: "#93370D" }}>
           Spend is always hidden for the Staff role{!canSeeCredit ? "; credit is hidden too" : ""} — configurable in Customer Settings → Privacy &amp; staff access.
+        </div>
+      )}
+
+      {notes.length > 0 && (
+        <div className="rounded-[16px] p-[17px]" style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)" }}>
+          <h3 className="m-0 mb-2 text-[15px] font-extrabold" style={{ color: "var(--app-text)" }}>Notes</h3>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {[...notes]
+              .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt))
+              .map((n) => (
+                <li key={n.id} className="rounded-[10px] p-[10px_12px] text-[13px]" style={{ background: "var(--app-bg)", color: "var(--app-text)" }}>
+                  {n.pinned && <span className="me-1.5 text-[11px] font-bold" style={{ color: "var(--app-primary)" }}>Pinned</span>}
+                  <span style={{ whiteSpace: "pre-wrap" }}>{n.body}</span>
+                  <div className="mt-1 text-[11px]" style={{ color: "var(--app-text-disabled)" }}>{new Date(n.createdAt).toLocaleString()}</div>
+                </li>
+              ))}
+          </ul>
         </div>
       )}
 

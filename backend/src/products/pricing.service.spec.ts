@@ -122,6 +122,42 @@ describe('PricingService (UPD-BE-015)', () => {
     expect(history).toHaveLength(0);
   });
 
+  it('matches by categoryId, and by the canonical category name even when the product row has a stale name', async () => {
+    const category = await prisma.category.create({
+      data: { businessId, name: 'Renamed Drinks' },
+    });
+    const stale = await prisma.product.create({
+      data: {
+        businessId,
+        kind: 'product',
+        category: 'Old Drinks',
+        categoryId: category.id,
+        name: 'Cola',
+        costPrice: 1,
+        sellingPrice: 2,
+      },
+    });
+    try {
+      const byId = await pricingService.bulkPrice({
+        categoryId: category.id,
+        mode: 'amount',
+        value: 1,
+        dryRun: true,
+      });
+      expect(byId.changes.map((c) => c.productId)).toEqual([stale.id]);
+      const byName = await pricingService.bulkPrice({
+        category: 'Renamed Drinks',
+        mode: 'amount',
+        value: 1,
+        dryRun: true,
+      });
+      expect(byName.changes.map((c) => c.productId)).toEqual([stale.id]);
+    } finally {
+      await prisma.product.delete({ where: { id: stale.id } });
+      await prisma.category.delete({ where: { id: category.id } });
+    }
+  });
+
   it('a real (non-dry-run) change updates prices and writes price history', async () => {
     await pricingService.bulkPrice({
       productIds: [productAId],

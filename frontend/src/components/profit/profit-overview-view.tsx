@@ -170,7 +170,9 @@ export function ProfitOverviewView() {
   const margin = data && data.revenue > 0 ? (data.netProfit / data.revenue) * 100 : 0;
 
   const trend = data?.trend ?? [];
-  const prev = trend.length >= 2 ? trend[trend.length - 2] : null;
+  // The trend is always monthly, so the previous trend point is only a like-for-like
+  // comparison when the headline is also a calendar month.
+  const prev = period === "month" && trend.length >= 2 ? trend[trend.length - 2] : null;
   const prevMargin = prev && prev.revenue > 0 ? (prev.netProfit / prev.revenue) * 100 : null;
 
   const profitTrendVals = trend.map((t) => t.netProfit);
@@ -205,10 +207,8 @@ export function ProfitOverviewView() {
           <option>This Month</option>
           <option>Quarter</option>
           <option>Year</option>
-          <option>Custom</option>
-          <option>+ Add your own…</option>
         </select>
-        <span className="flex items-center gap-[9px] rounded-[11px]" style={{ border: "1px solid var(--app-border)", background: "var(--app-surface)", padding: "9px 13px", minHeight: 44 }}>
+        <span title={period === "month" ? undefined : "Comparison to the previous period is shown for the This Month view."} className="flex items-center gap-[9px] rounded-[11px]" style={{ border: "1px solid var(--app-border)", background: "var(--app-surface)", padding: "9px 13px", minHeight: 44 }}>
           <span className="text-[12.5px] font-bold" style={{ color: "var(--app-text-muted)" }}>Compare to previous</span>
           <button
             type="button"
@@ -236,7 +236,6 @@ export function ProfitOverviewView() {
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <select
           value={category}
@@ -252,7 +251,6 @@ export function ProfitOverviewView() {
           {categories.map((c) => (
             <option key={c.category}>{c.category}</option>
           ))}
-          <option>+ Add your own…</option>
         </select>
         <button type="button" onClick={() => setCustomiseOpen(true)} className="ml-auto rounded-[11px]" style={outlineBtnStyle}>
           Customise View

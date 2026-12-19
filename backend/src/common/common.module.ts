@@ -7,6 +7,7 @@ import { CapabilitiesGuard } from './guards/capabilities.guard';
 import { BusinessThrottlerGuard } from './guards/business-throttler.guard';
 import { HttpExceptionFilter } from './filters/http-exception.filter';
 import { AuditInterceptor } from './interceptors/audit.interceptor';
+import { UserSecretsInterceptor } from './interceptors/user-secrets.interceptor';
 import { AuditService } from './audit/audit.service';
 import { WebhookIdempotencyService } from './webhooks/webhook-idempotency.service';
 import { CapabilitiesService } from './capabilities/capabilities.service';
@@ -53,6 +54,7 @@ import { PlatformAccessGuard } from './security/platform-access.guard';
     { provide: APP_GUARD, useClass: CapabilitiesGuard },
     { provide: APP_GUARD, useClass: SubscriptionStateGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: UserSecretsInterceptor },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],
   exports: [

@@ -531,7 +531,10 @@ export function useFinActions(boot: Boot | undefined, screen: string) {
 
   const capitalizeModal = useCallback(
     (billId?: string) => {
-      const funding = acctOptions(boot, (a) => a.type === "asset" || a.type === "liability");
+      // LEDGER F2: never offer a sub-ledger control account (A/P, A/R, tax...) as "Paid from":
+      // a direct post there breaks the control-vs-subledger check at close. Bank control is fine.
+      const funding = acctOptions(boot, (a) => (a.type === "asset" || a.type === "liability") && (!a.control || a.control === "bank"));
+      const bankGl = (boot?.bankAccounts ?? []).find((b) => b.active)?.glAccountId;
       st.getState().openModal({
         title: "Capitalize asset",
         intro: billId ? "This bill was posted to Fixed Assets — Cost. Capitalizing adds it to the register so it starts depreciating; no new journal is needed." : "Adds the asset to the register and posts Dr Fixed Assets — Cost / Cr the account it was paid from.",
@@ -548,7 +551,7 @@ export function useFinActions(boot: Boot | undefined, screen: string) {
           { k: "loc", l: "Location", type: "text", ph: "Main store" },
           { k: "branch", l: "Branch", type: "sel", opts: [{ v: "", l: "Not branch-specific" }, ...(boot?.branches ?? []).map((b) => ({ v: b.id, l: b.name }))] },
         ],
-        init: { cat: "Equipment", acq: todayIso(), svc: todayIso(), life: "60", m: "straight_line", salv: "0", fund: funding.find((f) => f.l.startsWith("2100"))?.v ?? funding[0]?.v ?? "", branch: "" },
+        init: { cat: "Equipment", acq: todayIso(), svc: todayIso(), life: "60", m: "straight_line", salv: "0", fund: (bankGl && funding.some((f) => f.v === bankGl) ? bankGl : funding[0]?.v) ?? "", branch: "" },
         live: (mf) => {
           const c = num(mf.cost);
           const s = num(mf.salv);
@@ -966,6 +969,8 @@ export function useFinActions(boot: Boot | undefined, screen: string) {
             return run("Releasing hold", ["Release hold", "Audit logged"], async () => { await finApi.billAction(arg, "hold", { on: false }); return "Hold released."; });
           case "payBill":
             return payModal(arg);
+          case "voidBillPayment":
+            return reasonModal("Void payment", "Reverses the payment journal; the bill becomes payable again.", "Void Payment", "d", async (r) => { await finApi.voidPayment(arg, r); return "Payment voided."; }, ["Reverse journal", "Reopen the bill balance", "Audit logged"]);
           // tax
           case "reviewTax": {
             const sc = await finApi.screen("taxes", scopeQ());

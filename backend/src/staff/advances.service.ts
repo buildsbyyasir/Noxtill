@@ -1,4 +1,6 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { assertStaffInBusiness } from './staff-scope.util';
+import { STAFF_USER_SAFE_INCLUDE } from './staff.constants';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
 import { CreateAdvanceDto, UpdateAdvanceDto } from './dto/create-advance.dto';
@@ -21,12 +23,17 @@ function currentMonth(): string {
 export class AdvancesService {
   constructor(private readonly tenantPrisma: TenantPrismaService) {}
 
-  create(
+  async create(
     businessId: string,
     staffUserId: string,
     dto: CreateAdvanceDto,
     recordedByUserId?: string,
   ) {
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      staffUserId,
+    );
     return this.tenantPrisma.client.staffAdvance.create({
       data: {
         businessId,
@@ -53,7 +60,7 @@ export class AdvancesService {
   async listAll() {
     const rows = await this.tenantPrisma.client.staffAdvance.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
     const recorderIds = [
       ...new Set(

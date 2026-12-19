@@ -62,6 +62,7 @@ describe('InventoryService (BE-033/BE-034)', () => {
 
   afterAll(async () => {
     await prisma.stockMovement.deleteMany({ where: { businessId } });
+    await prisma.supplier.deleteMany({ where: { businessId } });
     await prisma.product.deleteMany({ where: { businessId } });
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS=0');
@@ -131,6 +132,44 @@ describe('InventoryService (BE-033/BE-034)', () => {
     const inventory = await inventoryService.listInventory();
     const item = inventory.find((i) => i.id === productId);
     expect(item?.supplier).toBe('Acme');
+  });
+
+  it('uses the formal supplier name for PO receipts that only set supplierId', async () => {
+    const supplier = await prisma.supplier.create({
+      data: { businessId, name: 'Acme Wholesale' },
+    });
+    const poProduct = await prisma.product.create({
+      data: {
+        businessId,
+        kind: 'product',
+        name: 'Washer',
+        costPrice: 1,
+        sellingPrice: 2,
+        stockQty: 0,
+      },
+    });
+    // Shape written by PurchaseOrdersService.receive: supplierId set, free-text supplier null.
+    await prisma.stockMovement.create({
+      data: {
+        businessId,
+        productId: poProduct.id,
+        kind: 'purchase',
+        qty: 4,
+        supplierId: supplier.id,
+      },
+    });
+
+    const inventory = await inventoryService.listInventory();
+    expect(inventory.find((i) => i.id === poProduct.id)?.supplier).toBe(
+      'Acme Wholesale',
+    );
+    // Older rows with only the free-text supplier keep showing it.
+    expect(inventory.find((i) => i.id === productId)?.supplier).toBe('Acme');
+
+    await prisma.stockMovement.deleteMany({
+      where: { productId: poProduct.id },
+    });
+    await prisma.product.delete({ where: { id: poProduct.id } });
   });
 
   it('accepts a Theft wastage reason (UPD-BE-111), stored as a real structured category (UPD-INT-013)', async () => {

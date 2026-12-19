@@ -3457,7 +3457,17 @@ export class AmViewsService {
         return (
           (!q ||
             `${x.number}${x.name}${r.summary}`.toLowerCase().includes(q)) &&
-          (!f.type || r.type === f.type) &&
+          // LEDGER B2: the "Services Completed" and "Critical Findings" tiles filter to what they count.
+          (!f.type ||
+            (f.type === 'service'
+              ? [
+                  'Maintenance',
+                  'Repair',
+                  'Calibration',
+                  'Warranty Service',
+                ].includes(r.type)
+              : r.type === f.type)) &&
+          (!f.critical || r.critical) &&
           (!f.result || r.result === f.result) &&
           (!f.src || r.source.startsWith(f.src)) &&
           (!f.cat || x.categoryId === f.cat) &&

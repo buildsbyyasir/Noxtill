@@ -187,12 +187,19 @@ export class CtApprovalsService {
       cfg.approvals.fourEyes &&
       apr.requestedById === a.userId &&
       dec === 'Approve'
-    )
+    ) {
+      // LEDGER CT-2: a one-person business has nobody to delegate to, so say what to do.
+      const others = (await this.ctx.members(a.rootId)).filter(
+        (m) => m.id !== a.userId,
+      );
       throw ctErr(
         CT_ERRORS.FORBIDDEN,
-        'PERMISSION_DENIED — four-eyes control: you requested this approval, so you can’t approve it. Delegate the step instead.',
+        others.length
+          ? 'PERMISSION_DENIED — four-eyes control: you requested this approval, so you can’t approve it. Delegate the step instead.'
+          : 'PERMISSION_DENIED — four-eyes control: you requested this approval and nobody else can approve it. Add a team member as approver, or turn off Four-eyes in Contracts › Settings › Approvals.',
         HttpStatus.FORBIDDEN,
       );
+    }
     if (cs.userId !== a.userId && !a.owner)
       throw ctErr(
         CT_ERRORS.FORBIDDEN,

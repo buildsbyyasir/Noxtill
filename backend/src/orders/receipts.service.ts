@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { CLS_KEY_USER_ID } from '../common/tenancy/tenant.constants';
 import { ClsService } from 'nestjs-cls';
@@ -94,6 +98,13 @@ export class ReceiptsService {
     });
     if (!order) {
       throw new NotFoundException('Order not found');
+    }
+    // LEDGER: a digital resend for a walk-in sale (no customer) used to report success while
+    // nothing was sent. Say so instead.
+    if (channel === 'digital' && !order.customerId) {
+      throw new BadRequestException(
+        'This sale has no customer, so there is nobody to send the receipt to. Print it instead.',
+      );
     }
 
     const result = await this.invoiceService.generate(

@@ -209,15 +209,25 @@ function NewProgramDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [type, setType] = useState<"punch_card" | "tier">("punch_card");
   const [stampsRequired, setStampsRequired] = useState("10");
   const [rewardDescription, setRewardDescription] = useState("");
+  // LEDGER L2: a tier program needs its tiers (name + minimum lifetime spend), or every member
+  // shows "No tier" forever.
+  const [tiers, setTiers] = useState<{ name: string; minSpend: string }[]>([
+    { name: "Silver", minSpend: "0" },
+    { name: "Gold", minSpend: "500" },
+  ]);
+  const validTiers = tiers
+    .map((t) => ({ name: t.name.trim(), minSpend: Number(t.minSpend) }))
+    .filter((t) => t.name && Number.isFinite(t.minSpend) && t.minSpend >= 0);
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
     mutationFn: () =>
       createLoyaltyProgram({
-        name,
+        name: name.trim(),
         type,
         stampsRequired: type === "punch_card" ? Number(stampsRequired) || 10 : undefined,
         rewardDescription: rewardDescription.trim() || undefined,
+        tiers: type === "tier" ? validTiers : undefined,
       }),
     onSuccess: () => {
       toast.success("Loyalty program created.");
@@ -241,7 +251,7 @@ function NewProgramDialog({ open, onClose }: { open: boolean; onClose: () => voi
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => mutation.mutate()} disabled={!name.trim() || mutation.isPending}>
+          <Button onClick={() => mutation.mutate()} disabled={!name.trim() || (type === "tier" && !validTiers.length) || mutation.isPending}>
             {mutation.isPending ? "Creating…" : "Create"}
           </Button>
         </>
@@ -254,6 +264,25 @@ function NewProgramDialog({ open, onClose }: { open: boolean; onClose: () => voi
           <option value="tier">Tier</option>
         </Select>
         {type === "punch_card" && <Input label="Stamps required" type="number" min={1} value={stampsRequired} onChange={(e) => setStampsRequired(e.target.value)} />}
+        {type === "tier" && (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-[12.5px] font-semibold" style={{ color: "var(--app-text-muted)" }}>
+              Tiers (a member gets the highest tier whose lifetime spend they have reached)
+            </p>
+            {tiers.map((t, i) => (
+              <div key={i} className="flex items-end gap-2">
+                <Input label={`Tier ${i + 1} name`} value={t.name} onChange={(e) => setTiers((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                <Input label="Min. lifetime spend" type="number" min={0} value={t.minSpend} onChange={(e) => setTiers((all) => all.map((x, j) => (j === i ? { ...x, minSpend: e.target.value } : x)))} />
+                <Button variant="ghost" onClick={() => setTiers((all) => all.filter((_, j) => j !== i))} disabled={tiers.length <= 1} aria-label={`Remove tier ${i + 1}`}>
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <Button variant="ghost" onClick={() => setTiers((all) => [...all, { name: "", minSpend: "" }])}>
+              + Add tier
+            </Button>
+          </div>
+        )}
         <Input label="Reward description (optional)" value={rewardDescription} onChange={(e) => setRewardDescription(e.target.value)} />
       </div>
     </Dialog>

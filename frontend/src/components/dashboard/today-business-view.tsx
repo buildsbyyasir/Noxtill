@@ -188,7 +188,7 @@ export function TodayBusinessView() {
                   >
                     <option value="all">All staff</option>
                     {staff.map((s) => (
-                      <option key={s.userId} value={s.userId}>{s.name}</option>
+                      <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
                   </select>
                 )}

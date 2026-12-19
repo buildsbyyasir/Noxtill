@@ -128,6 +128,7 @@ export const payApi = {
 
   mandate: (id: string, op: string, b: { reason?: string; liveConfirm?: boolean } = {}) => apiFetch<{ ok?: boolean; paid?: boolean; channel?: string }>(`${P}/mandates/${id}/${op}`, json("POST", b)),
 
+  getMethod: (method: string) => apiFetch<{ method: string; enabled: boolean; primary: string | null; fallback: string | null; minAmount: number; maxAmount: number }>(`${P}/routing/methods/${encodeURIComponent(method)}`),
   setMethod: (method: string, b: Record<string, unknown>) => apiFetch(`${P}/routing/methods/${encodeURIComponent(method)}`, json("POST", b)),
   getRule: (id: string) => apiFetch<{ id: string; name: string; level: string; priority: number; method: string; primary: string; fallback: string | null; conditions: Record<string, unknown>; version: number }>(`${P}/routing/rules/${id}`),
   saveRule: (id: string | null, b: Record<string, unknown>) => apiFetch(id ? `${P}/routing/rules/${id}` : `${P}/routing/rules`, json(id ? "PUT" : "POST", b)),

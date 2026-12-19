@@ -32,6 +32,7 @@ import {
 import { DrawerLabel } from "@/components/shared/side-drawer";
 import { ApiError } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
+import { localDateKey, localHHMM, localWallToIso } from "@/lib/local-time";
 
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -310,8 +311,8 @@ function ManualEntryModal({ staffList, defaultDate, onClose }: { staffList: { id
     mutationFn: () =>
       createManualAttendance({
         staffUserId,
-        checkIn: `${defaultDate}T${checkInTime}:00.000Z`,
-        checkOut: `${defaultDate}T${checkOutTime}:00.000Z`,
+        checkIn: localWallToIso(defaultDate, checkInTime),
+        checkOut: localWallToIso(defaultDate, checkOutTime),
         reason,
       }),
     onSuccess: () => {
@@ -372,18 +373,18 @@ function ManualEntryModal({ staffList, defaultDate, onClose }: { staffList: { id
 
 function CorrectionModal({ row, onClose }: { row: AttendanceRow; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [checkInTime, setCheckInTime] = useState(new Date(row.checkIn).toISOString().slice(11, 16));
-  const [checkOutTime, setCheckOutTime] = useState(row.checkOut ? new Date(row.checkOut).toISOString().slice(11, 16) : "");
+  const [checkInTime, setCheckInTime] = useState(localHHMM(row.checkIn));
+  const [checkOutTime, setCheckOutTime] = useState(row.checkOut ? localHHMM(row.checkOut) : "");
   const [note, setNote] = useState("");
 
-  const dateKey = row.checkIn.slice(0, 10);
+  const dateKey = localDateKey(row.checkIn);
   const valid = note.trim() !== "";
 
   const mutation = useMutation({
     mutationFn: () =>
       correctAttendance(row.id, {
-        checkIn: `${dateKey}T${checkInTime}:00.000Z`,
-        checkOut: checkOutTime ? `${dateKey}T${checkOutTime}:00.000Z` : null,
+        checkIn: localWallToIso(dateKey, checkInTime),
+        checkOut: checkOutTime ? localWallToIso(dateKey, checkOutTime) : null,
         note,
       }),
     onSuccess: () => {

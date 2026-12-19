@@ -170,7 +170,8 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     category: 'inventory',
     async resolve({ tenantPrisma }) {
       const products = await tenantPrisma.client.product.findMany({
-        where: { active: true },
+        // Services carry stock 0 and the default threshold; they are never "low stock".
+        where: { active: true, kind: 'product' },
         select: { stockQty: true, lowStockThreshold: true },
       });
       const count = products.filter(

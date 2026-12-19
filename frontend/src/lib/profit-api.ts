@@ -128,7 +128,9 @@ export function whatIf(productId: string, priceDeltaPct: number): Promise<WhatIf
 
 export interface DeadHoursOfferDraft {
   windowLabel: string;
+  /** Empty when there is no real draft — then `notice` explains why; the notice is never sent. */
   offerText: string;
+  notice?: string;
 }
 
 /** POST /profit/time/dead-hours-offer — an AI draft grounded in this business's own real slowest window; never sends anything. */

@@ -15,3 +15,22 @@ export const STAFF_ERROR_CODES = {
  * as an exception, not an oversight (INT-015).
  */
 export const TEMP_PASSWORD_BYTES = 8;
+
+/**
+ * The only `User` columns a Staff API may return (LEDGER B1). `include: { user: true }` used to
+ * ship every colleague's passwordHash, encrypted TOTP secret, recovery codes and password history
+ * to any signed-in staff member. Every staff/shift/attendance/time-off/advance/payroll query that
+ * joins the person behind a `BusinessUser` must use this select (or the include below), never
+ * `user: true`.
+ */
+export const SAFE_STAFF_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+} as const;
+
+/** `include` for rows that hang off a `BusinessUser` via `staffUser` (shifts, attendance, ...). */
+export const STAFF_USER_SAFE_INCLUDE = {
+  staffUser: { include: { user: { select: SAFE_STAFF_USER_SELECT } } },
+} as const;

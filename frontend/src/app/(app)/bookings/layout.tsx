@@ -9,12 +9,13 @@ import { useBookingsSearchStore } from "@/store/bookings-search-store";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { WalkInDialog } from "@/components/bookings/walk-in-dialog";
+import { localDateKey } from "@/lib/local-time";
 
 const SUBTITLE_BY_PATH: { prefix: string; subtitle: string }[] = [
   { prefix: "/bookings/appointments", subtitle: "Every appointment, past and upcoming" },
   { prefix: "/bookings/walk-ins", subtitle: "Customers who arrived without a booking" },
   { prefix: "/bookings/requests", subtitle: "Approve, decline or suggest a different time" },
-  { prefix: "/bookings/waiting-list", subtitle: "Offer a freed-up slot the moment one opens" },
+  { prefix: "/bookings/waitlist", subtitle: "Offer a freed-up slot the moment one opens" },
   { prefix: "/bookings/queue", subtitle: "Walk-in ticket numbers, called in order" },
   { prefix: "/bookings/link", subtitle: "Your public booking page and its performance" },
   { prefix: "/bookings/availability", subtitle: "Working hours, time off and utilisation per staff" },
@@ -72,7 +73,7 @@ function BookingsHeaderContent() {
     ),
   });
 
-  return <WalkInDialog open={walkInOpen} onClose={() => setWalkInOpen(false)} date={new Date().toISOString().slice(0, 10)} existingAppointments={[]} />;
+  return <WalkInDialog open={walkInOpen} onClose={() => setWalkInOpen(false)} date={localDateKey(new Date().toISOString())} existingAppointments={[]} />;
 }
 
 export default function BookingsLayout({ children }: { children: ReactNode }) {

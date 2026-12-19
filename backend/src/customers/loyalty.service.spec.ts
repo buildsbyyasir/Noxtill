@@ -255,4 +255,81 @@ describe('LoyaltyService (UPD-BE-024)', () => {
     const row = members.find((m) => m.customerId === spender.id);
     expect(row?.currentTier).toBe('Silver');
   });
+
+  it('stamps the punch card the customer is enrolled in, not another active one (LEDGER L1)', async () => {
+    const iso = await makeIsolatedBusinessAndCustomer();
+    const cls = new FakeClsService();
+    cls.set(CLS_KEY_BUSINESS_ID, iso.businessId);
+    const tenantPrisma = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
+    const isolatedLoyalty = new LoyaltyService(tenantPrisma);
+    await isolatedLoyalty.createProgram({
+      name: 'Old Card',
+      stampsRequired: 5,
+    });
+    const mine = await isolatedLoyalty.createProgram({
+      name: 'My Card',
+      stampsRequired: 5,
+    });
+    await isolatedLoyalty.enroll(mine.id, { customerId: iso.customerId });
+
+    const order = await makeOrder(iso.businessId);
+    await prisma.$transaction((tx) =>
+      isolatedLoyalty.issueStampIfEligible(
+        iso.businessId,
+        iso.customerId,
+        order.id,
+        tx,
+      ),
+    );
+
+    const members = await prisma.loyaltyMember.findMany({
+      where: { customerId: iso.customerId },
+    });
+    expect(members).toHaveLength(1);
+    expect(members[0].programId).toBe(mine.id);
+    expect(members[0].stampCount).toBe(1);
+  });
+
+  it('two redeems racing on one full card give one reward (LEDGER L3)', async () => {
+    const iso = await makeIsolatedBusinessAndCustomer();
+    const cls = new FakeClsService();
+    cls.set(CLS_KEY_BUSINESS_ID, iso.businessId);
+    const tenantPrisma = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
+    const isolatedLoyalty = new LoyaltyService(tenantPrisma);
+    await isolatedLoyalty.createProgram({
+      name: 'Race Card',
+      stampsRequired: 2,
+    });
+    for (let i = 0; i < 2; i++) {
+      const order = await makeOrder(iso.businessId);
+      await prisma.$transaction((tx) =>
+        isolatedLoyalty.issueStampIfEligible(
+          iso.businessId,
+          iso.customerId,
+          order.id,
+          tx,
+        ),
+      );
+    }
+    const member = await prisma.loyaltyMember.findFirstOrThrow({
+      where: { customerId: iso.customerId },
+    });
+
+    const results = await Promise.allSettled([
+      isolatedLoyalty.redeem(member.id),
+      isolatedLoyalty.redeem(member.id),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const after = await prisma.loyaltyMember.findUniqueOrThrow({
+      where: { id: member.id },
+    });
+    expect(after.stampCount).toBe(0);
+    expect(after.redeemedCount).toBe(1);
+  });
 });

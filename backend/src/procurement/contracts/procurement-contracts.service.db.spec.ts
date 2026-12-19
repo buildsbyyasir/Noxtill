@@ -401,4 +401,19 @@ describe('Procurement contracts & analytics (MySQL)', () => {
       }),
     ]);
   });
+
+  it('defaults currency to the business currency when the DTO carries currency: undefined', async () => {
+    // A validated DTO instance carries own `currency: undefined` keys — that must not wipe the default.
+    const c = await contracts.create(businessId, userId, {
+      supplierId,
+      reference: `CUR-${stamp}`,
+      title: 'No currency given',
+      effectiveFrom: ymd(day(-5)),
+      currency: undefined,
+    });
+    const stored = await prisma.procurementSupplierContract.findUniqueOrThrow({
+      where: { id: c.id },
+    });
+    expect(stored.currency).toBe('USD');
+  });
 });

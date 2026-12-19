@@ -388,7 +388,9 @@ export function usePayActions(boot: PayBoot | undefined, screen: PayScreen | und
     }
     if (v === "Change primary / fallback") {
       const provs = O([["stripe", "Stripe"], ["manual", "Cash / manual"], ["square", "Square (read-only)"], ["paypal", "PayPal (read-only)"]]);
-      return modal({ title: `Primary & fallback · ${method}`, primaryT: "Save", fields: [F("pri", "Primary", "select", { options: provs }), F("fb", "Fallback", "select", { options: [{ v: "", t: "None" }, ...provs] }), F("min", "Min amount", "number"), F("max", "Max amount", "number")], onSubmit: async (vals) => { await payApi.setMethod(method, { primary: sv(vals, "pri"), fallback: sv(vals, "fb"), ...(sv(vals, "min") ? { minAmount: Number(sv(vals, "min")) } : {}), ...(sv(vals, "max") ? { maxAmount: Number(sv(vals, "max")) } : {}) }); await after("Method routing saved."); } });
+      // LEDGER P-2: open with the method's current routing, not Stripe and blanks.
+      const cur = await payApi.getMethod(method);
+      return modal({ title: `Primary & fallback · ${method}`, primaryT: "Save", fields: [F("pri", "Primary", "select", { value: cur.primary ?? "", options: provs }), F("fb", "Fallback", "select", { value: cur.fallback ?? "", options: [{ v: "", t: "None" }, ...provs] }), F("min", "Min amount", "number", { value: String(cur.minAmount) }), F("max", "Max amount", "number", { value: String(cur.maxAmount) })], onSubmit: async (vals) => { await payApi.setMethod(method, { primary: sv(vals, "pri"), fallback: sv(vals, "fb"), ...(sv(vals, "min") ? { minAmount: Number(sv(vals, "min")) } : {}), ...(sv(vals, "max") ? { maxAmount: Number(sv(vals, "max")) } : {}) }); await after("Method routing saved."); } });
     }
   };
 

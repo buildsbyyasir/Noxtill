@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CreditService } from './credit.service';
 import { CreditReminderService } from './credit-reminder.service';
 import { CreditStatementService } from './credit-statement.service';
@@ -7,6 +15,7 @@ import { RemindDto } from './dto/remind.dto';
 import { CreateInstallmentPlanDto } from './dto/create-installment-plan.dto';
 import { WriteOffCreditDto } from './dto/write-off-credit.dto';
 import { BulkCustomerActionDto } from './dto/bulk-customer-action.dto';
+import { SetCreditLimitDto } from './dto/set-credit-limit.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequireCapability } from '../common/decorators/require-capability.decorator';
 import type { AuthenticatedUser } from '../common/tenancy/auth-context';
@@ -61,6 +70,23 @@ export class CreditController {
   @Get('balance-history')
   balanceHistory(@Query('days') days?: string) {
     return this.creditService.balanceHistory(days ? Number(days) : undefined);
+  }
+
+  /** Credit Limits screen (C-4): every customer who owes or has their own limit, with the
+   * business default that `enforceCreditLimit` falls back to. */
+  @Get('limits')
+  listLimits() {
+    return this.creditService.listLimits();
+  }
+
+  /** Set or clear (null) one customer's own credit limit. */
+  @RequireCapability(CAPABILITIES.CREDIT_MANAGE)
+  @Patch('limits/:customer')
+  setLimit(
+    @Param('customer') customerId: string,
+    @Body() dto: SetCreditLimitDto,
+  ) {
+    return this.creditService.setLimit(customerId, dto.creditLimit ?? null);
   }
 
   /** Recovery Reports (UPD-BE-096) — Owner-only. */

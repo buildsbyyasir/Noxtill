@@ -593,7 +593,20 @@ export class FinancePostingService {
       return 'same';
     }
     if (!prev && !lines.length) return 'same';
-    const rev = prev ? prev.sourceRev + 1 : 0;
+    // LEDGER F1: take the next revision from the highest row ever written for this source, not
+    // only the live one. After an undo (all rows superseded) the old rev-0 row still exists, so
+    // restarting at 0 hit the unique (source, event, rev) key and returned a 500.
+    const last = await this.prisma.finJournal.findFirst({
+      where: {
+        businessId: rootId,
+        sourceType: src.type,
+        sourceId: src.id,
+        sourceEvent: src.event,
+      },
+      orderBy: { sourceRev: 'desc' },
+      select: { sourceRev: true },
+    });
+    const rev = last ? last.sourceRev + 1 : 0;
     let status: 'posted' | 'reposted' | 'reversed' | 'failed' = prev
       ? lines.length
         ? 'reposted'

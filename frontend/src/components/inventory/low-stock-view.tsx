@@ -108,11 +108,22 @@ export function LowStockView({ currency }: { currency: string }) {
     mutationFn: async () => {
       const lists = await Promise.all(filtered.map((item) => fetchWaitlist(item.id).then((w) => ({ item, waiting: w.filter((e) => !e.notifiedAt) }))));
       const withWaiting = lists.filter((l) => l.waiting.length > 0);
-      const results = await Promise.all(withWaiting.map((l) => notifyWaitlist(l.item.id)));
-      return results.reduce((sum, r) => sum + r.notifiedCount, 0);
+      // The backend refuses to notify for a product that is still out of stock, so only
+      // notify the ones back in stock and report the rest as skipped (not as a failure).
+      const inStock = withWaiting.filter((l) => l.item.stockQty > 0);
+      const skipped = withWaiting.length - inStock.length;
+      const results = await Promise.all(inStock.map((l) => notifyWaitlist(l.item.id)));
+      return { total: results.reduce((sum, r) => sum + r.notifiedCount, 0), products: inStock.length, skipped };
     },
-    onSuccess: (total) => {
-      toast.success(total > 0 ? `Notified ${total} waiting customer${total === 1 ? "" : "s"} across ${filtered.length} products.` : "No one is waiting on any of these products right now.");
+    onSuccess: ({ total, products, skipped }) => {
+      const skippedNote = skipped > 0 ? ` ${skipped} product${skipped === 1 ? " is" : "s are"} still out of stock — restock before notifying.` : "";
+      if (total > 0) {
+        toast.success(`Notified ${total} waiting customer${total === 1 ? "" : "s"} across ${products} product${products === 1 ? "" : "s"}.${skippedNote}`);
+      } else if (skipped > 0) {
+        toast.error(`No one was notified.${skippedNote}`);
+      } else {
+        toast.success("No one is waiting on any of these products right now.");
+      }
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't notify waitlists — please try again."),
   });

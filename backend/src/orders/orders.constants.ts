@@ -5,7 +5,9 @@ export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   // Draft has no forward transition here by design — converting a draft (UPD-BE-009) decrements
   // stock and takes payment, which `updateStatus()` deliberately never does; it goes through
   // `OrdersService.convertDraft()` instead, not this plain status-flip transition map.
-  draft: [],
+  // A draft can still be discarded: cancelling it takes no stock or money back, because a draft
+  // never took any (the Drafts screen's Delete button uses this).
+  draft: [OrderStatus.cancelled],
   pending: [OrderStatus.confirmed, OrderStatus.cancelled],
   confirmed: [OrderStatus.in_progress, OrderStatus.cancelled],
   in_progress: [OrderStatus.completed, OrderStatus.cancelled],

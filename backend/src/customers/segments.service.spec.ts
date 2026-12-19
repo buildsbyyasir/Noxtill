@@ -4,6 +4,8 @@ import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { CLS_KEY_BUSINESS_ID } from '../common/tenancy/tenant.constants';
 import type { AiInfraService } from '../ai/ai-infra.service';
 import { SegmentsService } from './segments.service';
+import { AiNotConfiguredError } from '../ai/routing/ai-router.service';
+import { AppException } from '../common/filters/app.exception';
 
 class FakeClsService {
   private store: Record<string, unknown> = {};
@@ -258,6 +260,61 @@ describe('SegmentsService (BE-041, extended by UPD-BE-098)', () => {
       });
       expect(result.name).toBe('Custom segment');
       expect(result.description).toContain('visitCount gte 5');
+    });
+
+    it('maps a missing AI provider to a 503 AI_NOT_CONFIGURED, not a 500', async () => {
+      aiInfra.complete.mockRejectedValue(
+        new AiNotConfiguredError('segment_persona'),
+      );
+      const err = await segmentsService
+        .suggestPersona(businessId, {
+          combinator: 'AND',
+          conditions: [{ field: 'visitCount', operator: 'gte', value: 5 }],
+        })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppException);
+      expect((err as AppException).getStatus()).toBe(503);
+      expect((err as AppException).getResponse()).toMatchObject({
+        code: 'AI_NOT_CONFIGURED',
+      });
+    });
+  });
+
+  describe('boolean rules and erased customers', () => {
+    it('treats the string "false" as false for optedOut', async () => {
+      const { count } = await segmentsService.previewCount({
+        combinator: 'AND',
+        conditions: [{ field: 'optedOut', operator: 'eq', value: 'false' }],
+      });
+      const total = await prisma.customer.count({
+        where: { businessId, optedOut: false },
+      });
+      expect(total).toBeGreaterThan(0);
+      expect(count).toBe(total);
+    });
+
+    it('never includes a GDPR-erased customer in a segment or the all audience', async () => {
+      const erased = await prisma.customer.create({
+        data: {
+          businessId,
+          phone: 'erased-segment-spec',
+          name: 'Erased Customer',
+          tags: ['VIP'],
+        },
+      });
+      try {
+        const all = await segmentsService.getSegment('all');
+        const vip = await segmentsService.getSegment('vip');
+        const { count } = await segmentsService.previewCount({
+          combinator: 'AND',
+          conditions: [],
+        });
+        expect(all.members.map((m) => m.id)).not.toContain(erased.id);
+        expect(vip.members.map((m) => m.id)).not.toContain(erased.id);
+        expect(count).toBe(all.count);
+      } finally {
+        await prisma.customer.delete({ where: { id: erased.id } });
+      }
     });
   });
 });

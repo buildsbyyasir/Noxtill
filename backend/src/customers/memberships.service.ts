@@ -73,6 +73,22 @@ export class MembershipsService {
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
+    // LEDGER L6: one live membership per customer and plan (MRR used to count both).
+    const live = await this.tenantPrisma.client.membership.findFirst({
+      where: {
+        customerId: dto.customerId,
+        planId: dto.planId,
+        status: { in: [MembershipStatus.active, MembershipStatus.pending] },
+      },
+      select: { id: true },
+    });
+    if (live) {
+      throw new AppException(
+        MEMBERSHIP_ERROR_CODES.ALREADY_MEMBER,
+        'This customer already has this membership',
+        HttpStatus.CONFLICT,
+      );
+    }
 
     if (dto.method === 'cash') {
       // Membership depth fix (UPD-INT-007) — cash memberships have no gateway to auto-charge,
@@ -89,6 +105,16 @@ export class MembershipsService {
           currentPeriodEnd: nextPeriodEnd(new Date(), plan.interval),
         },
       });
+      // LEDGER L4: the first period's cash, taken at the counter, is a real payment too (only
+      // renewals used to reach Payments and the ledger). Best-effort, as for renewCash.
+      try {
+        await this.recurring()?.recordCashRenewal(
+          membership.id,
+          membership.currentPeriodEnd,
+        );
+      } catch {
+        // the projector picks it up on the next run
+      }
       return { membership, checkoutUrl: null as string | null };
     }
 

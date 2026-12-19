@@ -62,6 +62,9 @@ export function StockCountView() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["stock-counts"] });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
+      queryClient.invalidateQueries({ queryKey: ["low-stock"] });
+      queryClient.invalidateQueries({ queryKey: ["reorder-suggestions"] });
       toast.success("Stock count applied — real adjustments written.");
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't apply this count — please try again."),

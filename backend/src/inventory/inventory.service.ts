@@ -119,6 +119,8 @@ export class InventoryService {
       this.tenantPrisma.client.stockMovement.findMany({
         where: { productId: { in: productIds }, kind: 'purchase' },
         orderBy: { createdAt: 'desc' },
+        // PO receipts only set `supplierId`; the free-text `supplier` is the legacy fallback.
+        include: { supplierRef: { select: { name: true } } },
       }),
       this.tenantPrisma.client.stockMovement.groupBy({
         by: ['productId'],
@@ -142,7 +144,7 @@ export class InventoryService {
       if (!lastPurchaseMap.has(movement.productId)) {
         lastPurchaseMap.set(movement.productId, {
           at: movement.createdAt,
-          supplier: movement.supplier,
+          supplier: movement.supplierRef?.name ?? movement.supplier,
         });
       }
     }

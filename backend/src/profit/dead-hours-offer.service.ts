@@ -15,7 +15,44 @@ import { Prisma } from '@prisma/client';
 
 export interface DeadHoursOfferDraft {
   windowLabel: string;
+  /** The AI draft. Empty when there is no real draft (no history, or AI unavailable) — never an instruction sentence. */
   offerText: string;
+  /** Helper text for the owner when `offerText` is empty; never meant to be sent to customers. */
+  notice?: string;
+}
+
+export const DEAD_HOURS_OFFER_ERROR_CODES = {
+  INVALID_TEXT: 'DEAD_HOURS_OFFER_INVALID_TEXT',
+} as const;
+
+export const DEAD_HOURS_NO_HISTORY_NOTICE =
+  'Not enough sales history yet to spot a real dead-hours window.';
+
+export function deadHoursAiUnavailableNotice(windowLabel: string): string {
+  return `AI drafting isn't available right now — write your own offer for ${windowLabel} below.`;
+}
+
+/**
+ * Server-side guard for `send()`: refuses blank/too-short text and the helper notices that
+ * older clients put into the message box, so an instruction sentence can never be fanned out
+ * to a whole customer segment.
+ */
+export function assertSendableOfferText(offerText: string): string {
+  const text = (offerText ?? '').trim();
+  const isNotice =
+    text === DEAD_HOURS_NO_HISTORY_NOTICE ||
+    /^AI drafting isn't available right now\b/i.test(text) ||
+    /\bwrite your own offer for\b.*\bbelow\.?$/i.test(text);
+  if (text.length < 5 || isNotice) {
+    throw new AppException(
+      DEAD_HOURS_OFFER_ERROR_CODES.INVALID_TEXT,
+      isNotice
+        ? 'Write the offer message before sending — the helper note is not a message.'
+        : 'The offer message must be at least 5 characters.',
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  return text;
 }
 
 /**
@@ -47,8 +84,8 @@ export class DeadHoursOfferService {
     if (hourly.length === 0) {
       return {
         windowLabel: '',
-        offerText:
-          'Not enough sales history yet to spot a real dead-hours window.',
+        offerText: '',
+        notice: DEAD_HOURS_NO_HISTORY_NOTICE,
       };
     }
 
@@ -77,11 +114,20 @@ export class DeadHoursOfferService {
         0.6,
         'offer_copy',
       );
-      return { windowLabel, offerText };
+      const draft = (offerText ?? '').trim();
+      if (!draft) {
+        return {
+          windowLabel,
+          offerText: '',
+          notice: deadHoursAiUnavailableNotice(windowLabel),
+        };
+      }
+      return { windowLabel, offerText: draft };
     } catch {
       return {
         windowLabel,
-        offerText: `AI drafting isn't available right now — write your own offer for ${windowLabel} below.`,
+        offerText: '',
+        notice: deadHoursAiUnavailableNotice(windowLabel),
       };
     }
   }
@@ -91,7 +137,8 @@ export class DeadHoursOfferService {
   }
 
   /** The explicit "Approve" step — only this method ever sends a real message. */
-  async send(segment: string, offerText: string) {
+  async send(segment: string, rawOfferText: string) {
+    const offerText = assertSendableOfferText(rawOfferText);
     const businessId = this.cls.get<string>(CLS_KEY_BUSINESS_ID);
     const business = await this.tenantPrisma.client.business.findUniqueOrThrow({
       where: { id: businessId },

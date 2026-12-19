@@ -695,6 +695,15 @@ export class PaymentsController {
 
   // ── routing ──────────────────────────────────────────────────────────────
 
+  /** LEDGER P-2: the current routing of one method, so the edit form opens with it. */
+  @Get('routing/methods/:method')
+  async getMethod(
+    @CurrentUser() u: AuthenticatedUser,
+    @Param('method') method: string,
+  ) {
+    return this.routing.getMethod(await this.actor(u), method);
+  }
+
   @Post('routing/methods/:method')
   async method(
     @CurrentUser() u: AuthenticatedUser,

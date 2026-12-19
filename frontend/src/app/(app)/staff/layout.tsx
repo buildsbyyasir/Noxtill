@@ -2,13 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { UserPlus, Download } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { ModuleTabs } from "@/components/layout/module-tabs";
 import { useModuleHeader } from "@/components/layout/module-header-context";
 import { InviteStaffDrawer } from "@/components/staff/invite-staff-drawer";
 import { useSession } from "@/lib/session";
-import { outlineBtnStyle, primaryBtnStyle } from "@/components/staff/staff-ui";
-import { toast } from "@/lib/toast";
+import { primaryBtnStyle } from "@/components/staff/staff-ui";
 
 const SUBTITLE_BY_PATH: { prefix: string; subtitle: string }[] = [
   { prefix: "/staff/overview", subtitle: "How your team is doing right now." },
@@ -38,14 +37,6 @@ function StaffHeaderContent({ onInvite }: { onInvite: () => void }) {
     subtitle,
     actions: (
       <>
-        <button
-          type="button"
-          onClick={() => toast.info("Export from each screen's own Export button — it downloads exactly what's on screen.")}
-          style={outlineBtnStyle}
-        >
-          <Download className="me-1.5 inline h-3.5 w-3.5" aria-hidden />
-          Export
-        </button>
         {session.user.role === "owner" && (
           <button type="button" onClick={onInvite} className="flex h-[38px] items-center gap-1.5 rounded-[10px] px-4 text-[12.5px] font-extrabold text-white" style={primaryBtnStyle()}>
             <UserPlus className="h-3.5 w-3.5" aria-hidden />

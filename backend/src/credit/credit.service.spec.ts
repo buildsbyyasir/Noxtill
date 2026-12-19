@@ -530,4 +530,91 @@ describe('CreditService (BE-030)', () => {
       expect(report.netExposure).toBeGreaterThanOrEqual(0);
     });
   });
+  describe('recordPayment overpayment guard (C-1)', () => {
+    it('rejects a payment above the outstanding balance and leaves the balance unchanged', async () => {
+      const c = await prisma.customer.create({
+        data: { businessId, phone: `+1${Date.now()}op`, name: 'Overpay Olga' },
+      });
+      await prisma.creditEntry.create({
+        data: { businessId, customerId: c.id, kind: 'credit', amount: 25 },
+      });
+      await expect(
+        creditService.recordPayment({
+          customerId: c.id,
+          amount: 99999,
+          method: 'card',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'credit.payment_exceeds_balance' },
+      });
+      expect(await creditService.getBalance(c.id)).toBe(25);
+      // Paying exactly the balance is still fine.
+      const ok = await creditService.recordPayment({
+        customerId: c.id,
+        amount: 25,
+        method: 'cash',
+      });
+      expect(ok.balanceAfter).toBe(0);
+      // Nothing left to pay.
+      await expect(
+        creditService.recordPayment({
+          customerId: c.id,
+          amount: 1,
+          method: 'cash',
+        }),
+      ).rejects.toBeTruthy();
+    });
+
+    it('lets only one of two concurrent full payments through', async () => {
+      const c = await prisma.customer.create({
+        data: { businessId, phone: `+1${Date.now()}cc`, name: 'Race Rita' },
+      });
+      await prisma.creditEntry.create({
+        data: { businessId, customerId: c.id, kind: 'credit', amount: 40 },
+      });
+      const results = await Promise.allSettled([
+        creditService.recordPayment({
+          customerId: c.id,
+          amount: 40,
+          method: 'cash',
+        }),
+        creditService.recordPayment({
+          customerId: c.id,
+          amount: 40,
+          method: 'cash',
+        }),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await creditService.getBalance(c.id)).toBe(0);
+    });
+  });
+  describe('credit limits (C-4)', () => {
+    it('lists debtors with the effective limit and lets one customer have their own limit', async () => {
+      const c = await prisma.customer.create({
+        data: { businessId, phone: `+1${Date.now()}lim`, name: 'Limit Lou' },
+      });
+      await prisma.creditEntry.create({
+        data: { businessId, customerId: c.id, kind: 'credit', amount: 120 },
+      });
+      let res = await creditService.listLimits();
+      let row = res.rows.find((r) => r.customerId === c.id);
+      expect(row).toBeDefined();
+      expect(row!.balance).toBe(120);
+      expect(row!.creditLimit).toBeNull();
+      expect(row!.effectiveLimit).toBe(res.defaultLimit);
+
+      await creditService.setLimit(c.id, 100);
+      res = await creditService.listLimits();
+      row = res.rows.find((r) => r.customerId === c.id);
+      expect(row!.creditLimit).toBe(100);
+      expect(row!.limitSource).toBe('customer');
+      expect(row!.available).toBe(0);
+      expect(row!.overLimit).toBe(true);
+
+      await creditService.setLimit(c.id, null);
+      const stored = await prisma.customer.findUnique({ where: { id: c.id } });
+      expect(stored!.creditLimit).toBeNull();
+      await expect(creditService.setLimit('nope', 5)).rejects.toBeTruthy();
+    });
+  });
 });

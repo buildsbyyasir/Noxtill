@@ -118,6 +118,26 @@ describe('ActionCenterService (UPD-BE-004)', () => {
     expect(item?.id).toBe(`low_stock:${product.id}`);
   });
 
+  it('never lists a service as low stock (services carry stock 0)', async () => {
+    const service_ = await prisma.product.create({
+      data: {
+        businessId,
+        kind: 'service',
+        name: 'Haircut Service',
+        costPrice: 0,
+        sellingPrice: 30,
+        stockQty: 0,
+        lowStockThreshold: 5,
+        active: true,
+      },
+    });
+
+    const result = await service.list(businessId, Role.owner, null, {});
+    expect(result.items.some((i) => i.id === `low_stock:${service_.id}`)).toBe(
+      false,
+    );
+  });
+
   it('surfaces an open (not resolved) complaint, and excludes resolved ones', async () => {
     const customer = await prisma.customer.create({
       data: { businessId, name: 'Complainer', phone: '+10000000020' },

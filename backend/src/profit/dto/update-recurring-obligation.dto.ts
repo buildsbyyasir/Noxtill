@@ -27,9 +27,10 @@ export class UpdateRecurringObligationDto {
   @IsDateString()
   nextDueDate?: string;
 
+  /** `null` (or an empty string) clears the category; omitted leaves it unchanged. */
   @IsOptional()
   @IsString()
-  category?: string;
+  category?: string | null;
 
   @IsOptional()
   @IsBoolean()

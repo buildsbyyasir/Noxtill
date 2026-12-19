@@ -300,7 +300,8 @@ describe('PayrollService (UPD-BE-034)', () => {
 
       const preview = await service.preview(businessId, '2026-12');
       const row = preview.rows.find((r) => r.name === 'Commissioned Staff')!;
-      expect(row.advancesDeducted).toBe(15);
+      // LEDGER B4: the 30 an earlier export already netted for 2026-12 still counts, plus this 15.
+      expect(row.advancesDeducted).toBe(45);
 
       const refreshed = await prisma.staffAdvance.findUniqueOrThrow({
         where: { id: advance.id },

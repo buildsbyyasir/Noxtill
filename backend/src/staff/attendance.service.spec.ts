@@ -114,6 +114,7 @@ describe('AttendanceService (BE-057)', () => {
       const checkOut = new Date('2026-08-20T17:00:00.000Z').toISOString();
 
       const created = await service.manualEntry(
+        businessId,
         businessUser.id,
         checkIn,
         checkOut,
@@ -135,6 +136,7 @@ describe('AttendanceService (BE-057)', () => {
       });
       await expect(
         service.manualEntry(
+          businessId,
           businessUser.id,
           new Date('2026-08-20T09:00:00.000Z').toISOString(),
           new Date('2026-08-20T08:00:00.000Z').toISOString(),
@@ -148,6 +150,7 @@ describe('AttendanceService (BE-057)', () => {
         where: { businessId, userId },
       });
       const original = await service.manualEntry(
+        businessId,
         businessUser.id,
         new Date('2026-08-21T09:00:00.000Z').toISOString(),
         new Date('2026-08-21T17:00:00.000Z').toISOString(),

@@ -812,7 +812,7 @@ export class ActionCenterService {
   private async lowStockItems(businessId: string): Promise<RawActionItem[]> {
     const rows = await this.tenantPrisma.client.$queryRaw<LowStockRow[]>`
       SELECT id, name, stock_qty, low_stock_threshold FROM products
-      WHERE business_id = ${businessId} AND active = true AND stock_qty <= low_stock_threshold
+      WHERE business_id = ${businessId} AND active = true AND kind = 'product' AND stock_qty <= low_stock_threshold
       ORDER BY stock_qty ASC
     `;
 

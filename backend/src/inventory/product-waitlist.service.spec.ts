@@ -104,6 +104,13 @@ describe('ProductWaitlistService (UPD-BE-111)', () => {
     expect(entry.notifiedAt).toBeNull();
   });
 
+  it('does not create a duplicate entry when the same customer is added twice', async () => {
+    const first = await service.add(businessId, productId, customerAId);
+    const again = await service.add(businessId, productId, customerAId);
+    expect(again.id).toBe(first.id);
+    expect(await service.count(productId)).toBe(1);
+  });
+
   it('counts and lists only un-notified real waiting entries', async () => {
     await service.add(businessId, productId, customerBId);
     expect(await service.count(productId)).toBe(2);
@@ -118,6 +125,9 @@ describe('ProductWaitlistService (UPD-BE-111)', () => {
     await expect(service.notify(businessId, productId)).rejects.toBeInstanceOf(
       AppException,
     );
+    await expect(service.notify(businessId, productId)).rejects.toMatchObject({
+      response: { code: 'WAITLIST_OUT_OF_STOCK' },
+    });
     expect(sendGate.send).not.toHaveBeenCalled();
   });
 

@@ -36,7 +36,13 @@ export class PricingService {
   async bulkPrice(dto: BulkPriceDto) {
     const where: Prisma.ProductWhereInput = { active: true };
     if (dto.productIds) where.id = { in: dto.productIds };
-    if (dto.category) where.category = dto.category;
+    if (dto.categoryId) where.categoryId = dto.categoryId;
+    // Match the canonical category's name too, so rows with a stale denormalized name still match.
+    else if (dto.category)
+      where.OR = [
+        { category: dto.category },
+        { categoryRef: { name: dto.category } },
+      ];
 
     const products = await this.tenantPrisma.client.product.findMany({
       where,

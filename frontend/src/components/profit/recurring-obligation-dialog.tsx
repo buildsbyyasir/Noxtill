@@ -35,8 +35,11 @@ export function RecurringObligationDialog({ obligation, onClose }: { obligation?
 
   const mutation = useMutation({
     mutationFn: () => {
-      const draft = { name: name.trim(), amount: Number(amount), frequency, nextDueDate, category: category.trim() || undefined };
-      return obligation ? updateRecurringObligation(obligation.id, draft) : createRecurringObligation(draft);
+      const draft = { name: name.trim(), amount: Number(amount), frequency, nextDueDate };
+      // On edit an emptied category is sent as null so it is actually cleared.
+      return obligation
+        ? updateRecurringObligation(obligation.id, { ...draft, category: category.trim() || null })
+        : createRecurringObligation({ ...draft, category: category.trim() || undefined });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["recurring-obligations"] });

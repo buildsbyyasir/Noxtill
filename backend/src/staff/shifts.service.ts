@@ -1,4 +1,12 @@
-import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { assertStaffInBusiness } from './staff-scope.util';
+import { STAFF_USER_SAFE_INCLUDE } from './staff.constants';
 import { ClsService } from 'nestjs-cls';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AppException } from '../common/filters/app.exception';
@@ -47,6 +55,12 @@ export class ShiftsService {
   async create(businessId: string, dto: CreateShiftDto) {
     const startsAt = new Date(dto.startsAt);
     const endsAt = new Date(dto.endsAt);
+    this.assertOrder(startsAt, endsAt);
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      dto.staffUserId,
+    );
     await this.assertNoOverlap(dto.staffUserId, startsAt, endsAt);
     return this.tenantPrisma.client.staffShift.create({
       data: {
@@ -56,7 +70,7 @@ export class ShiftsService {
         endsAt,
         note: dto.note,
       },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
   }
 
@@ -98,14 +112,14 @@ export class ShiftsService {
         endsAt: to ? { lt: new Date(to) } : undefined,
       },
       orderBy: { startsAt: 'asc' },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
   }
 
   async findOne(id: string) {
     const shift = await this.tenantPrisma.client.staffShift.findUnique({
       where: { id },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
     if (!shift) {
       throw new NotFoundException('Shift not found');
@@ -117,6 +131,7 @@ export class ShiftsService {
     const existing = await this.findOne(id);
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : existing.startsAt;
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : existing.endsAt;
+    this.assertOrder(startsAt, endsAt);
     if ((dto.startsAt || dto.endsAt) && dto.status !== 'cancelled') {
       await this.assertNoOverlap(existing.staffUserId, startsAt, endsAt, id);
     }
@@ -128,8 +143,19 @@ export class ShiftsService {
         status: dto.status,
         note: dto.note,
       },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
+  }
+
+  /** LEDGER B8: the API accepted a shift that ends before it starts (only the UI blocked it). */
+  private assertOrder(startsAt: Date, endsAt: Date) {
+    if (
+      Number.isNaN(startsAt.getTime()) ||
+      Number.isNaN(endsAt.getTime()) ||
+      endsAt <= startsAt
+    ) {
+      throw new BadRequestException('A shift must end after it starts');
+    }
   }
 
   async remove(id: string) {
@@ -137,7 +163,12 @@ export class ShiftsService {
     await this.tenantPrisma.client.staffShift.delete({ where: { id } });
   }
 
-  async requestSwap(businessId: string, id: string, dto: RequestShiftSwapDto) {
+  async requestSwap(
+    businessId: string,
+    id: string,
+    dto: RequestShiftSwapDto,
+    canManage = false,
+  ) {
     const actorUserId = this.cls.get<string>(CLS_KEY_USER_ID);
     const shift = await this.findOne(id);
     if (shift.swapStatus === ShiftSwapStatus.pending) {
@@ -160,6 +191,17 @@ export class ShiftsService {
     const requestedBy = await this.tenantPrisma.client.businessUser.findUnique({
       where: { businessId_userId: { businessId, userId: actorUserId } },
     });
+    // LEDGER B3: without schedule rights you can only put your own shift up for a swap.
+    if (!canManage && shift.staffUserId !== requestedBy?.id) {
+      throw new ForbiddenException(
+        'You can only request a swap on your own shift',
+      );
+    }
+    await assertStaffInBusiness(
+      this.tenantPrisma.client,
+      businessId,
+      dto.coveringUserId,
+    );
 
     return this.tenantPrisma.client.staffShift.update({
       where: { id },
@@ -171,7 +213,7 @@ export class ShiftsService {
         swapReviewedByUserId: null,
         swapWithShiftId: dto.swapWithShiftId ?? null,
       },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
   }
 
@@ -259,7 +301,7 @@ export class ShiftsService {
           swapReviewedByUserId: actorUserId,
           staffUserId: shift.swapCoveringUserId as string,
         },
-        include: { staffUser: { include: { user: true } } },
+        include: STAFF_USER_SAFE_INCLUDE,
       });
       await tx.auditLog.create({
         data: {
@@ -284,7 +326,7 @@ export class ShiftsService {
         swapStatus: ShiftSwapStatus.rejected,
         swapReviewedByUserId: actorUserId,
       },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
   }
 
@@ -314,7 +356,7 @@ export class ShiftsService {
         endsAt: { lt: new Date(to) },
       },
       orderBy: { startsAt: 'asc' },
-      include: { staffUser: { include: { user: true } } },
+      include: STAFF_USER_SAFE_INCLUDE,
     });
 
     const byStaffUser = new Map<
@@ -372,9 +414,13 @@ export class ShiftsService {
    * "Publish Schedule" button performs, visible to every viewer (not per-browser localStorage).
    */
   async publishStatus(businessId: string, weekStart: string) {
+    const week = new Date(weekStart);
+    if (!weekStart || Number.isNaN(week.getTime())) {
+      throw new BadRequestException('weekStart must be an ISO date');
+    }
     const row = await this.tenantPrisma.client.schedulePublish.findUnique({
       where: {
-        businessId_weekStart: { businessId, weekStart: new Date(weekStart) },
+        businessId_weekStart: { businessId, weekStart: week },
       },
     });
     return { published: !!row, publishedAt: row?.publishedAt ?? null };

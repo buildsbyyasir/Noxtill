@@ -1,12 +1,18 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import { AiInfraService } from '../ai/ai-infra.service';
 import { CreateSegmentDto } from './dto/create-segment.dto';
 import { UpdateSegmentDto } from './dto/update-segment.dto';
 import { SegmentRulesDto } from './dto/segment-rules.dto';
-import { SegmentRules, rulesToWhere } from './segment-rules.util';
+import {
+  NOT_ERASED_CUSTOMER,
+  SegmentRules,
+  rulesToWhere,
+} from './segment-rules.util';
 import { Prisma } from '@prisma/client';
 import { expectJson } from '../ai/routing/validate';
+import { isAiNotConfiguredError } from '../ai/routing/ai-router.service';
+import { AppException } from '../common/filters/app.exception';
 
 const NEW_CUSTOMER_WINDOW_DAYS = 30;
 const UUID_RE =
@@ -39,7 +45,9 @@ export class SegmentsService {
       }
     }
 
-    const where = this.whereForKey(key);
+    const where: Prisma.CustomerWhereInput = {
+      AND: [NOT_ERASED_CUSTOMER, this.whereForKey(key)],
+    };
     const members = await this.tenantPrisma.client.customer.findMany({
       where,
       orderBy: { name: 'asc' },
@@ -156,15 +164,27 @@ export class SegmentsService {
       'Return ONLY JSON: {"name": string, "description": string}',
     ].join('\n');
 
-    const raw = await this.aiInfra.complete(
-      businessId,
-      prompt,
-      0.7,
-      'segment_persona',
-      undefined,
-      undefined,
-      expectJson((v) => typeof v === 'object' && v !== null),
-    );
+    let raw: string;
+    try {
+      raw = await this.aiInfra.complete(
+        businessId,
+        prompt,
+        0.7,
+        'segment_persona',
+        undefined,
+        undefined,
+        expectJson((v) => typeof v === 'object' && v !== null),
+      );
+    } catch (error) {
+      if (isAiNotConfiguredError(error)) {
+        throw new AppException(
+          'AI_NOT_CONFIGURED',
+          'AI suggestions are not set up on this server',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      throw error;
+    }
     try {
       const start = raw.indexOf('{');
       const end = raw.lastIndexOf('}');

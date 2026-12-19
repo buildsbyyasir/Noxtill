@@ -175,20 +175,6 @@ export function RolesView() {
                   })}
                 </tr>
               ))}
-              <tr style={{ borderTop: "1px solid var(--app-border-strong)" }}>
-                <td colSpan={shownColumns.length + 1} style={{ padding: "10px 17px" }}>
-                  <button
-                    type="button"
-                    onClick={() => toast.info("Custom capability builder — not available yet. Capabilities are tied to real routes in code.")}
-                    className="text-[12px] font-bold transition-colors"
-                    style={{ border: "1px dashed #C6CFD8", background: "#fff", borderRadius: 10, padding: "10px 14px", color: "#0E8442" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#12A150"; e.currentTarget.style.background = "#F7FCF9"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#C6CFD8"; e.currentTarget.style.background = "#fff"; }}
-                  >
-                    + Add custom capability…
-                  </button>
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>

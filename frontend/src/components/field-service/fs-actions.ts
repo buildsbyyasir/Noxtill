@@ -722,7 +722,8 @@ export function useFsActions(opt: FsOptions | undefined) {
       if (p === "w") return go("workorders", undefined, x === "open" ? { st: "open" } : x === "unassigned" ? { st: "unassigned" } : x === "Breached" ? { sla: "Breached" } : { st: x }, "wo");
       if (p === "p") return go("parts", undefined, ["Reserved", "Issued", "Missing", "Used"].includes(x) ? { st: x } : {}, "pt");
       if (p === "l") return go("labor", undefined, x === "Submitted" ? { apr: "Submitted" } : {}, "lab");
-      if (p === "wt") return st.getState().set({ view: { ...st.getState().view, wTab: x } });
+      // LEDGER B3: there is no "sla" tab; the SLA window is shown on the schedule tab.
+      if (p === "wt") return st.getState().set({ view: { ...st.getState().view, wTab: x === "sla" ? "sched" : x } });
       if (p === "tw") return;
       if (p === "e" && x === "w") return st.getState().set({ f: { ...st.getState().f, eq: { w: "in" } } });
       return open("kpi", k);

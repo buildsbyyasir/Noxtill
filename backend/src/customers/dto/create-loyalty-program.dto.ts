@@ -1,6 +1,7 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsNotEmpty,
   IsIn,
   IsInt,
   IsNumber,
@@ -20,7 +21,12 @@ export class LoyaltyTierDto {
 }
 
 export class CreateLoyaltyProgramDto {
+  // LEDGER L5: an empty or blank name was accepted.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
+  @IsNotEmpty()
   name!: string;
 
   @IsOptional()

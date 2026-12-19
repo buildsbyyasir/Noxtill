@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { ScreenBody, saveSettings } from "./fin-screen";
 import { FinDrawer, FinModal } from "./fin-overlays";
 import { JournalBuilder } from "./fin-journal-builder";
 import { BillModal } from "./fin-bill";
+import { FinApprovalsPanel } from "./fin-approvals";
 
 const BADGE_RED = new Set(["recon", "journals"]);
 
@@ -50,15 +51,23 @@ export function FinanceShell({ children }: { children?: ReactNode }) {
   });
   const scr = screenQ.data;
 
+  const [approvals, setApprovals] = useState<{ open: boolean; focus: string | null }>({ open: false, focus: null });
   // Deep links: /finance?approvals=1 (notifications), ?open=<kind>:<id> (Action Center).
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const open = sp.get("open");
+    // Opened after this effect returns (not synchronously inside it).
+    const openApprovals = (focus: string | null) => window.setTimeout(() => setApprovals({ open: true, focus }), 0);
+    if (sp.get("approvals") === "1") {
+      openApprovals(null);
+      router.replace(pathname);
+    }
     if (open) {
       const [kind, id] = open.split(":");
       const map: Record<string, string> = { journal: "journals", bill: "bills", tax: "taxes", reconciliation: "recon", budget: "budgets" };
       if (kind === "reconciliation") set({ reconId: id });
       else if (map[kind]) set({ drawer: { k: map[kind], id, tab: null } });
+      else if (["account", "period", "settings", "approval"].includes(kind)) openApprovals(id ?? null);
       router.replace(map[kind] ? hrefOf(map[kind]) : pathname);
     }
   }, [pathname, router, set]);
@@ -241,6 +250,7 @@ export function FinanceShell({ children }: { children?: ReactNode }) {
           <BillModal boot={boot} fin={fin} />
         </>
       ) : null}
+      <FinApprovalsPanel open={approvals.open} focusId={approvals.focus} onClose={() => setApprovals({ open: false, focus: null })} />
       <PipePanel />
       <Toast />
     </div>

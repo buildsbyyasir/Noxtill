@@ -102,6 +102,26 @@ export class PayRoutingService {
       );
   }
 
+  async getMethod(a: PayActor, method: string) {
+    const m = await this.db.payMethodConfig.findFirst({
+      where: { businessId: a.rootId, method },
+    });
+    if (!m)
+      throw new AppException(
+        PAY_ERRORS.NOT_FOUND,
+        'Method not found',
+        HttpStatus.NOT_FOUND,
+      );
+    return {
+      method: m.method,
+      enabled: m.enabled,
+      primary: m.primary,
+      fallback: m.fallback,
+      minAmount: Number(m.minAmount),
+      maxAmount: Number(m.maxAmount),
+    };
+  }
+
   async setMethod(
     a: PayActor,
     method: string,

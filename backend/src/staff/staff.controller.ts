@@ -64,6 +64,8 @@ export class StaffController {
     return this.staffService.reactivate(id);
   }
 
+  // LEDGER B3: everyone's commission totals are management data, not open to every staff member.
+  @RequireCapability(CAPABILITIES.STAFF_MANAGE_SCHEDULE)
   @Get('staff/commissions')
   commissions(@Query() query: QueryCommissionsDto) {
     return this.commissionsService.report(query.month);
@@ -113,8 +115,12 @@ export class StaffController {
 
   @RequireCapability(CAPABILITIES.STAFF_MANAGE_SCHEDULE)
   @Post('attendance/manual')
-  manualAttendance(@Body() dto: ManualAttendanceDto) {
+  manualAttendance(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ManualAttendanceDto,
+  ) {
     return this.attendanceService.manualEntry(
+      user.businessId,
       dto.staffUserId,
       dto.checkIn,
       dto.checkOut,

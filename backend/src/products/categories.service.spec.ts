@@ -111,6 +111,7 @@ describe('CategoriesService (UPD-BE-088)', () => {
         businessId,
         kind: 'product',
         name: 'Soda',
+        category: 'Old Drinks',
         categoryId: source.id,
       },
     });
@@ -130,6 +131,10 @@ describe('CategoriesService (UPD-BE-088)', () => {
       where: { categoryId: target.id },
     });
     expect(targetProducts).toBe(2); // Soda (moved) + Juice (already there)
+    const soda = await prisma.product.findFirstOrThrow({
+      where: { businessId, name: 'Soda' },
+    });
+    expect(soda.category).toBe('New Drinks');
 
     await expect(service.findOne(source.id)).rejects.toThrow();
   });
@@ -146,6 +151,7 @@ describe('CategoriesService (UPD-BE-088)', () => {
         businessId,
         kind: 'product',
         name: 'Orphaned Item',
+        category: 'Removable',
         categoryId: category.id,
       },
     });
@@ -156,6 +162,27 @@ describe('CategoriesService (UPD-BE-088)', () => {
       where: { id: product.id },
     });
     expect(refreshed.categoryId).toBeNull();
+    expect(refreshed.category).toBeNull();
+  });
+
+  it('update() renames the denormalized category name on its products too', async () => {
+    const category = await service.create({ name: 'Crisps Aisle' });
+    const product = await prisma.product.create({
+      data: {
+        businessId,
+        kind: 'product',
+        name: 'Chips',
+        category: 'Crisps Aisle',
+        categoryId: category.id,
+      },
+    });
+
+    await service.update(category.id, { name: 'Crisps Shelf' });
+
+    const refreshed = await prisma.product.findUniqueOrThrow({
+      where: { id: product.id },
+    });
+    expect(refreshed.category).toBe('Crisps Shelf');
   });
 
   it('revenueByCategory() sums real revenue from completed sales only, grouped by real category', async () => {
