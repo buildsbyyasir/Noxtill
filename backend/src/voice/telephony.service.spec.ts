@@ -128,4 +128,75 @@ describe('TelephonyService (UPD-BE-056)', () => {
       unconfigured.provisionNumber(businessId),
     ).rejects.toBeInstanceOf(AppException);
   });
+
+  it('with TELEPHONY_PROVIDER=telnyx, orders a Telnyx number onto the voice app and messaging profile', async () => {
+    await prisma.phoneNumber.deleteMany({ where: { businessId } });
+    const cls = new FakeClsService();
+    const tenantPrisma = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
+    cls.set(CLS_KEY_BUSINESS_ID, businessId);
+    const telnyx = new TelephonyService(
+      tenantPrisma,
+      isolatedConfig({
+        TELEPHONY_PROVIDER: 'telnyx',
+        TELNYX_API_KEY: 'KEY-test',
+        TELNYX_CONNECTION_ID: 'conn-1',
+        TELNYX_MESSAGING_PROFILE_ID: 'profile-1',
+      }),
+    );
+    mockedAxios.get.mockResolvedValue({
+      data: { data: [{ phone_number: '+16025550199' }] },
+    });
+    mockedAxios.post.mockResolvedValue({
+      data: {
+        data: {
+          id: 'order-1',
+          phone_numbers: [{ phone_number: '+16025550199' }],
+        },
+      },
+    });
+
+    const result = await telnyx.provisionNumber(businessId);
+    expect(result.phoneNumber).toBe('+16025550199');
+    expect(result.twilioSid).toBe('telnyx:order-1');
+
+    const [searchUrl, searchOptions] = mockedAxios.get.mock.calls[0];
+    expect(searchUrl).toBe('https://api.telnyx.com/v2/available_phone_numbers');
+    expect(searchOptions).toMatchObject({
+      headers: { Authorization: 'Bearer KEY-test' },
+      params: { 'filter[country_code]': 'US' },
+    });
+    const [orderUrl, orderBody] = mockedAxios.post.mock.calls[0];
+    expect(orderUrl).toBe('https://api.telnyx.com/v2/number_orders');
+    expect(orderBody).toMatchObject({
+      phone_numbers: [{ phone_number: '+16025550199' }],
+      connection_id: 'conn-1',
+      messaging_profile_id: 'profile-1',
+    });
+  });
+
+  it('with TELEPHONY_PROVIDER=telnyx, refuses (no purchase) when Telnyx is not configured', async () => {
+    await prisma.phoneNumber.deleteMany({ where: { businessId } });
+    const cls = new FakeClsService();
+    const tenantPrisma = new TenantPrismaService(
+      prisma,
+      cls as unknown as ClsService,
+    );
+    cls.set(CLS_KEY_BUSINESS_ID, businessId);
+    const telnyx = new TelephonyService(
+      tenantPrisma,
+      isolatedConfig({
+        TELEPHONY_PROVIDER: 'telnyx',
+        TELNYX_API_KEY: 'KEY-test',
+      }),
+    );
+
+    await expect(telnyx.provisionNumber(businessId)).rejects.toBeInstanceOf(
+      AppException,
+    );
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- jest.Mocked method reference, not a real `this`-bound call
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
 });
