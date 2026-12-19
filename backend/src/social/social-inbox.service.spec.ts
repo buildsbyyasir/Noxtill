@@ -135,7 +135,12 @@ describe('SocialInboxService (UPD-BE-049)', () => {
     expect(updated.repliedAt).not.toBeNull();
     expect(replyToInboxItem).toHaveBeenCalledWith(
       { accessToken: 'tok' },
-      { externalId: 'comment-1', postExternalId: undefined },
+      {
+        externalId: 'comment-1',
+        postExternalId: undefined,
+        kind: 'comment',
+        authorId: undefined,
+      },
       'Yes, citywide!',
     );
   });

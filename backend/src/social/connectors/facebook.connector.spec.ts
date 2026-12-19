@@ -84,6 +84,12 @@ describe('FacebookConnector (UPD-BE-045, via StandardOAuth2Connector)', () => {
       },
     ]);
 
+    // Replies go out with the Page's own token, which the connector looks up from the user token.
+    mockedAxios.get.mockResolvedValueOnce({
+      data: {
+        data: [{ id: '123', name: 'Page', access_token: 'page-token' }],
+      },
+    });
     mockedAxios.post.mockResolvedValue({ data: {} });
     await connector.replyToInboxItem(
       { accessToken: 'fb-token' },
@@ -94,7 +100,7 @@ describe('FacebookConnector (UPD-BE-045, via StandardOAuth2Connector)', () => {
     expect(mockedAxios.post).toHaveBeenCalledWith(
       'https://graph.facebook.com/v19.0/c1/comments',
       { message: 'Thanks!' },
-      expect.objectContaining({ params: { access_token: 'fb-token' } }),
+      expect.objectContaining({ params: { access_token: 'page-token' } }),
     );
   });
 

@@ -84,7 +84,11 @@ describe('TaxRulesService (UPD-BE-120)', () => {
   });
 
   it("list() returns only this business's rules", async () => {
-    await service.create(otherBusinessId, { label: 'Other rate', rate: 99 });
+    // The service runs with this business bound in the tenant context, so the other business's
+    // row is written straight through PrismaService.
+    await prisma.taxRule.create({
+      data: { businessId: otherBusinessId, label: 'Other rate', rate: 99 },
+    });
 
     const rules = await service.list(businessId);
     expect(rules.length).toBe(2);
@@ -106,9 +110,8 @@ describe('TaxRulesService (UPD-BE-120)', () => {
   });
 
   it('update() rejects a rule id belonging to another business', async () => {
-    const foreignRule = await service.create(otherBusinessId, {
-      label: 'Foreign',
-      rate: 5,
+    const foreignRule = await prisma.taxRule.create({
+      data: { businessId: otherBusinessId, label: 'Foreign', rate: 5 },
     });
     await expect(
       service.update(businessId, foreignRule.id, { rate: 1 }),
@@ -128,9 +131,8 @@ describe('TaxRulesService (UPD-BE-120)', () => {
   });
 
   it('remove() rejects a rule id belonging to another business', async () => {
-    const foreignRule = await service.create(otherBusinessId, {
-      label: 'Foreign 2',
-      rate: 5,
+    const foreignRule = await prisma.taxRule.create({
+      data: { businessId: otherBusinessId, label: 'Foreign 2', rate: 5 },
     });
     await expect(service.remove(businessId, foreignRule.id)).rejects.toThrow();
   });

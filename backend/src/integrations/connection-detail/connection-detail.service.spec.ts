@@ -43,6 +43,7 @@ describe('ConnectionDetailService (UPD-BE-132)', () => {
   const syncAnalyticsSpy = jest.fn();
   const syncAudienceSpy = jest.fn();
   const syncMerchantSpy = jest.fn();
+  const syncMetaCatalogSpy = jest.fn().mockResolvedValue({ ok: true });
   const bookingSyncSpy = jest.fn();
 
   beforeAll(async () => {
@@ -77,6 +78,7 @@ describe('ConnectionDetailService (UPD-BE-132)', () => {
         syncAnalytics: syncAnalyticsSpy,
         syncAudience: syncAudienceSpy,
         syncMerchant: syncMerchantSpy,
+        syncMetaCatalog: syncMetaCatalogSpy,
       } as unknown as CapabilitySyncService,
       { sync: bookingSyncSpy } as unknown as BookingSyncService,
     );
@@ -260,6 +262,7 @@ describe('ConnectionDetailService (UPD-BE-132)', () => {
         businessId,
         IntegrationProvider.meta_ads,
       );
+      expect(syncMetaCatalogSpy).toHaveBeenCalledWith(businessId);
       expect(accountingSyncSpy).not.toHaveBeenCalled();
     });
 
