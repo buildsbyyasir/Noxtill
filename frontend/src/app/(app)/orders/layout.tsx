@@ -15,6 +15,7 @@ const SUBTITLE_BY_PATH: { prefix: string; subtitle: string }[] = [
   { prefix: "/orders/drafts", subtitle: "Started but unconfirmed orders" },
   { prefix: "/orders/quotations", subtitle: "Priced proposals that convert on approval" },
   { prefix: "/orders/invoices", subtitle: "Issued invoices and payment status" },
+  { prefix: "/orders/recurring", subtitle: "Invoices that go out on a schedule" },
   { prefix: "/orders/returns", subtitle: "Reverse a sale with stock and money restored" },
   { prefix: "/orders/receipts", subtitle: "Reprint or resend any receipt" },
   { prefix: "/orders/tables", subtitle: "Restaurant floor view" },

@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { completeProject, fetchApprovals, fetchFeed, fetchFiles, fetchProjectLinks, fetchTime, projectReadiness, setMembers, type ProjectRow, type Workspace } from "@/lib/projects-api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { completeProject, fetchApprovals, fetchFeed, fetchFiles, fetchProjectBilling, fetchProjectLinks, fetchTime, invoiceProjectHours, projectReadiness, setMembers, type ProjectRow, type Workspace } from "@/lib/projects-api";
 import { useInboxStore } from "@/components/unified-inbox/inbox-store";
 import { useProjectsInvalidate, useProjectsStore, useWorkspace } from "./projects-store";
 import { useProjectActions } from "./projects-actions";
@@ -453,7 +453,7 @@ function FinTab({ ws, p }: { ws: Workspace; p: ProjectRow }) {
   return (
     <section style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: "12px" }}>
       <div style={{ fontSize: "12px", color: "#475467" }}>
-        Consumed is the labour cost of approved project time (hours × each person’s Staff hourly wage, snapshotted). Invoiced / paid are {p.customerName ?? "the customer"}’s orders and payments since {fmt(l?.since ?? p.startDate)} — read from Orders; nothing is posted from Projects.
+        Consumed is the labour cost of approved project time (hours × each person’s Staff hourly wage, snapshotted). Invoiced / paid are {p.customerName ?? "the customer"}’s orders and payments since {fmt(l?.since ?? p.startDate)} — read from Orders. Approved billable hours can be billed below; each hour is billed once.
       </div>
       {canFin ? (
         <div data-kpi="1" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: "10px" }}>
@@ -467,6 +467,7 @@ function FinTab({ ws, p }: { ws: Workspace; p: ProjectRow }) {
       ) : (
         <div style={{ fontSize: "12.5px", color: "#667085" }}>Your project role doesn’t include “View financials”.</div>
       )}
+      {canFin && <BillHours ws={ws} p={p} />}
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
         <button type="button" onClick={() => router.push("/profit")} style={{ border: "1px solid #E6EAF0", background: "#fff", borderRadius: "9px", padding: "8px 12px", fontSize: "12px", fontWeight: 700, color: "#344054", cursor: "pointer" }}>
           Open Profit &amp; Analytics ↗
@@ -476,5 +477,109 @@ function FinTab({ ws, p }: { ws: Workspace; p: ProjectRow }) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** Approved, billable hours that are not on an invoice yet, and the button that bills them. */
+function BillHours({ ws, p }: { ws: Workspace; p: ProjectRow }) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const ask = useProjectsStore((s) => s.ask);
+  const flash = useProjectsStore((s) => s.flash);
+  const [upTo, setUpTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const q = useQuery({ queryKey: ["projects-billing", p.id, upTo], queryFn: () => fetchProjectBilling(p.id, upTo || undefined) });
+  const b = q.data;
+  const totalMin = b ? b.lines.reduce((a, l) => a + l.minutes, 0) : 0;
+  const bill = () => {
+    if (!b) return;
+    ask({
+      title: `Bill ${hm(totalMin)} to ${p.customerName ?? "the customer"}?`,
+      body: `This creates one unpaid invoice for ${money(Number(b.subtotal), ws.currency)} before tax, from ${b.lines.length} line${b.lines.length === 1 ? "" : "s"}. Those hours are marked as billed so they can’t be billed again.`,
+      items: b.lines.map((l) => `${l.label} · ${money(Number(l.amount), ws.currency)}`),
+      ok: "Create invoice",
+      cancel: "Cancel",
+      run: async () => {
+        setBusy(true);
+        try {
+          const r = await invoiceProjectHours(p.id, { upTo: upTo || undefined, entryIds: b.lines.flatMap((l) => l.entryIds) });
+          flash(`Invoice #${r.orderNo} created for ${money(Number(r.total), ws.currency)}${r.skippedWithoutRate ? ` · ${r.skippedWithoutRate} without a bill rate left out` : ""}`);
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["projects-billing", p.id] }),
+            qc.invalidateQueries({ queryKey: ["projects-links", p.id] }),
+            qc.invalidateQueries({ queryKey: ["projects-time"] }),
+          ]);
+        } catch (e) {
+          flash(errorText(e));
+          await qc.invalidateQueries({ queryKey: ["projects-billing", p.id] });
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  };
+  const btn = { border: "1px solid #E6EAF0", background: "#fff", borderRadius: "9px", padding: "8px 12px", fontSize: "12px", fontWeight: 700, color: "#344054", cursor: "pointer" } as const;
+  return (
+    <div data-testid="bill-hours" style={{ borderTop: "1px solid #F0F2F5", paddingTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+        <div style={{ fontSize: "13px", fontWeight: 800, color: "#101828", flex: 1 }}>Hours ready to bill</div>
+        <label style={{ fontSize: "11.5px", color: "#475467", display: "flex", alignItems: "center", gap: "6px" }}>
+          Up to
+          <input type="date" value={upTo} onChange={(e) => setUpTo(e.target.value)} aria-label="Bill hours up to this date" style={{ border: "1px solid #E6EAF0", borderRadius: "8px", padding: "5px 8px", fontSize: "12px" }} />
+        </label>
+        {upTo && (
+          <button type="button" onClick={() => setUpTo("")} style={{ ...btn, padding: "5px 9px" }}>
+            All dates
+          </button>
+        )}
+      </div>
+      {q.isLoading ? (
+        <div style={{ fontSize: "12.5px", color: "#667085" }}>Loading…</div>
+      ) : q.error ? (
+        <div style={{ fontSize: "12.5px", color: "#B42318" }}>{errorText(q.error)}</div>
+      ) : !b || b.lines.length === 0 ? (
+        <div style={{ fontSize: "12.5px", color: "#667085" }}>
+          {b?.missingRate.length ? "No billable hours with a bill rate." : "No approved billable hours are waiting to be billed."}
+        </div>
+      ) : (
+        <div style={{ border: "1px solid #F0F2F5", borderRadius: "11px", padding: "4px 12px" }}>
+          {b.lines.map((l) => (
+            <div key={l.key} style={{ display: "flex", gap: "10px", padding: "8px 0", borderBottom: "1px solid #F4F5F7", fontSize: "12.5px" }}>
+              <span style={{ flex: 1, color: "#101828", fontWeight: 600 }}>{l.label}</span>
+              <span style={{ color: "#475467" }}>{l.entryIds.length} {l.entryIds.length === 1 ? "entry" : "entries"}</span>
+              <span style={{ fontWeight: 700, color: "#0F172A", minWidth: "90px", textAlign: "right" }}>{money(Number(l.amount), ws.currency)}</span>
+            </div>
+          ))}
+          <div style={{ display: "flex", padding: "9px 0", fontSize: "13px", fontWeight: 800 }}>
+            <span style={{ flex: 1 }}>{hm(totalMin)} before tax</span>
+            <span>{money(Number(b.subtotal), ws.currency)}</span>
+          </div>
+        </div>
+      )}
+      {!!b?.missingRate.length && (
+        <div style={{ fontSize: "12px", color: "#B54708", background: "#FFFAEB", borderRadius: "9px", padding: "8px 10px" }}>
+          {b.missingRate.length} approved {b.missingRate.length === 1 ? "entry has" : "entries have"} no bill rate ({b.missingRate.map((m) => m.number).join(", ")}). Set a bill rate in Project settings; these won’t be billed until then.
+        </div>
+      )}
+      {!p.customerId && <div style={{ fontSize: "12px", color: "#B42318" }}>Link this project to a customer before billing its hours.</div>}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+        <button
+          type="button"
+          onClick={bill}
+          disabled={busy || !p.customerId || !b || b.lines.length === 0}
+          style={{ ...btn, background: "#101828", color: "#fff", borderColor: "#101828", opacity: busy || !p.customerId || !b || b.lines.length === 0 ? 0.45 : 1, cursor: busy || !p.customerId || !b?.lines.length ? "not-allowed" : "pointer" }}
+        >
+          {busy ? "Creating invoice…" : "Create invoice"}
+        </button>
+        {!!b?.invoices.length && (
+          <span style={{ fontSize: "11.5px", color: "#475467" }}>
+            Billed before: {b.invoices.length} invoice{b.invoices.length === 1 ? "" : "s"}, {hm(b.invoices.reduce((a, i) => a + i.minutes, 0))}{" "}
+            <button type="button" onClick={() => router.push("/orders/invoices")} style={{ border: 0, background: "none", padding: 0, color: "#175CD3", fontWeight: 700, cursor: "pointer", fontSize: "11.5px" }}>
+              Open Invoices ↗
+            </button>
+          </span>
+        )}
+      </div>
+    </div>
   );
 }

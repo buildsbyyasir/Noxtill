@@ -26,6 +26,8 @@ import { ProjectTemplatesService } from './project-templates.service';
 import { ProjectSettingsService } from './project-settings.service';
 import { ProjectAiService } from './project-ai.service';
 import { ProjectActivityService } from './project-activity.service';
+import { ProjectBillingService } from './project-billing.service';
+import { InvoiceProjectTimeDto } from './dto/project-billing.dto';
 import { FILE_MAX_BYTES } from './projects.constants';
 import {
   AccessDto,
@@ -74,6 +76,7 @@ export class ProjectsController {
     private readonly milestones: ProjectMilestonesService,
     private readonly files: ProjectFilesService,
     private readonly time: ProjectTimeService,
+    private readonly billing: ProjectBillingService,
     private readonly approvals: ProjectApprovalsService,
     private readonly portal: ProjectPortalService,
     private readonly reports: ProjectReportsService,
@@ -323,6 +326,25 @@ export class ProjectsController {
     @Body() dto: CommentDto,
   ) {
     return this.activity.post(user, id, dto.body);
+  }
+
+  // ── billing: approved hours to invoice ──────────────────────────────────
+  @Get(':id/billing/hours')
+  unbilledHours(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query('upTo') upTo?: string,
+  ) {
+    return this.billing.preview(user, id, upTo);
+  }
+
+  @Post(':id/billing/invoice')
+  invoiceHours(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: InvoiceProjectTimeDto,
+  ) {
+    return this.billing.invoice(user, id, dto);
   }
 
   // ── time ─────────────────────────────────────────────────────────────────

@@ -1167,18 +1167,18 @@ model AuthIdentity {
 /// One OAuth/OIDC round trip: single-use state, nonce and PKCE verifier (auth spec §8.1).
 /// Only a SHA-256 of `state` is stored.
 model OAuthTransaction {
-  id           String    @id @default(uuid())
-  provider     String    @db.VarChar(16)
+  id               String    @id @default(uuid())
+  provider         String    @db.VarChar(16)
   /// login | link
-  purpose      String    @db.VarChar(8)
-  stateHash    String    @unique @map("state_hash") @db.VarChar(64)
-  nonce        String    @db.VarChar(64)
-  codeVerifier String    @map("code_verifier") @db.VarChar(128)
+  purpose          String    @db.VarChar(8)
+  stateHash        String    @unique @map("state_hash") @db.VarChar(64)
+  nonce            String    @db.VarChar(64)
+  codeVerifier     String    @map("code_verifier") @db.VarChar(128)
   /// For purpose=link: the signed-in user the identity will be attached to.
-  userId       String?   @map("user_id")
-  expiresAt    DateTime  @map("expires_at")
+  userId           String?   @map("user_id")
+  expiresAt        DateTime  @map("expires_at")
   /// Set when the provider callback consumed this transaction (replay protection).
-  usedAt       DateTime? @map("used_at")
+  usedAt           DateTime? @map("used_at")
   /// Callback outcome the frontend redeems with the one-time handoff code — a user id to sign in,
   /// or a provider profile awaiting an email. Never Noxtill or provider tokens.
   result           Json?
@@ -1333,33 +1333,33 @@ model AssistantMessage {
 /// `businessId` is carried directly since a session is scoped to the one business the JWT was
 /// issued for, same as the JWT payload itself.
 model Session {
-  id               String    @id @default(uuid())
-  userId           String    @map("user_id")
-  user             User      @relation(fields: [userId], references: [id])
-  businessId       String    @map("business_id")
-  business         Business  @relation(fields: [businessId], references: [id])
+  id                String         @id @default(uuid())
+  userId            String         @map("user_id")
+  user              User           @relation(fields: [userId], references: [id])
+  businessId        String         @map("business_id")
+  business          Business       @relation(fields: [businessId], references: [id])
   /// Legacy (JWT era). Refresh tokens now live in `refresh_tokens`, one family per session.
-  refreshTokenHash String    @map("refresh_token_hash")
-  userAgent        String?   @map("user_agent")
-  ipAddress        String?   @map("ip_address")
-  lastUsedAt       DateTime  @default(now()) @map("last_used_at")
-  revokedAt        DateTime? @map("revoked_at")
+  refreshTokenHash  String         @map("refresh_token_hash")
+  userAgent         String?        @map("user_agent")
+  ipAddress         String?        @map("ip_address")
+  lastUsedAt        DateTime       @default(now()) @map("last_used_at")
+  revokedAt         DateTime?      @map("revoked_at")
   /// SHA-256 of the current opaque access token (rotated on every refresh).
-  accessTokenHash  String?   @unique @map("access_token_hash") @db.VarChar(64)
-  accessExpiresAt  DateTime? @map("access_expires_at")
+  accessTokenHash   String?        @unique @map("access_token_hash") @db.VarChar(64)
+  accessExpiresAt   DateTime?      @map("access_expires_at")
   /// { role, customRoleId, capabilities } resolved at issue/refresh time.
-  claims           Json?
+  claims            Json?
   /// "Remember me" off = shared device: 15-minute idle, 12-hour absolute lifetime (§8.5).
-  sharedDevice     Boolean   @default(false) @map("shared_device")
-  absoluteExpiresAt DateTime? @map("absolute_expires_at")
+  sharedDevice      Boolean        @default(false) @map("shared_device")
+  absoluteExpiresAt DateTime?      @map("absolute_expires_at")
   /// Last step-up re-authentication (valid 10 minutes for billing, payroll and exports).
-  stepUpAt         DateTime? @map("step_up_at")
+  stepUpAt          DateTime?      @map("step_up_at")
   /// Owner without a second factor: only MFA enrolment routes are allowed until it is set up.
-  mfaSetupRequired Boolean   @default(false) @map("mfa_setup_required")
+  mfaSetupRequired  Boolean        @default(false) @map("mfa_setup_required")
   /// How this session was established (password | google | microsoft | facebook | passkey).
-  method           String?   @db.VarChar(16)
-  country          String?   @db.VarChar(8)
-  refreshTokens    RefreshToken[]
+  method            String?        @db.VarChar(16)
+  country           String?        @db.VarChar(8)
+  refreshTokens     RefreshToken[]
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1577,6 +1577,8 @@ model Customer {
   commercePreorders     CommercePreorder[]
   createdAt             DateTime               @default(now()) @map("created_at")
   updatedAt             DateTime               @updatedAt @map("updated_at")
+
+  recurringInvoices RecurringInvoice[]
 
   @@unique([businessId, phone])
   @@index([businessId, name])
@@ -1928,6 +1930,9 @@ model Product {
   orderItems              OrderItem[]
   stockMovements          StockMovement[]
   appointments            Appointment[]
+  recipeLines             RecipeLine[]
+  modifierGroups          ModifierGroup[]
+  recurringInvoiceLines   RecurringInvoiceLine[]
   productFeedItems        ProductFeedItem[]
   /// Set only when this product is the sellable, catalog-facing "face" of a bundle (UPD-BE-013).
   bundle                  Bundle?
@@ -2079,6 +2084,9 @@ model OrderItem {
   /// ever show one blended business-level rate even when real multi-rate `TaxRule`s exist. Null on
   /// rows written before this field existed.
   taxRatePercent     Decimal?                    @map("tax_rate_percent") @db.Decimal(5, 2)
+  /// LEDGER menu modifiers: snapshot of the options chosen for this line at sale time
+  /// ([{ modifierId, groupName, name, priceDelta }]). `price` already includes their deltas.
+  modifiers          Json?
   routingAllocations CommerceRoutingAllocation[]
 
   @@index([orderId])
@@ -2400,28 +2408,35 @@ model CreditReminderLog {
 // ─────────────────────────────────────────────────────────────────────────
 
 model Appointment {
-  id               String            @id @default(uuid())
-  businessId       String            @map("business_id")
-  business         Business          @relation(fields: [businessId], references: [id])
-  serviceId        String            @map("service_id")
-  service          Product           @relation(fields: [serviceId], references: [id])
-  staffUserId      String?           @map("staff_user_id")
-  staffUser        BusinessUser?     @relation("StaffAppointments", fields: [staffUserId], references: [id])
-  customerId       String            @map("customer_id")
-  customer         Customer          @relation(fields: [customerId], references: [id])
-  startsAt         DateTime          @map("starts_at")
-  endsAt           DateTime          @map("ends_at")
-  status           AppointmentStatus @default(booked)
-  depositPaid      Decimal           @default(0) @map("deposit_paid") @db.Decimal(12, 2)
-  source           AppointmentSource @default(link)
-  rescheduleToken  String?           @unique @map("reschedule_token")
+  id               String             @id @default(uuid())
+  businessId       String             @map("business_id")
+  business         Business           @relation(fields: [businessId], references: [id])
+  serviceId        String             @map("service_id")
+  service          Product            @relation(fields: [serviceId], references: [id])
+  staffUserId      String?            @map("staff_user_id")
+  staffUser        BusinessUser?      @relation("StaffAppointments", fields: [staffUserId], references: [id])
+  customerId       String             @map("customer_id")
+  customer         Customer           @relation(fields: [customerId], references: [id])
+  startsAt         DateTime           @map("starts_at")
+  endsAt           DateTime           @map("ends_at")
+  status           AppointmentStatus  @default(booked)
+  depositPaid      Decimal            @default(0) @map("deposit_paid") @db.Decimal(12, 2)
+  source           AppointmentSource  @default(link)
+  rescheduleToken  String?            @unique @map("reschedule_token")
   /// A short, human-readable booking number, unique within the business (BK-1042). NULL only for rows
   /// written by a path that predates numbering; every creation path now allocates one.
-  bookingNo        Int?              @map("booking_no")
+  bookingNo        Int?               @map("booking_no")
   /// Integrations redesign - the Zoom meeting link created for this booking (NULL when Zoom isn't
   /// connected) and the calendar event ids created in each connected calendar, keyed by provider.
-  meetingUrl       String?           @map("meeting_url") @db.VarChar(500)
-  calendarEventIds Json?             @map("calendar_event_ids")
+  meetingUrl       String?            @map("meeting_url") @db.VarChar(500)
+  calendarEventIds Json?              @map("calendar_event_ids")
+  /// LEDGER recurring appointments: the series this occurrence belongs to (NULL for one-off
+  /// bookings), its 1-based position in that series, and whether it was edited on its own
+  /// ("this occurrence only") so later series-wide edits leave it alone.
+  seriesId         String?            @map("series_id")
+  series           AppointmentSeries? @relation(fields: [seriesId], references: [id])
+  seriesIndex      Int?               @map("series_index")
+  seriesDetached   Boolean            @default(false) @map("series_detached")
 
   deposits           Deposit[]
   phoneCalls         PhoneCall[]
@@ -2433,7 +2448,52 @@ model Appointment {
   @@unique([businessId, bookingNo])
   @@index([businessId, startsAt])
   @@index([staffUserId, startsAt])
+  @@index([seriesId, startsAt])
   @@map("appointments")
+}
+
+enum AppointmentSeriesFrequency {
+  daily
+  weekly
+  monthly
+}
+
+enum AppointmentSeriesStatus {
+  active
+  ended
+  cancelled
+}
+
+/// LEDGER recurring appointments. A series is the rule; every occurrence is a real `Appointment`
+/// row created up front (capped), each one passing the same slot lock and buffer checks as a
+/// one-off booking. Wall-clock time is kept in `timezone`, so a weekly 10:00 booking stays at
+/// 10:00 local across daylight-saving changes. "This and following" edits end this series and
+/// start a new one (`parentSeriesId`), the same way calendar apps split a series.
+model AppointmentSeries {
+  id              String                     @id @default(uuid())
+  businessId      String                     @map("business_id")
+  serviceId       String                     @map("service_id")
+  staffUserId     String?                    @map("staff_user_id")
+  customerId      String                     @map("customer_id")
+  frequency       AppointmentSeriesFrequency
+  interval        Int                        @default(1)
+  anchorStartsAt  DateTime                   @map("anchor_starts_at")
+  durationMin     Int                        @map("duration_min")
+  timezone        String                     @db.VarChar(64)
+  occurrenceCount Int?                       @map("occurrence_count")
+  untilDate       DateTime?                  @map("until_date")
+  status          AppointmentSeriesStatus    @default(active)
+  parentSeriesId  String?                    @map("parent_series_id")
+  notes           String?                    @db.VarChar(500)
+  createdById     String?                    @map("created_by_id")
+  appointments    Appointment[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([businessId, status])
+  @@index([businessId, customerId])
+  @@map("appointment_series")
 }
 
 /// Waiting List (UPD-BE-017). A "matching" freed slot means: same service (and same staff, if the
@@ -6669,6 +6729,10 @@ model ProjectTimeEntry {
   decidedById      String?   @map("decided_by_id")
   decidedAt        DateTime? @map("decided_at")
   source           String    @default("manual") @db.VarChar(10)
+  /// LEDGER hours-to-invoice: the invoice (an `Order`) this approved billable entry was billed on.
+  /// Set in the same transaction that creates the invoice, so an entry can never be billed twice.
+  invoiceOrderId   String?   @map("invoice_order_id")
+  invoicedAt       DateTime? @map("invoiced_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -6676,6 +6740,7 @@ model ProjectTimeEntry {
   @@unique([businessId, number])
   @@index([businessId, date])
   @@index([projectId])
+  @@index([projectId, invoiceOrderId])
   @@map("project_time_entries")
 }
 
@@ -15362,4 +15427,193 @@ model InternalNote {
 
   @@index([businessId, createdAt])
   @@map("internal_notes")
+}
+
+// ---------------------------------------------------------------------------------------------
+// LEDGER: recurring invoices (Agent 2). Issues a real invoice (a completed `Order` with no
+// payment, which is what InvoicesService lists as "unpaid") on a schedule.
+// ---------------------------------------------------------------------------------------------
+
+enum RecurringInvoiceFrequency {
+  weekly
+  monthly
+  quarterly
+  yearly
+}
+
+enum RecurringInvoiceStatus {
+  active
+  paused
+  ended
+}
+
+model RecurringInvoice {
+  id            String                    @id @default(uuid())
+  businessId    String                    @map("business_id")
+  customerId    String                    @map("customer_id")
+  customer      Customer                  @relation(fields: [customerId], references: [id])
+  title         String                    @db.VarChar(160)
+  frequency     RecurringInvoiceFrequency
+  intervalCount Int                       @default(1) @map("interval_count")
+  startDate     DateTime                  @map("start_date") @db.Date
+  nextRunDate   DateTime                  @map("next_run_date") @db.Date
+  endDate       DateTime?                 @map("end_date") @db.Date
+  maxCycles     Int?                      @map("max_cycles")
+  cyclesIssued  Int                       @default(0) @map("cycles_issued")
+  status        RecurringInvoiceStatus    @default(active)
+  notes         String?                   @db.Text
+  lastError     String?                   @map("last_error") @db.VarChar(500)
+  lastErrorAt   DateTime?                 @map("last_error_at")
+  createdById   String?                   @map("created_by_id")
+  lines         RecurringInvoiceLine[]
+  runs          RecurringInvoiceRun[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([businessId, status, nextRunDate])
+  @@map("recurring_invoices")
+}
+
+model RecurringInvoiceLine {
+  id                 String           @id @default(uuid())
+  businessId         String           @map("business_id")
+  recurringInvoiceId String           @map("recurring_invoice_id")
+  recurringInvoice   RecurringInvoice @relation(fields: [recurringInvoiceId], references: [id], onDelete: Cascade)
+  productId          String?          @map("product_id")
+  product            Product?         @relation(fields: [productId], references: [id])
+  description        String           @db.VarChar(200)
+  qty                Int
+  unitPrice          Decimal          @map("unit_price") @db.Decimal(12, 2)
+  position           Int              @default(0)
+
+  @@index([recurringInvoiceId])
+  @@map("recurring_invoice_lines")
+}
+
+/// One issued cycle. Unique per (template, period date): the claim and the invoice are written
+/// in one transaction, so a retry or a second worker can never issue the same period twice.
+model RecurringInvoiceRun {
+  id                 String           @id @default(uuid())
+  businessId         String           @map("business_id")
+  recurringInvoiceId String           @map("recurring_invoice_id")
+  recurringInvoice   RecurringInvoice @relation(fields: [recurringInvoiceId], references: [id], onDelete: Cascade)
+  periodDate         DateTime         @map("period_date") @db.Date
+  orderId            String           @unique @map("order_id")
+  issuedById         String?          @map("issued_by_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  @@unique([recurringInvoiceId, periodDate])
+  @@index([businessId, createdAt])
+  @@map("recurring_invoice_runs")
+}
+
+// ---------------------------------------------------------------------------------------------
+// LEDGER: ingredient stock, recipes and menu modifiers (Agent 2). Ingredient quantities are
+// decimals in the ingredient's own unit (g, ml, pcs...). A product with recipe lines is made to
+// order: a sale depletes its ingredients (plus any modifier adjustments) in the same transaction
+// as the sale, instead of the product's own whole-number stock.
+// ---------------------------------------------------------------------------------------------
+
+model Ingredient {
+  id           String               @id @default(uuid())
+  businessId   String               @map("business_id")
+  name         String               @db.VarChar(120)
+  unit         String               @db.VarChar(16)
+  onHandQty    Decimal              @default(0) @map("on_hand_qty") @db.Decimal(14, 3)
+  costPerUnit  Decimal              @default(0) @map("cost_per_unit") @db.Decimal(12, 4)
+  reorderLevel Decimal?             @map("reorder_level") @db.Decimal(14, 3)
+  active       Boolean              @default(true)
+  recipeLines  RecipeLine[]
+  modifierUses ModifierIngredient[]
+  movements    IngredientMovement[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([businessId, name])
+  @@map("ingredients")
+}
+
+model RecipeLine {
+  id           String     @id @default(uuid())
+  businessId   String     @map("business_id")
+  productId    String     @map("product_id")
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredientId String     @map("ingredient_id")
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  qty          Decimal    @db.Decimal(14, 3)
+
+  @@unique([productId, ingredientId])
+  @@index([businessId])
+  @@map("recipe_lines")
+}
+
+model ModifierGroup {
+  id         String     @id @default(uuid())
+  businessId String     @map("business_id")
+  productId  String     @map("product_id")
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name       String     @db.VarChar(80)
+  minSelect  Int        @default(0) @map("min_select")
+  maxSelect  Int        @default(1) @map("max_select")
+  position   Int        @default(0)
+  modifiers  Modifier[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([businessId, productId])
+  @@map("modifier_groups")
+}
+
+model Modifier {
+  id          String               @id @default(uuid())
+  businessId  String               @map("business_id")
+  groupId     String               @map("group_id")
+  group       ModifierGroup        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name        String               @db.VarChar(80)
+  priceDelta  Decimal              @default(0) @map("price_delta") @db.Decimal(12, 2)
+  active      Boolean              @default(true)
+  position    Int                  @default(0)
+  ingredients ModifierIngredient[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([groupId])
+  @@map("modifiers")
+}
+
+/// Ingredient change when this modifier is chosen, per unit sold: positive uses more (extra shot
+/// +18 g), negative uses less ("no milk" -200 ml against the base recipe).
+model ModifierIngredient {
+  id           String     @id @default(uuid())
+  businessId   String     @map("business_id")
+  modifierId   String     @map("modifier_id")
+  modifier     Modifier   @relation(fields: [modifierId], references: [id], onDelete: Cascade)
+  ingredientId String     @map("ingredient_id")
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  qtyDelta     Decimal    @map("qty_delta") @db.Decimal(14, 3)
+
+  @@unique([modifierId, ingredientId])
+  @@map("modifier_ingredients")
+}
+
+model IngredientMovement {
+  id           String     @id @default(uuid())
+  businessId   String     @map("business_id")
+  ingredientId String     @map("ingredient_id")
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  /// sale | adjust | receive | waste
+  kind         String     @db.VarChar(16)
+  qty          Decimal    @db.Decimal(14, 3)
+  orderId      String?    @map("order_id")
+  note         String?    @db.VarChar(255)
+  actorUserId  String?    @map("actor_user_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@index([businessId, ingredientId, createdAt])
+  @@index([orderId])
+  @@map("ingredient_movements")
 }

@@ -8,6 +8,7 @@ import { fetchProducts } from "@/lib/products-api";
 import { fetchBusinessProfile } from "@/lib/businesses-api";
 import { createSale, type CreateSaleInput } from "@/lib/orders-api";
 import { holdSale } from "@/lib/held-sales-api";
+import { fetchPosMenuConfig } from "@/lib/menu-api";
 import { useSession } from "@/lib/session";
 import { fetchDebtors } from "@/lib/customers-api";
 import { ApiError } from "@/lib/api-client";
@@ -16,13 +17,25 @@ import { toast } from "@/lib/toast";
 import type { Product } from "@/lib/products";
 import { CustomerDrawer, type PosCustomer } from "./customer-drawer";
 import { ScanModal } from "./scan-modal";
+import { PosOptionsModal, type ChosenOption } from "./pos-options-modal";
 import { DiscountModal, CashPaymentModal, TerminalPaymentModal, CreditPaymentModal, HoldModal, ClearSaleModal } from "./pos-payment-modals";
 
 interface CartLine {
+  /** productId plus the chosen options, so "Burger, no onion" and a plain burger are two lines. */
+  key: string;
   productId: string;
   name: string;
   price: number;
   qty: number;
+  options: ChosenOption[];
+}
+
+function lineKey(productId: string, options: ChosenOption[]) {
+  return options.length ? `${productId}|${options.map((o) => o.id).sort().join(",")}` : productId;
+}
+
+function toSaleLine(l: CartLine) {
+  return { productId: l.productId, qty: l.qty, ...(l.options.length ? { modifierIds: l.options.map((o) => o.id) } : {}) };
 }
 
 type PaymentMethod = "cash" | "card" | "online" | "credit";
@@ -59,6 +72,7 @@ export function PosView({ currency }: { currency: string }) {
   // separate effect below only handles the one-time URL cleanup.
   const [activeModal, setActiveModal] = useState<ActiveModal>(() => (searchParams.get("scan") === "1" ? "scan" : null));
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [optionsFor, setOptionsFor] = useState<Product | null>(null);
 
   useEffect(() => {
     if (searchParams.get("scan") === "1") {
@@ -71,6 +85,9 @@ export function PosView({ currency }: { currency: string }) {
     queryFn: () => fetchProducts({ active: true }),
   });
   const { data: businessProfile } = useQuery({ queryKey: ["business-profile"], queryFn: fetchBusinessProfile, staleTime: 5 * 60_000 });
+  // Recipe items and menu options (menu.products). Recipe items draw on ingredient stock, not the
+  // product's own count, so they stay sellable when the product shows 0 on hand.
+  const { data: menuConfig } = useQuery({ queryKey: ["menu-pos-config"], queryFn: fetchPosMenuConfig, staleTime: 60_000 });
   const { data: debtors = [] } = useQuery({ queryKey: ["debtors"], queryFn: fetchDebtors, staleTime: 30_000 });
 
   const categories = useMemo(() => {
@@ -88,7 +105,14 @@ export function PosView({ currency }: { currency: string }) {
     });
   }, [products, q, cat, type]);
 
-  const cartMap = useMemo(() => new Map(cart.map((l) => [l.productId, l.qty])), [cart]);
+  const cartMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of cart) m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty);
+    return m;
+  }, [cart]);
+  const menuFor = (productId: string) => menuConfig?.products[productId];
+  const hasOptions = (productId: string) => (menuFor(productId)?.groups.length ?? 0) > 0;
+  const isOut = (p: Product) => p.kind === "product" && !menuFor(p.id)?.hasRecipe && (p.stockOnHand ?? 0) <= 0;
 
   const saleMutation = useMutation({
     mutationFn: (payload: CreateSaleInput) => createSale(payload),
@@ -106,7 +130,7 @@ export function PosView({ currency }: { currency: string }) {
   const holdMutation = useMutation({
     mutationFn: (note: string) =>
       holdSale({
-        items: cart.map((l) => ({ productId: l.productId, qty: l.qty })),
+        items: cart.map(toSaleLine),
         discount: discount || undefined,
         ...(session.user.businessUserId ? { staffUserId: session.user.businessUserId } : {}),
         ...(customer ? { customerId: customer.id } : {}),
@@ -128,22 +152,36 @@ export function PosView({ currency }: { currency: string }) {
     setSelectedMethod("cash");
   }
 
-  function addToCart(product: Product) {
-    if (product.kind === "product" && (product.stockOnHand ?? 0) <= 0) return;
+  function addLine(product: Product, options: ChosenOption[], price: number) {
+    const key = lineKey(product.id, options);
     setCart((prev) => {
-      const existing = prev.find((l) => l.productId === product.id);
-      if (existing) return prev.map((l) => (l.productId === product.id ? { ...l, qty: l.qty + 1 } : l));
-      return [...prev, { productId: product.id, name: product.name, price: product.price, qty: 1 }];
+      const existing = prev.find((l) => l.key === key);
+      if (existing) return prev.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l));
+      return [...prev, { key, productId: product.id, name: product.name, price, qty: 1, options }];
     });
   }
-  function increment(id: string) {
-    setCart((prev) => prev.map((l) => (l.productId === id ? { ...l, qty: l.qty + 1 } : l)));
+  function addToCart(product: Product) {
+    if (isOut(product)) return;
+    // Items with menu options open the picker; each choice becomes its own cart line.
+    if (hasOptions(product.id)) {
+      setOptionsFor(product);
+      return;
+    }
+    addLine(product, [], product.price);
   }
-  function decrement(id: string) {
-    setCart((prev) => prev.flatMap((l) => (l.productId === id ? (l.qty > 1 ? [{ ...l, qty: l.qty - 1 }] : []) : [l])));
+  function increment(key: string) {
+    setCart((prev) => prev.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l)));
   }
-  function remove(id: string) {
-    setCart((prev) => prev.filter((l) => l.productId !== id));
+  function decrement(key: string) {
+    setCart((prev) => prev.flatMap((l) => (l.key === key ? (l.qty > 1 ? [{ ...l, qty: l.qty - 1 }] : []) : [l])));
+  }
+  /** The grid's minus button: takes one off the most recently added line for that product. */
+  function decrementProduct(productId: string) {
+    const last = [...cart].reverse().find((l) => l.productId === productId);
+    if (last) decrement(last.key);
+  }
+  function remove(key: string) {
+    setCart((prev) => prev.filter((l) => l.key !== key));
   }
 
   const subtotal = cart.reduce((sum, l) => sum + l.price * l.qty, 0);
@@ -158,7 +196,7 @@ export function PosView({ currency }: { currency: string }) {
 
   function buildSalePayload(method: PaymentMethod, amountReceived?: number): CreateSaleInput {
     return {
-      items: cart.map((l) => ({ productId: l.productId, qty: l.qty })),
+      items: cart.map(toSaleLine),
       payment: { method, ...(amountReceived !== undefined ? { amount: amountReceived } : {}) },
       discount: discount || undefined,
       ...(session.user.businessUserId ? { staffUserId: session.user.businessUserId } : {}),
@@ -233,7 +271,8 @@ export function PosView({ currency }: { currency: string }) {
               ? Array.from({ length: 12 }).map((_, i) => <div key={i} className="h-[190px] animate-pulse rounded-[14px]" style={{ background: "var(--app-surface-2)" }} />)
               : filtered.map((p) => {
                   const qty = cartMap.get(p.id) ?? 0;
-                  const out = p.kind === "product" && (p.stockOnHand ?? 0) <= 0;
+                  const recipe = !!menuFor(p.id)?.hasRecipe;
+                  const out = isOut(p);
                   const low = p.kind === "product" && !out && (p.stockOnHand ?? 0) <= (p.lowStockThreshold ?? 0);
                   const Icon = p.kind === "service" ? Sparkles : Package;
                   return (
@@ -263,12 +302,12 @@ export function PosView({ currency }: { currency: string }) {
                           className="ms-auto rounded-full px-[7px] py-0.5 text-[10px] font-bold"
                           style={out ? { color: "var(--app-danger-strong)", background: "#FEE4E2" } : low ? { color: "var(--app-warning-text)", background: "var(--app-warning-bg)" } : p.kind === "service" ? { color: "var(--app-text-faint)", background: "var(--app-surface-2)" } : { color: "var(--app-primary-hover, #0E8442)", background: "var(--app-success-bg)" }}
                         >
-                          {p.kind === "service" ? "Service" : out ? "Out of Stock" : low ? "Low Stock" : `${p.stockOnHand} in stock`}
+                          {p.kind === "service" ? "Service" : recipe ? "Made to order" : out ? "Out of Stock" : low ? "Low Stock" : `${p.stockOnHand} in stock`}
                         </span>
                       </div>
                       {qty > 0 ? (
                         <div className="flex items-center gap-2 rounded-[10px] p-[5px]" style={{ background: "var(--app-success-bg)", border: "1px solid var(--app-success-border)" }}>
-                          <button onClick={() => decrement(p.id)} aria-label="Decrease" className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[16px] font-extrabold" style={{ border: "1px solid var(--app-success-border)", background: "var(--app-surface)", color: "var(--app-primary-hover, #0E8442)" }}>−</button>
+                          <button onClick={() => decrementProduct(p.id)} aria-label="Decrease" className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[16px] font-extrabold" style={{ border: "1px solid var(--app-success-border)", background: "var(--app-surface)", color: "var(--app-primary-hover, #0E8442)" }}>−</button>
                           <span className="flex-1 text-center text-[13.5px] font-extrabold" style={{ color: "var(--app-primary-hover, #0E8442)" }}>{qty}</span>
                           <button onClick={() => addToCart(p)} aria-label="Increase" className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[16px] font-extrabold text-white" style={{ background: "var(--app-primary)" }}>+</button>
                         </div>
@@ -339,18 +378,21 @@ export function PosView({ currency }: { currency: string }) {
             </div>
           ) : (
             cart.map((line) => (
-              <div key={line.productId} className="flex items-center gap-2.5 p-[11px_16px]" style={{ borderBottom: "1px solid var(--app-page-bg, #F6F8FA)" }}>
+              <div key={line.key} className="flex items-center gap-2.5 p-[11px_16px]" style={{ borderBottom: "1px solid var(--app-page-bg, #F6F8FA)" }}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12.5px] font-bold leading-[1.35]" style={{ color: "var(--app-text)" }}>{line.name}</span>
+                  {line.options.length > 0 && (
+                    <span className="mt-0.5 block truncate text-[11px] font-semibold" style={{ color: "var(--app-text-muted)" }}>{line.options.map((o) => o.name).join(", ")}</span>
+                  )}
                   <span className="mt-0.5 block text-[11px]" style={{ color: "var(--app-text-disabled)" }}>{formatCurrency(line.price, currency)} each</span>
                 </span>
                 <span className="flex items-center gap-[5px]">
-                  <button onClick={() => decrement(line.productId)} aria-label="Decrease quantity" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] text-[15px] font-extrabold" style={{ border: "1px solid var(--app-border)", color: "var(--app-text-muted)" }}><Minus className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button onClick={() => decrement(line.key)} aria-label="Decrease quantity" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] text-[15px] font-extrabold" style={{ border: "1px solid var(--app-border)", color: "var(--app-text-muted)" }}><Minus className="h-3.5 w-3.5" aria-hidden /></button>
                   <span className="min-w-[22px] text-center text-[13px] font-extrabold" style={{ color: "var(--app-text)" }}>{line.qty}</span>
-                  <button onClick={() => increment(line.productId)} aria-label="Increase quantity" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] text-[15px] font-extrabold" style={{ border: "1px solid var(--app-border)", color: "var(--app-text-muted)" }}><Plus className="h-3.5 w-3.5" aria-hidden /></button>
+                  <button onClick={() => increment(line.key)} aria-label="Increase quantity" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] text-[15px] font-extrabold" style={{ border: "1px solid var(--app-border)", color: "var(--app-text-muted)" }}><Plus className="h-3.5 w-3.5" aria-hidden /></button>
                 </span>
                 <span className="w-[78px] text-right text-[13px] font-extrabold" style={{ color: "var(--app-text)" }}>{formatCurrency(line.price * line.qty, currency)}</span>
-                <button onClick={() => remove(line.productId)} aria-label={`Remove ${line.name}`} style={{ color: "var(--app-border-strong)" }}>
+                <button onClick={() => remove(line.key)} aria-label={`Remove ${line.name}`} style={{ color: "var(--app-border-strong)" }}>
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </button>
               </div>
@@ -471,6 +513,22 @@ export function PosView({ currency }: { currency: string }) {
         holding={holdMutation.isPending}
         onHold={(reference, note) => holdMutation.mutate([reference, note].filter(Boolean).join(" — "))}
       />
+
+      {optionsFor && (
+        <PosOptionsModal
+          key={optionsFor.id}
+          open
+          onClose={() => setOptionsFor(null)}
+          productName={optionsFor.name}
+          basePrice={optionsFor.price}
+          groups={menuFor(optionsFor.id)?.groups ?? []}
+          currency={currency}
+          onAdd={(chosen, unitPrice) => {
+            addLine(optionsFor, chosen, unitPrice);
+            setOptionsFor(null);
+          }}
+        />
+      )}
 
       <ClearSaleModal open={activeModal === "clear"} onClose={() => setActiveModal(null)} onClear={resetSale} />
     </main>

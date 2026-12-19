@@ -38,7 +38,7 @@ function round2(value: number): number {
 /** Services, formal fields (UPD-BE-087) — enforced at every internal booking-creation/reschedule
  * path. An empty `eligibleStaffIds` means "any staff eligible," matching every service that
  * predates this feature, so existing bookings/tests keep working unchanged. */
-function assertEligibleStaff(
+export function assertEligibleStaff(
   service: { eligibleStaffIds: unknown; name: string },
   staffId?: string | null,
 ): void {

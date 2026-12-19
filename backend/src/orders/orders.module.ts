@@ -16,6 +16,7 @@ import { InvoicesService } from './invoices.service';
 import { InvoicesController } from './invoices.controller';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptsController } from './receipts.controller';
+import { InvoiceBuilder } from './invoice-builder';
 import { MessagingModule } from '../messaging/messaging.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { MarketingModule } from '../marketing/marketing.module';
@@ -25,6 +26,7 @@ import { AiModule } from '../ai/ai.module';
 import { BillingModule } from '../billing/billing.module';
 import { CustomersModule } from '../customers/customers.module';
 import { SettingsModule } from '../settings/settings.module';
+import { MenuModule } from '../menu/menu.module';
 
 @Module({
   imports: [
@@ -37,6 +39,7 @@ import { SettingsModule } from '../settings/settings.module';
     BillingModule,
     CustomersModule,
     SettingsModule,
+    MenuModule,
   ],
   controllers: [
     OrdersController,
@@ -58,7 +61,8 @@ import { SettingsModule } from '../settings/settings.module';
     SalesHistoryService,
     InvoicesService,
     ReceiptsService,
+    InvoiceBuilder,
   ],
-  exports: [OrdersService, InvoiceService, ReturnsService],
+  exports: [OrdersService, InvoiceService, ReturnsService, InvoiceBuilder],
 })
 export class OrdersModule {}

@@ -1,3 +1,5 @@
+import { ProjectBillingService } from './project-billing.service';
+import { OrdersModule } from '../orders/orders.module';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { AiModule } from '../ai/ai.module';
@@ -31,6 +33,7 @@ import {
 
 @Module({
   imports: [
+    OrdersModule,
     BullModule.registerQueue({ name: PROJECTS_QUEUE }),
     AiModule,
     MessagingModule,
@@ -41,6 +44,7 @@ import {
   controllers: [ProjectsController, ProjectPortalPublicController],
   providers: [
     ProjectsContextService,
+    ProjectBillingService,
     ProjectHooksService,
     ProjectsPermissionsService,
     ProjectsLoaderService,

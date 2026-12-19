@@ -179,7 +179,12 @@ export class ReturnsService {
           const product = await tx.product.findUnique({
             where: { id: item.productId },
           });
-          if (product && product.kind === ProductKind.product) {
+          // A recipe item's stock is its ingredients, which a returned plate can't go back to.
+          const isRecipe =
+            !!product &&
+            (await tx.recipeLine.count({ where: { productId: product.id } })) >
+              0;
+          if (product && product.kind === ProductKind.product && !isRecipe) {
             await tx.product.update({
               where: { id: product.id },
               data: { stockQty: { increment: item.qty } },

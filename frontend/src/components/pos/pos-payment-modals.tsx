@@ -6,7 +6,7 @@ import { PosModalShell } from "./pos-modal-shell";
 import { formatCurrency } from "@/lib/format";
 import type { PosCustomer } from "./customer-drawer";
 
-const btnCancel: React.CSSProperties = {
+export const btnCancel: React.CSSProperties = {
   background: "var(--app-surface)",
   border: "1px solid var(--app-border)",
   borderRadius: 11,
@@ -15,7 +15,7 @@ const btnCancel: React.CSSProperties = {
   fontWeight: 600,
   color: "var(--app-text-muted)",
 };
-const btnPrimary: React.CSSProperties = {
+export const btnPrimary: React.CSSProperties = {
   background: "var(--app-primary)",
   border: 0,
   borderRadius: 11,

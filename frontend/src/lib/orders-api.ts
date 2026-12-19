@@ -155,6 +155,8 @@ export function fetchOrdersSummary(): Promise<OrdersSummary> {
 export interface SaleLineInput {
   productId: string;
   qty: number;
+  /** Chosen menu options (size, extras, "no onion"); the server checks and prices them. */
+  modifierIds?: string[];
 }
 
 export interface CreateSaleInput {

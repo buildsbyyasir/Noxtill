@@ -12,6 +12,29 @@ import { formatDate, formatCurrency } from "@/lib/format";
 import { ApiError } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
+import {
+  cancelSeriesOccurrences,
+  seriesConflictsFrom,
+  updateSeriesOccurrence,
+  SCOPE_LABEL,
+  type SeriesEditScope,
+} from "@/lib/appointment-series-api";
+
+const SCOPES: SeriesEditScope[] = ["this", "following", "all"];
+
+function ScopePicker({ value, onChange }: { value: SeriesEditScope; onChange: (scope: SeriesEditScope) => void }) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+      <legend className="mb-1.5 text-[11px] font-bold" style={{ color: "var(--app-text-disabled)" }}>APPLY TO</legend>
+      {SCOPES.map((scope) => (
+        <label key={scope} className="flex items-center gap-2 text-[12.5px] font-bold" style={{ color: "var(--app-text-muted)" }}>
+          <input type="radio" name="series-scope" value={scope} checked={value === scope} onChange={() => onChange(scope)} />
+          {SCOPE_LABEL[scope]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 const STATUS_TONE: Record<AppointmentStatus, { bg: string; fg: string }> = {
   requested: { bg: "#EEF4FF", fg: "#3538CD" },
@@ -46,6 +69,7 @@ export function AppointmentStatusDrawer({
 }) {
   const session = useSession();
   const [rescheduling, setRescheduling] = useState(false);
+  const [cancellingSeries, setCancellingSeries] = useState(false);
 
   return (
     <>
@@ -54,6 +78,11 @@ export function AppointmentStatusDrawer({
           <div className="flex flex-col gap-[13px]">
             <span className="flex flex-wrap items-center gap-2">
               <span className="rounded-full px-[9px] py-[3px] text-[10.5px] font-bold" style={{ background: STATUS_TONE[appointment.status].bg, color: STATUS_TONE[appointment.status].fg }}>{appointment.status.replace("_", " ")}</span>
+              {appointment.seriesId && (
+                <span className="rounded-full px-[9px] py-[3px] text-[10.5px] font-bold" style={{ background: "#EEF4FF", color: "#3538CD" }}>
+                  Repeats{appointment.seriesIndex ? ` · visit ${appointment.seriesIndex}` : ""}
+                </span>
+              )}
               <span className="ms-auto text-[11.5px]" style={{ color: "var(--app-text-disabled)" }}>{formatDate(appointment.date)} · {formatHour(appointment.startHour)}</span>
             </span>
 
@@ -74,7 +103,14 @@ export function AppointmentStatusDrawer({
                 <button
                   key={a.to}
                   type="button"
-                  onClick={() => { onStatusChange(appointment.id, a.to); onClose(); }}
+                  onClick={() => {
+                    if (a.to === "cancelled" && appointment.seriesId) {
+                      setCancellingSeries(true);
+                      return;
+                    }
+                    onStatusChange(appointment.id, a.to);
+                    onClose();
+                  }}
                   style={a.to === "cancelled" ? { ...cancelBtn, color: "var(--app-danger-strong)" } : cancelBtn}
                 >
                   {a.label}
@@ -94,6 +130,7 @@ export function AppointmentStatusDrawer({
       </SlideDrawer>
 
       {appointment && rescheduling && <RescheduleModal appointment={appointment} onClose={() => setRescheduling(false)} onDone={onClose} />}
+      {appointment && cancellingSeries && <CancelSeriesModal appointment={appointment} onClose={() => setCancellingSeries(false)} onDone={onClose} />}
     </>
   );
 }
@@ -102,6 +139,7 @@ function RescheduleModal({ appointment, onClose, onDone }: { appointment: LiveAp
   const [date, setDate] = useState(appointment.date);
   const [hour, setHour] = useState(appointment.startHour);
   const [staffId, setStaffId] = useState(appointment.staffId ?? "");
+  const [scope, setScope] = useState<SeriesEditScope>("this");
   const queryClient = useQueryClient();
   const { data: staff = [] } = useQuery({ queryKey: ["staff"], queryFn: fetchStaff });
 
@@ -109,15 +147,25 @@ function RescheduleModal({ appointment, onClose, onDone }: { appointment: LiveAp
     mutationFn: () => {
       const [y, m, d] = date.split("-").map(Number);
       const startsAt = new Date(y, m - 1, d, Math.floor(hour), Math.round((hour % 1) * 60)).toISOString();
-      return rescheduleAppointment(appointment.id, { startsAt, staffUserId: staffId || undefined });
+      if (appointment.seriesId) {
+        return updateSeriesOccurrence(appointment.id, { scope, startsAt, staffUserId: staffId || null }).then((r) => r.moved);
+      }
+      return rescheduleAppointment(appointment.id, { startsAt, staffUserId: staffId || undefined }).then(() => 1);
     },
-    onSuccess: (updated) => {
+    onSuccess: (moved) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
-      toast.success(`${updated.customerName} rescheduled.`);
+      toast.success(moved > 1 ? `${appointment.customerName}: ${moved} visits rescheduled.` : `${appointment.customerName} rescheduled.`);
       onClose();
       onDone();
     },
-    onError: (err) => toast.error(err instanceof ApiError && err.status === 409 ? "That slot already has a booking for this staff member." : "Couldn't reschedule this appointment."),
+    onError: (err) => {
+      const conflicts = seriesConflictsFrom(err);
+      if (conflicts) {
+        toast.error(`Nothing moved: ${conflicts.length} of those times ${conflicts.length === 1 ? "is" : "are"} taken (first: ${formatDate(conflicts[0]?.startsAt ?? appointment.startsAt)}).`);
+        return;
+      }
+      toast.error(err instanceof ApiError && err.status === 409 ? "That slot already has a booking for this staff member." : err instanceof ApiError ? err.message : "Couldn't reschedule this appointment.");
+    },
   });
 
   return (
@@ -162,6 +210,48 @@ function RescheduleModal({ appointment, onClose, onDone }: { appointment: LiveAp
             ))}
           </select>
         </label>
+        {appointment.seriesId && <ScopePicker value={scope} onChange={setScope} />}
+        {appointment.seriesId && scope !== "this" && (
+          <p className="m-0 text-[11.5px]" style={{ color: "var(--app-text-faintest)" }}>Every visit in the range keeps its own day and moves to the new time, shifted by the same number of days as this one. If any of them clashes, nothing is moved.</p>
+        )}
+      </div>
+    </PosModalShell>
+  );
+}
+
+function CancelSeriesModal({ appointment, onClose, onDone }: { appointment: LiveAppointment; onClose: () => void; onDone: () => void }) {
+  const [scope, setScope] = useState<SeriesEditScope>("this");
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => cancelSeriesOccurrences(appointment.id, scope),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      toast.success(result.cancelled === 1 ? "1 visit cancelled." : `${result.cancelled} visits cancelled.`);
+      onClose();
+      onDone();
+    },
+    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Couldn't cancel these visits."),
+  });
+  return (
+    <PosModalShell
+      open
+      onClose={onClose}
+      title="Cancel repeating appointment"
+      footer={
+        <>
+          <button type="button" onClick={onClose} style={cancelBtn}>Keep</button>
+          <button type="button" onClick={() => mutation.mutate()} disabled={mutation.isPending} style={{ ...primaryBtn, background: "var(--app-danger-strong)", opacity: mutation.isPending ? 0.6 : 1 }}>
+            {mutation.isPending ? "Cancelling…" : "Cancel visits"}
+          </button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 p-[17px]">
+        <p className="m-0 text-[12.5px]" style={{ color: "var(--app-text-muted)" }}>
+          {appointment.customerName} · {appointment.serviceName} · {formatDate(appointment.date)} {formatHour(appointment.startHour)}
+        </p>
+        <ScopePicker value={scope} onChange={setScope} />
+        <p className="m-0 text-[11.5px]" style={{ color: "var(--app-text-faintest)" }}>Past and finished visits stay as they are. Freed slots are offered to the waitlist.</p>
       </div>
     </PosModalShell>
   );

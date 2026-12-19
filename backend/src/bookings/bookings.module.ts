@@ -11,6 +11,8 @@ import { ReminderRulesService } from './reminder-rules.service';
 import { PublicBookingController } from './public-booking.controller';
 import { PublicAppointmentController } from './public-appointment.controller';
 import { AppointmentsController } from './appointments.controller';
+import { AppointmentSeriesController } from './appointment-series.controller';
+import { AppointmentSeriesService } from './appointment-series.service';
 import { WaitlistController } from './waitlist.controller';
 import { QueueController } from './queue.controller';
 import { DepositsController } from './deposits.controller';
@@ -40,6 +42,7 @@ import { StorageModule } from '../common/storage/storage.module';
     BookingLinkController,
     ReminderRulesController,
     AppointmentsController,
+    AppointmentSeriesController,
     WaitlistController,
     QueueController,
     DepositsController,
@@ -47,6 +50,7 @@ import { StorageModule } from '../common/storage/storage.module';
   providers: [
     PublicBookingService,
     AppointmentsService,
+    AppointmentSeriesService,
     WaitlistService,
     QueueService,
     DepositsService,

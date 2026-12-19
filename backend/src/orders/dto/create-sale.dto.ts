@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsIn,
   IsInt,
@@ -22,6 +23,13 @@ export class SaleItemDto {
   @IsNumber()
   @Min(0)
   priceOverride?: number;
+
+  /** LEDGER menu options chosen for this line (e.g. "Large", "Extra cheese"). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  modifierIds?: string[];
 }
 
 export class SalePaymentDto {

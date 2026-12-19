@@ -32,6 +32,9 @@ interface RawAppointment {
   source: "link" | "qr" | "walk_in" | "waitlist" | "phone";
   depositPaid: string;
   createdAt: string;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  seriesDetached?: boolean;
 }
 
 export interface LiveAppointment {
@@ -52,6 +55,9 @@ export interface LiveAppointment {
   endsAt: string;
   depositPaid: number;
   createdAt: string;
+  /** Set when the appointment is one occurrence of a repeating booking. */
+  seriesId?: string;
+  seriesIndex?: number;
 }
 
 /** Local-time hour math (matches the calendar's existing browser-local assumption) — startHour/durationHours may be fractional for non-hour-aligned service durations. */
@@ -85,6 +91,8 @@ function toLiveAppointment(raw: RawAppointment): LiveAppointment {
     endsAt: raw.endsAt,
     depositPaid: Number(raw.depositPaid),
     createdAt: raw.createdAt,
+    seriesId: raw.seriesId ?? undefined,
+    seriesIndex: raw.seriesIndex ?? undefined,
   };
 }
 
