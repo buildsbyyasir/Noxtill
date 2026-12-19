@@ -30,7 +30,7 @@ export function telnyxStartToTwilio(frame: Record<string, unknown>) {
   };
   const params = start.custom_parameters ?? {};
   return {
-    accountSid: '',
+    accountSid: params.accountSid ?? '',
     callSid: params.callSid ?? '',
     streamSid: typeof frame.stream_id === 'string' ? frame.stream_id : '',
     customParameters: { sessionId: params.sessionId, token: params.token },
