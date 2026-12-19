@@ -39,6 +39,10 @@ export interface V2Session {
   businessWebsite: string;
   businessCountry: string;
   businessPhoneE164: string;
+  /** True when the owner ticked the SMS opt-in for the saved business phone. */
+  smsConsent: boolean;
+  /** The exact opt-in wording, so the checkbox shows what is stored as evidence. */
+  smsConsentText: string;
   classification: V2Classification | null;
   confirmedCategoryId: string | null;
   confirmedSubcategoryId: string | null;
@@ -114,6 +118,7 @@ export const saveV2Details = (d: {
   businessCountry: string;
   dialCode: string;
   phoneRaw: string;
+  smsConsent: boolean;
 }) => apiFetch<{ session: V2Session }>("/onboarding/v2/details", body(d));
 
 export const startV2Analysis = () => apiFetch<{ session: V2Session }>("/onboarding/v2/analyze", { method: "POST" });

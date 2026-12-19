@@ -25,6 +25,9 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
   const [country, setCountry] = useState(session.businessCountry);
   const [dialIso, setDialIso] = useState(init.iso);
   const [phone, setPhone] = useState(init.rest);
+  // SMS opt-in is never pre-ticked; it only counts for the number shown beside it. The label below
+  // must match SMS_CONSENT_TEXT in backend/src/common/telephony/sms-consent.ts word for word.
+  const [smsConsent, setSmsConsent] = useState(session.smsConsent);
   const [detected, setDetected] = useState<string | null>(null);
   // What the owner has edited by hand — detection must never overwrite it.
   const touched = useRef({ country: false, phone: false });
@@ -33,7 +36,7 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
   const [error, setError] = useState<string | null>(null);
 
   const dialCode = ONBOARDING_COUNTRIES.find((c) => c.iso === dialIso)?.dial ?? "+1";
-  const payload = { businessName: name, businessDescription: desc, businessWebsite: website, businessCountry: country, dialCode, phoneRaw: phone };
+  const payload = { businessName: name, businessDescription: desc, businessWebsite: website, businessCountry: country, dialCode, phoneRaw: phone, smsConsent: smsConsent && phone.trim() !== "" };
 
   // First visit only: prefill the country (and the phone's calling code) from where the request came
   // from. It never overrides a country the owner already saved or picked while this was loading.
@@ -67,7 +70,7 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
     }, 800);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, desc, website, country, dialCode, phone]);
+  }, [name, desc, website, country, dialCode, phone, smsConsent]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -162,6 +165,21 @@ export function DetailsScreen({ session, onStarted }: { session: V2Session; onSt
             </div>
           </div>
         </div>
+        {phone.trim() !== "" && (
+          <label className="flex items-start gap-2.5 text-xs leading-relaxed text-[#4A5A53]">
+            <input
+              type="checkbox"
+              checked={smsConsent}
+              onChange={(e) => setSmsConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#0C4B3B]"
+            />
+            <span>
+              Text me account alerts and sign-in codes from Noxtill at this number. Message frequency varies. Msg &amp; data rates may apply. Reply HELP for help, STOP to opt out. Consent is not a condition of using Noxtill. See our{" "}
+              <a href="/legal/terms" target="_blank" rel="noreferrer" className="underline">Terms</a> and{" "}
+              <a href="/legal/privacy" target="_blank" rel="noreferrer" className="underline">Privacy Policy</a>.
+            </span>
+          </label>
+        )}
         <div className="flex items-center justify-end pt-3">
           <button type="submit" disabled={saving} className={primaryBtn}>
             {saving ? "Analyzing business..." : "Continue"}
