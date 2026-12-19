@@ -77,6 +77,7 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
   generate_image: 'campaignCopy',
   ai_insights: 'insights',
   bi_insights: 'insights',
+  forecast_explain: 'insights',
   marketing_reallocation: 'insights',
   what_if: 'whatIf',
   assistant_chat: 'assistant',

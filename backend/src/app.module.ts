@@ -90,6 +90,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { ToolsModule } from './tools/tools.module';
 import { CommerceModule } from './commerce/commerce.module';
 import { BusinessIntelligenceModule } from './business-intelligence/business-intelligence.module';
+import { ForecastingModule } from './forecasting/forecasting.module';
 import { CustomerPortalModule } from './customer-portal/customer-portal.module';
 import { ProcurementModule } from './procurement/procurement.module';
 import { SpecialistAgentSchedulesModule } from './common/agents/specialist-agent-schedules.module';
@@ -188,6 +189,7 @@ import { SpecialistAgentOrchestrationModule } from './specialist-agents/speciali
     ToolsModule,
     CommerceModule,
     BusinessIntelligenceModule,
+    ForecastingModule,
     CustomerPortalModule,
     ProcurementModule,
     SpecialistAgentSchedulesModule,

@@ -334,6 +334,7 @@ export const TRANSLATIONS: Record<LocaleCode, Dict> = {
     "nav.businessSimulator": "Business Simulator",
     "nav.diagnosisCenter": "Diagnosis Center",
     "nav.digitalTwin": "Digital Twin",
+    "nav.forecasting": "AI Forecasting",
     "nav.intelligenceSettings": "Intelligence Settings",
     "nav.customerPortal": "Customer Portal",
     "nav.customerPortalOverview": "Overview",

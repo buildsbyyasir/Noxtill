@@ -2220,6 +2220,14 @@ export const NAV_ITEMS: NavItem[] = [
     isNew: true,
   },
   {
+    key: "forecasting",
+    labelKey: "nav.forecasting",
+    href: "/forecasting",
+    icon: TrendingUp,
+    roles: ["owner", "manager"],
+    isNew: true,
+  },
+  {
     key: "intelligence-settings",
     labelKey: "nav.intelligenceSettings",
     href: "/settings/business-intelligence",

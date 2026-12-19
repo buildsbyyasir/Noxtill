@@ -115,6 +115,7 @@ const APP_SLUGS = [
   "expenses",
   "field-service",
   "finance",
+  "forecasting",
   "helpdesk",
   "integrations",
   "inventory",
