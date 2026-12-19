@@ -25,6 +25,7 @@ import {
   verifyMetaSignature,
   verifyTwilioSignature,
   verifyTelnyxSignature,
+  verifySvixSignature,
   safeEqual,
 } from '../common/webhooks/signature.util';
 import { WEBHOOK_EVENTS_QUEUE } from './webhooks.constants';
@@ -342,6 +343,8 @@ export class WebhooksController {
           {
             type: payload?.type,
             from: payload?.from?.phone_number,
+            // The number that received the text decides which business it belongs to.
+            to: payload?.to?.[0]?.phone_number,
             id: payload?.id,
             text: payload?.text,
           },
@@ -369,16 +372,44 @@ export class WebhooksController {
     return { received: true };
   }
 
+  /**
+   * Resend email events. With RESEND_WEBHOOK_SECRET set (the endpoint's `whsec_…` signing secret),
+   * every event must carry a valid Svix signature; the URL token alone is no longer enough, since a
+   * URL can leak through logs. Without it, the older `?token=` shared secret still applies.
+   */
   @Public()
   @Post('email')
   @HttpCode(200)
-  async email(@Req() req: Request, @Query('token') token?: string) {
+  async email(
+    @Req() req: RawBodyRequest<Request>,
+    @Query('token') token?: string,
+    @Headers('svix-id') svixId?: string,
+    @Headers('svix-timestamp') svixTimestamp?: string,
+    @Headers('svix-signature') svixSignature?: string,
+  ) {
+    const signingSecret = this.config.get<string>('RESEND_WEBHOOK_SECRET');
     const expected = this.config.get<string>('EMAIL_WEBHOOK_SECRET');
-    if (!expected) {
-      throw new ServiceUnavailableException('Email webhook is not configured');
-    }
-    if (!token || !safeEqual(token, expected)) {
-      throw new ForbiddenException('Invalid webhook token');
+    if (signingSecret) {
+      if (
+        !verifySvixSignature(
+          req.rawBody ?? Buffer.from(''),
+          svixId,
+          svixTimestamp,
+          svixSignature,
+          signingSecret,
+        )
+      ) {
+        throw new ForbiddenException('Invalid signature');
+      }
+    } else {
+      if (!expected) {
+        throw new ServiceUnavailableException(
+          'Email webhook is not configured',
+        );
+      }
+      if (!token || !safeEqual(token, expected)) {
+        throw new ForbiddenException('Invalid webhook token');
+      }
     }
 
     const body = req.body as { type?: string; data?: { email_id?: string } };

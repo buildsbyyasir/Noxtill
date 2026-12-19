@@ -143,7 +143,11 @@ describe('WorkflowScheduleProcessor', () => {
     await processor.runDueSchedules(now);
 
     expect(findWaitingRuns).toHaveBeenCalledWith({
-      where: { status: 'waiting', waitingUntil: { lte: now } },
+      where: {
+        status: 'waiting',
+        waitingUntil: { lte: now },
+        workflow: { active: true, archivedAt: null },
+      },
       orderBy: [{ waitingUntil: 'asc' }, { id: 'asc' }],
       take: 100,
       select: { id: true, workflowId: true, businessId: true },

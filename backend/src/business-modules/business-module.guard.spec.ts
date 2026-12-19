@@ -72,6 +72,8 @@ describe('BusinessModuleGuard', () => {
     ['/api/v1/ads/campaigns', 'advertising'],
     ['/api/v1/widgets/credit_outstanding', 'credit'],
     ['/api/v1/customer-duplicates', 'customers'],
+    ['/api/v1/brain/command', 'business-brain'],
+    ['/api/v1/brain/actions/abc/run', 'business-brain'],
   ])('still gates module-only feature %s', (path, key) => {
     expect(gatedModuleForApiPath(path)).toBe(key);
   });

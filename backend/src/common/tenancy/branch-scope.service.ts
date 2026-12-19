@@ -1,5 +1,7 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CLS_KEY_USER_ID } from './tenant.constants';
 
 /**
  * Resolves which real business id(s) a Profit & Analytics read should query, given an optional
@@ -21,10 +23,19 @@ import { PrismaService } from '../../prisma/prisma.service';
  *    this explicitly rather than relying on an omitted param, so the two cases never collide.
  *  - a specific business id — validated against that same real group before being honoured, so a
  *    business can never read a branch outside its own group.
+ *
+ * Who may widen past their own business: inside a request (CLS carries the user), only a person
+ * with an active membership in the group's root business sees every branch. A person who only
+ * belongs to one or more branches sees just those branches, so a branch's staff or manager can't
+ * read head office's or a sibling branch's numbers. Background jobs (no user in CLS) keep the
+ * whole group, as before.
  */
 @Injectable()
 export class BranchScopeService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly cls?: ClsService,
+  ) {}
 
   async resolveIds(
     callerBusinessId: string,
@@ -43,7 +54,11 @@ export class BranchScopeService {
       where: { OR: [{ id: rootId }, { parentId: rootId }] },
       select: { id: true },
     });
-    const groupIds = group.map((b) => b.id);
+    const groupIds = await this.visibleToActor(
+      rootId,
+      callerBusinessId,
+      group.map((b) => b.id),
+    );
 
     if (requestedBranchId === 'all') return groupIds;
 
@@ -53,5 +68,24 @@ export class BranchScopeService {
       );
     }
     return [requestedBranchId];
+  }
+
+  /** The part of the group the requesting person may read (see the class comment). */
+  private async visibleToActor(
+    rootId: string,
+    callerBusinessId: string,
+    groupIds: string[],
+  ): Promise<string[]> {
+    const userId = this.cls?.isActive()
+      ? this.cls.get<string | undefined>(CLS_KEY_USER_ID)
+      : undefined;
+    if (!userId) return groupIds;
+    const memberships = await this.prisma.businessUser.findMany({
+      where: { userId, active: true, businessId: { in: groupIds } },
+      select: { businessId: true },
+    });
+    const memberOf = new Set(memberships.map((m) => m.businessId));
+    if (memberOf.has(rootId)) return groupIds;
+    return groupIds.filter((id) => id === callerBusinessId || memberOf.has(id));
   }
 }

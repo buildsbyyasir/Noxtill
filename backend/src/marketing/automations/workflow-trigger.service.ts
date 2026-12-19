@@ -703,6 +703,14 @@ export class WorkflowTriggerService {
     });
     if (!run || run.nextActionIndex === null) return false;
 
+    // Pausing a workflow stops its waiting runs too: nothing after a wait or an approval step
+    // (a customer message, an AI agent step) runs while the owner has it switched off.
+    const workflow = await this.prisma.workflow.findFirst({
+      where: { id: workflowId, businessId },
+      select: { active: true, archivedAt: true },
+    });
+    if (!workflow?.active || workflow.archivedAt) return false;
+
     const version = await this.prisma.workflowVersion.findUnique({
       where: {
         workflowId_version: {

@@ -4,6 +4,8 @@ import { WhatsappWindowService } from '../whatsapp/whatsapp-window.service';
 import { WebhookEventsProcessor } from './webhook-events.processor';
 import { isTwilioInbound } from './webhooks.controller';
 
+const SHARED_NUMBER = '+13082703537';
+
 describe('Twilio inbound messages (MySQL)', () => {
   let prisma: PrismaService;
   let processor: WebhookEventsProcessor;
@@ -26,6 +28,9 @@ describe('Twilio inbound messages (MySQL)', () => {
       prisma,
       { refresh } as unknown as WhatsappWindowService,
       { ingest } as never,
+      {
+        get: (key: string) => ({ TWILIO_FROM_NUMBER: SHARED_NUMBER })[key],
+      } as never,
     );
   });
 
@@ -60,7 +65,7 @@ describe('Twilio inbound messages (MySQL)', () => {
     await run({
       id: 'SM-in-1',
       from: phone,
-      to: '+13082703537',
+      to: SHARED_NUMBER,
       text: 'Can I book Friday?',
     });
 
@@ -86,6 +91,7 @@ describe('Twilio inbound messages (MySQL)', () => {
     await run({
       id: 'SM-in-2',
       from: `whatsapp:${phone}`,
+      to: `whatsapp:${SHARED_NUMBER}`,
       text: '',
       numMedia: '1',
     });
@@ -101,7 +107,12 @@ describe('Twilio inbound messages (MySQL)', () => {
   });
 
   it('files nothing for an unknown sender', async () => {
-    await run({ id: 'SM-in-3', from: '+15550009999', text: 'hello' });
+    await run({
+      id: 'SM-in-3',
+      from: '+15550009999',
+      to: SHARED_NUMBER,
+      text: 'hello',
+    });
     expect(ingest).not.toHaveBeenCalled();
   });
 });
