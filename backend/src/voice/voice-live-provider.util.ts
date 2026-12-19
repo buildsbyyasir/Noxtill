@@ -8,7 +8,8 @@ import type { ConfigService } from '@nestjs/config';
 export type VoiceLiveProvider = 'gemini' | 'openai';
 
 export const DEFAULT_GEMINI_LIVE_MODEL = 'gemini-3.8-live';
-export const DEFAULT_OPENAI_REALTIME_MODEL = 'gpt-realtime';
+/** gpt-realtime is retired by OpenAI on 20 January 2027; 2.1 keeps its list price. */
+export const DEFAULT_OPENAI_REALTIME_MODEL = 'gpt-realtime-2.1';
 
 /** Voices the Gemini Live native-audio models accept. */
 export const GEMINI_LIVE_VOICES = [

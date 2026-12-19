@@ -30,6 +30,11 @@ import {
   type SubcategoryDef,
 } from './shared/taxonomy';
 
+import {
+  SMS_CONSENT_TEXT,
+  SMS_CONSENT_VERSION,
+  type SmsConsentRecord,
+} from '../../common/telephony/sms-consent';
 export type V2Step =
   | 'business_details'
   | 'category'
@@ -74,6 +79,8 @@ export interface V2State {
   businessWebsite: string;
   businessCountry: string;
   businessPhoneE164: string;
+  /** Owner's SMS opt-in for that number (wording, version and time), or null when not given. */
+  smsConsent?: SmsConsentRecord | null;
   classification?: ClassificationResult;
   analysis?: RunState;
   confirmedCategoryId?: string | null;
@@ -261,6 +268,11 @@ export class OnboardingV2Service {
       businessWebsite: state.businessWebsite,
       businessCountry: state.businessCountry,
       businessPhoneE164: state.businessPhoneE164,
+      smsConsent:
+        !!state.smsConsent &&
+        !!state.businessPhoneE164 &&
+        state.smsConsent.phoneE164 === state.businessPhoneE164,
+      smsConsentText: SMS_CONSENT_TEXT,
       classification: state.classification ?? null,
       confirmedCategoryId: state.confirmedCategoryId ?? null,
       confirmedSubcategoryId: state.confirmedSubcategoryId ?? null,
@@ -320,6 +332,7 @@ export class OnboardingV2Service {
       businessCountry?: string;
       dialCode?: string;
       phoneRaw?: string;
+      smsConsent?: boolean;
     },
   ) {
     await this.assertOwnerVerified(user);
@@ -348,7 +361,13 @@ export class OnboardingV2Service {
         );
       }
     }
+    const smsConsent = await this.nextSmsConsent(
+      user.businessId,
+      phone.e164 ?? '',
+      dto.smsConsent,
+    );
     const state = await this.save(user.businessId, {
+      smsConsent,
       businessName: dto.businessName.trim(),
       businessDescription: dto.businessDescription.trim(),
       businessWebsite: website,
@@ -356,6 +375,33 @@ export class OnboardingV2Service {
       businessPhoneE164: phone.e164 ?? '',
     });
     return { session: this.view(state) };
+  }
+
+  /**
+   * SMS opt-in evidence for the business phone. A tick records the wording, version and time for
+   * that exact number; an untick, an empty number or a changed number clears it, so consent never
+   * carries over to a number the owner did not agree for. Omitted (older clients) keeps what is
+   * stored for the same number.
+   */
+  private async nextSmsConsent(
+    businessId: string,
+    phoneE164: string,
+    ticked: boolean | undefined,
+  ): Promise<SmsConsentRecord | null> {
+    if (!phoneE164 || ticked === false) return null;
+    const { state } = await this.load(businessId);
+    const current =
+      state.smsConsent && state.smsConsent.phoneE164 === phoneE164
+        ? state.smsConsent
+        : null;
+    if (ticked === undefined) return current;
+    if (current && current.version === SMS_CONSENT_VERSION) return current;
+    return {
+      phoneE164,
+      text: SMS_CONSENT_TEXT,
+      version: SMS_CONSENT_VERSION,
+      at: new Date().toISOString(),
+    };
   }
 
   // ---------------------------------------------------------------- analysis (real, polled)

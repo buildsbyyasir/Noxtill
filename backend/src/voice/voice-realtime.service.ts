@@ -19,6 +19,8 @@ import { Queue } from 'bullmq';
 import { VOICE_RETENTION_QUEUE } from './voice.constants';
 import { safeEqual } from '../common/webhooks/signature.util';
 import { escapeXml, twiml } from './twiml.util';
+import { telephonyProvider } from '../common/telephony/telephony-provider';
+import { voiceStreamSecret } from '../common/telephony/voice-rest';
 import {
   VOICE_MEDIA_PATH,
   realtimeCostEstimate,
@@ -79,10 +81,7 @@ export class VoiceRealtimeService {
   }
 
   private token(session: { id: string; callId: string; expiresAt: Date }) {
-    return createHmac(
-      'sha256',
-      this.config.get<string>('TWILIO_AUTH_TOKEN') ?? '',
-    )
+    return createHmac('sha256', voiceStreamSecret(this.config) ?? '')
       .update(
         `${session.id}:${session.callId}:${session.expiresAt.toISOString()}`,
       )
@@ -112,7 +111,11 @@ export class VoiceRealtimeService {
   }
 
   /** Preserve policy notices and IVR speech; replace only the next AI audio-input step. */
-  async maybeConnect(xml: string, callSid: string): Promise<string> {
+  async maybeConnect(
+    xml: string,
+    callSid: string,
+    accountSid = '',
+  ): Promise<string> {
     const index = xml.search(/<Record\b|<Gather input="speech"/);
     if (index < 0) return xml;
     const call = await this.prisma.phoneCall.findUnique({
@@ -123,12 +126,12 @@ export class VoiceRealtimeService {
       RealtimeAgentConfig | undefined;
     if (!call || agent?.runtimeMode !== 'realtime') return xml;
     const mediaUrl = this.mediaUrl();
-    const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
+    const auth = voiceStreamSecret(this.config);
     const live = resolveVoiceLive(this.config);
     if (!mediaUrl || !auth || !live) {
       // Keep answering on the turn-by-turn path rather than hanging up on the caller.
       this.logger.warn(
-        'Live voice is not configured (GEMINI_API_KEY or OPENAI_API_KEY, TWILIO_AUTH_TOKEN or BACKEND_URL missing); using turn-by-turn speech.',
+        'Live voice is not configured (GEMINI_API_KEY or OPENAI_API_KEY, stream secret or BACKEND_URL missing); using turn-by-turn speech.',
       );
       return xml;
     }
@@ -170,7 +173,18 @@ export class VoiceRealtimeService {
       },
     });
     const streamToken = this.token(session);
-    const connect = `<Connect><Stream url="${escapeXml(mediaUrl)}"><Parameter name="sessionId" value="${session.id}"/><Parameter name="token" value="${streamToken}"/></Stream></Connect>`;
+    // Telnyx TeXML takes the same <Connect><Stream>; it needs RTP mode for two-way PCMU audio and
+    // does not echo the TeXML CallSid in its start frame, so the call is named in a parameter.
+    const telnyx = telephonyProvider(this.config) === 'telnyx';
+    const streamAttrs = telnyx
+      ? ' bidirectionalMode="rtp" bidirectionalCodec="PCMU"'
+      : '';
+    // Telnyx also sends its account UUID as AccountSid; carrying it lets live-call updates use it
+    // without a separate TELNYX_ACCOUNT_ID setting.
+    const callParam = telnyx
+      ? `<Parameter name="callSid" value="${escapeXml(callSid)}"/>${accountSid ? `<Parameter name="accountSid" value="${escapeXml(accountSid)}"/>` : ''}`
+      : '';
+    const connect = `<Connect><Stream url="${escapeXml(mediaUrl)}"${streamAttrs}><Parameter name="sessionId" value="${session.id}"/><Parameter name="token" value="${streamToken}"/>${callParam}</Stream></Connect>`;
     const fallback = `${new URL(mediaUrl).origin.replace('wss:', 'https:')}/api/v1/voice/webhook/realtime-ended`;
     return `${xml.slice(0, index)}${connect}<Redirect method="POST">${escapeXml(fallback)}</Redirect></Response>`;
   }
@@ -182,9 +196,12 @@ export class VoiceRealtimeService {
     customParameters: { sessionId?: string; token?: string };
     mediaFormat: { encoding: string; sampleRate: number; channels: number };
   }) {
+    const telnyx = telephonyProvider(this.config) === 'telnyx';
     if (
-      start.accountSid !== this.config.get<string>('TWILIO_ACCOUNT_SID') ||
-      start.mediaFormat.encoding !== 'audio/x-mulaw' ||
+      (telnyx
+        ? start.mediaFormat.encoding !== 'PCMU'
+        : start.accountSid !== this.config.get<string>('TWILIO_ACCOUNT_SID') ||
+          start.mediaFormat.encoding !== 'audio/x-mulaw') ||
       start.mediaFormat.sampleRate !== 8000 ||
       start.mediaFormat.channels !== 1
     )
@@ -472,6 +489,20 @@ export class VoiceRealtimeService {
       include: { call: true },
     });
     if (session.call.direction !== 'inbound') return;
+    if (telephonyProvider(this.config) === 'telnyx') {
+      // Noxtill only stores recordings fetched from Twilio's Recordings API so far. The call goes
+      // ahead unrecorded rather than being dropped, and the audit trail says so.
+      await this.prisma.auditLog.create({
+        data: {
+          businessId: session.businessId,
+          entity: 'PhoneCall',
+          entityId: session.callId,
+          action: 'voice.realtime.recording_not_supported',
+          after: { provider: 'telnyx' },
+        },
+      });
+      return;
+    }
     // A live conversation without recording consent is allowed by the business policy, but it is
     // never recorded.
     if (session.call.recordingConsentStatus !== 'granted') return;
