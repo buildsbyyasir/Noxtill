@@ -331,7 +331,7 @@ export const HUB_CATALOG: HubProviderDef[] = [
       'Manage ads and business assets (ads_management, business_management)',
     source: integ(IntegrationProvider.meta_ads),
     connectKind: 'oauth',
-    envKeys: ['META_ADS_APP_ID', 'META_ADS_APP_SECRET'],
+    envKeys: ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'],
     workspaceHref: '/advertising',
     recordsUnit: 'campaigns',
   },

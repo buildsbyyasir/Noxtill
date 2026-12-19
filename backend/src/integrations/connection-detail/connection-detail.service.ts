@@ -194,6 +194,14 @@ export class ConnectionDetailService {
     if (provider === IntegrationProvider.merchant) {
       return this.capabilitySync.syncMerchant(businessId);
     }
+    if (provider === IntegrationProvider.meta_ads) {
+      const stats = await this.adStatsSync.syncBusinessProvider(
+        businessId,
+        provider,
+      );
+      const catalog = await this.capabilitySync.syncMetaCatalog(businessId);
+      return { ...stats, catalog };
+    }
     if (BOOKING_SYNC_PROVIDERS.includes(provider)) {
       return this.bookingSync.sync(businessId, provider, { manual: true });
     }

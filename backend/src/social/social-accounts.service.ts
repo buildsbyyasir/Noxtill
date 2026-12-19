@@ -154,7 +154,7 @@ export class SocialAccountsService {
       return { businessId, ok: true };
     } catch (error) {
       this.logger.warn(
-        `OAuth callback failed for platform=${platform}: ${(error as Error).message}`,
+        `OAuth callback failed for platform=${platform}: ${(error as Error).message} ${JSON.stringify((error as { response?: { data?: { error?: unknown } } }).response?.data?.error ?? '')}`,
       );
       await this.tenantPrisma.client.socialAccount.upsert({
         where: { businessId_platform: { businessId, platform } },

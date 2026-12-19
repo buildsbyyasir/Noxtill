@@ -2,6 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { SocialInboxService } from '../social-inbox.service';
+import { MetaLeadsService } from '../meta-leads.service';
 import {
   META_FAMILY_PLATFORMS,
   SOCIAL_WEBHOOK_QUEUE,
@@ -12,7 +13,10 @@ import { SocialPlatform } from '@prisma/client';
 interface MetaFamilyEntry {
   id?: string;
   changes?: {
+    field?: string;
     value?: {
+      leadgen_id?: string;
+      page_id?: string;
       comment_id?: string;
       post_id?: string;
       sender_name?: string;
@@ -21,7 +25,7 @@ interface MetaFamilyEntry {
   }[];
   messaging?: {
     sender?: { id?: string };
-    message?: { mid?: string; text?: string };
+    message?: { mid?: string; text?: string; is_echo?: boolean };
     timestamp?: number;
   }[];
 }
@@ -50,7 +54,10 @@ interface WebhookJobData {
 export class SocialWebhookProcessor extends WorkerHost {
   private readonly logger = new Logger(SocialWebhookProcessor.name);
 
-  constructor(private readonly inbox: SocialInboxService) {
+  constructor(
+    private readonly inbox: SocialInboxService,
+    private readonly metaLeads: MetaLeadsService,
+  ) {
     super();
   }
 
@@ -67,6 +74,18 @@ export class SocialWebhookProcessor extends WorkerHost {
 
         for (const change of entry.changes ?? []) {
           const value = change.value;
+          if (
+            platform === SocialPlatform.facebook &&
+            change.field === 'leadgen' &&
+            value?.leadgen_id
+          ) {
+            await this.metaLeads
+              .ingest(value.page_id ?? externalAccountId, value.leadgen_id)
+              .catch((error: Error) =>
+                this.logger.warn(`Meta lead ingest failed: ${error.message}`),
+              );
+            continue;
+          }
           if (!value?.comment_id) continue;
           const item: SocialInboxFetchItem = {
             externalId: value.comment_id,
@@ -86,7 +105,8 @@ export class SocialWebhookProcessor extends WorkerHost {
         }
 
         for (const message of entry.messaging ?? []) {
-          if (!message.message?.mid) continue;
+          // `is_echo` is the Page's own outgoing message, not something a customer wrote.
+          if (!message.message?.mid || message.message.is_echo) continue;
           const item: SocialInboxFetchItem = {
             externalId: message.message.mid,
             kind: 'dm',

@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/api-client";
 import {
   HUB_KEYS,
   disconnectProvider,
@@ -17,7 +18,16 @@ import { useIntegrations } from "./integrations-store";
 import { errorMessage, isConnected, recordsLabel, whenLabel } from "./hub-ui";
 
 export function useHubOverview() {
-  return useQuery({ queryKey: HUB_KEYS.overview, queryFn: fetchHubOverview, staleTime: 15_000 });
+  return useQuery({
+    queryKey: HUB_KEYS.overview,
+    queryFn: fetchHubOverview,
+    staleTime: 15_000,
+    retry: (failureCount, error) => {
+      if (error instanceof ApiError) return (error.status === 429 || error.status >= 500) && failureCount < 3;
+      return failureCount < 3;
+    },
+    retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 3_000),
+  });
 }
 
 /** One provider's live card, from the shared overview query. */

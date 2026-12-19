@@ -65,7 +65,10 @@ export class WhatsappService implements ChannelSender {
       );
     }
     if (!row || row.status !== IntegrationStatus.connected || !row.tokens) {
-      if (hasBusinessNumber || row?.status === IntegrationStatus.needs_attention) {
+      if (
+        hasBusinessNumber ||
+        row?.status === IntegrationStatus.needs_attention
+      ) {
         throw new AppException(
           'WHATSAPP_CONNECTION_NEEDS_ATTENTION',
           'Your WhatsApp Business number needs attention. Reconnect or resolve it in Integrations before sending messages.',
@@ -129,9 +132,15 @@ export class WhatsappService implements ChannelSender {
   }
 
   async send(params: ChannelSendParams): Promise<ChannelSendResult> {
-    const withinWindow = params.customerId
+    const trackedWindow = params.customerId
       ? await this.window.isOpen(params.businessId, params.customerId)
       : false;
+    // Unified Inbox conversations can exist before a CRM Customer record does. Meta's
+    // 24-hour service window belongs to the WhatsApp contact, so use the recent inbound
+    // conversation record as a second source of truth for those replies.
+    const withinWindow =
+      trackedWindow ||
+      (await this.hasRecentInboxInbound(params.businessId, params.to));
 
     const body = withinWindow
       ? {
@@ -180,5 +189,26 @@ export class WhatsappService implements ChannelSender {
     const providerRef = response.data.messages[0]?.id;
     this.logger.debug(`WhatsApp message sent, provider_ref=${providerRef}`);
     return { providerRef };
+  }
+
+  private async hasRecentInboxInbound(
+    businessId: string,
+    to: string,
+  ): Promise<boolean> {
+    if (!this.prisma) return false;
+    const now = new Date();
+    const receivedAfter = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const handle = to.startsWith('+') ? to : `+${to.replace(/\D/g, '')}`;
+    const inbound = await this.prisma.inboxMessage.findFirst({
+      where: {
+        kind: 'in',
+        createdAt: { gte: receivedAfter, lte: now },
+        conversation: {
+          is: { businessId, channel: 'whatsapp', contactHandle: handle },
+        },
+      },
+      select: { id: true },
+    });
+    return !!inbound;
   }
 }

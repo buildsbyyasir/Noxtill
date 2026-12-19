@@ -183,6 +183,11 @@ export class WebhookEventsProcessor extends WorkerHost {
   private async handleMetaStatus(status: {
     id: string;
     status: string;
+    errors?: Array<{
+      code?: number;
+      title?: string;
+      error_data?: { details?: string };
+    }>;
   }): Promise<void> {
     const mapped = META_STATUS_MAP[status.status];
     if (!mapped) return;
@@ -192,6 +197,64 @@ export class WebhookEventsProcessor extends WorkerHost {
         data: { status: mapped },
       })
       .catch(() => undefined);
+
+    if (mapped !== MessageStatus.failed || !status.errors?.length) return;
+
+    const errors = status.errors.map((error) => ({
+      ...(typeof error.code === 'number' ? { code: error.code } : {}),
+      ...(typeof error.title === 'string'
+        ? { title: error.title.slice(0, 160) }
+        : {}),
+      ...(typeof error.error_data?.details === 'string'
+        ? { details: error.error_data.details.slice(0, 320) }
+        : {}),
+    }));
+    const reason = errors
+      .map((error) =>
+        [
+          typeof error.code === 'number'
+            ? `Meta ${error.code}`
+            : 'Meta delivery failed',
+          error.title,
+          error.details,
+        ]
+          .filter(Boolean)
+          .join(': '),
+      )
+      .join('; ')
+      .slice(0, 500);
+    const message = await this.prisma.message.findFirst({
+      where: { providerRef: status.id },
+      select: { id: true, businessId: true },
+    });
+    if (!message) return;
+
+    const details = {
+      kind: 'message_delivery_failure',
+      provider: 'meta',
+      errors,
+    } as Prisma.InputJsonValue;
+    await Promise.all([
+      this.prisma.inboxMessage
+        .updateMany({
+          where: { messageId: message.id },
+          data: { sendError: reason },
+        })
+        .catch(() => undefined),
+      this.prisma.integrationSyncLog
+        .create({
+          data: {
+            businessId: message.businessId,
+            provider: IntegrationProvider.whatsapp,
+            success: false,
+            recordsProcessed: 0,
+            recordsFailed: 1,
+            message: reason,
+            details,
+          },
+        })
+        .catch(() => undefined),
+    ]);
   }
 
   private async handleMetaAccountUpdate(update: MetaWabaUpdate): Promise<void> {

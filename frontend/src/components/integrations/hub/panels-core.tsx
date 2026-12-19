@@ -12,8 +12,27 @@ import { WhatsAppSignupPanel } from "./whatsapp-signup-panel";
 
 // ── Connect ───────────────────────────────────────────────────────────────
 
+const WHATSAPP_SIGNUP_PATH = "/integrations?whatsapp_setup=1";
+
+function WhatsAppSignupEntry() {
+  const [ready] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const [navigation] = performance.getEntriesByType("navigation");
+    const signupUrl = new URL(WHATSAPP_SIGNUP_PATH, window.location.origin);
+    return navigation?.name === signupUrl.href;
+  });
+
+  useEffect(() => {
+    // The opener policy belongs to the loaded document, so a Next.js route
+    // change alone cannot prepare the browser for Meta's popup.
+    if (!ready) window.location.assign(WHATSAPP_SIGNUP_PATH);
+  }, [ready]);
+
+  return ready ? <WhatsAppSignupPanel /> : null;
+}
+
 export function ConnectPanel({ providerKey }: { providerKey: string }) {
-  if (providerKey === "whatsapp") return <WhatsAppSignupPanel />;
+  if (providerKey === "whatsapp") return <WhatsAppSignupEntry />;
   return <GenericConnectPanel providerKey={providerKey} />;
 }
 

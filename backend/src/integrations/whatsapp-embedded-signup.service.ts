@@ -1,12 +1,14 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  Prisma,
   WhatsappConnectionMode,
   IntegrationProvider,
   IntegrationStatus,
 } from '@prisma/client';
 import axios, { type AxiosError } from 'axios';
-import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { AppException } from '../common/filters/app.exception';
 import type { AuthenticatedUser } from '../common/tenancy/auth-context';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
@@ -17,6 +19,9 @@ import type { OAuthTokens } from './connector.interface';
 
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const GRAPH_TIMEOUT_MS = 15_000;
+const PHONE_STATUS_TIMEOUT_MS = 3_000;
+const PHONE_HEALTH_FIELDS =
+  'id,display_phone_number,verified_name,status,quality_rating,is_on_biz_app,platform_type';
 const REQUIRED_SCOPES = [
   'whatsapp_business_management',
   'whatsapp_business_messaging',
@@ -196,7 +201,11 @@ export class WhatsAppEmbeddedSignupService {
     }
   }
 
-  async createSession(user: AuthenticatedUser, mode: string) {
+  async createSession(
+    user: AuthenticatedUser,
+    mode: string,
+    request?: { id?: string; nonce?: string },
+  ) {
     this.assertOwnerOrAdmin(user);
     this.requireConfiguration();
     if (
@@ -209,33 +218,71 @@ export class WhatsAppEmbeddedSignupService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    if (Boolean(request?.id) !== Boolean(request?.nonce)) {
+      throw new AppException(
+        'WHATSAPP_SIGNUP_SESSION_INVALID',
+        'The WhatsApp setup request is invalid. Prepare the session again.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
 
     const now = new Date();
-    await this.tenantPrisma.client.whatsappSignupSession.updateMany({
-      where: {
-        businessId: user.businessId,
-        initiatedByUserId: user.sub,
-        status: 'pending',
-        expiresAt: { lte: now },
-      },
-      data: { status: 'expired' },
-    });
-
-    const nonce = randomBytes(32).toString('base64url');
-    const session = await this.tenantPrisma.client.whatsappSignupSession.create(
-      {
-        data: {
+    try {
+      await this.tenantPrisma.client.whatsappSignupSession.updateMany({
+        where: {
           businessId: user.businessId,
           initiatedByUserId: user.sub,
-          connectionMode: mode,
-          nonceHash: this.hash(nonce),
           status: 'pending',
-          expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+          expiresAt: { lte: now },
         },
-      },
-    );
+        data: { status: 'expired' },
+      });
+    } catch (error) {
+      // Expired-session cleanup is housekeeping. A concurrent cancel/finish
+      // event can deadlock this update; the new session is still safe to make
+      // because every session read validates expiresAt independently.
+      if ((error as { code?: string })?.code !== 'P2034') throw error;
+      this.logger.warn(
+        'Skipped expired WhatsApp signup session cleanup after a transient database write conflict.',
+      );
+    }
 
-    return {
+    const sessionId = request?.id ?? randomUUID();
+    const nonce = request?.nonce ?? randomBytes(32).toString('base64url');
+    const nonceHash = this.hash(nonce);
+
+    const findReusableSession = async () => {
+      if (!request?.id) return null;
+      const existing =
+        await this.tenantPrisma.client.whatsappSignupSession.findUnique({
+          where: { id: sessionId },
+        });
+      if (!existing) return null;
+
+      // UUIDs are globally unique. Never reveal or reuse a session belonging to
+      // another tenant/user, or one whose mode, nonce, or status has changed.
+      if (
+        existing.businessId === user.businessId &&
+        existing.initiatedByUserId === user.sub &&
+        existing.connectionMode === mode &&
+        existing.status === 'pending' &&
+        existing.expiresAt.getTime() > Date.now() &&
+        this.hashMatches(nonceHash, existing.nonceHash)
+      ) {
+        return existing;
+      }
+      throw new AppException(
+        'WHATSAPP_SIGNUP_SESSION_CONFLICT',
+        'This WhatsApp setup request is no longer active. Prepare a new session.',
+        HttpStatus.CONFLICT,
+      );
+    };
+
+    const buildResponse = (session: {
+      id: string;
+      expiresAt: Date;
+      connectionMode: string;
+    }) => ({
       id: session.id,
       nonce,
       expiresAt: session.expiresAt.toISOString(),
@@ -243,7 +290,34 @@ export class WhatsAppEmbeddedSignupService {
       appId: this.appId(),
       configId: this.configId(),
       graphApiVersion: this.apiVersion(),
-    };
+    });
+
+    const existing = await findReusableSession();
+    if (existing) return buildResponse(existing);
+
+    try {
+      const session =
+        await this.tenantPrisma.client.whatsappSignupSession.create({
+          data: {
+            id: sessionId,
+            businessId: user.businessId,
+            initiatedByUserId: user.sub,
+            connectionMode: mode,
+            nonceHash,
+            status: 'pending',
+            expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+          },
+        });
+      return buildResponse(session);
+    } catch (error) {
+      // Concurrent retries can both observe no row. The unique ID lets the
+      // loser reuse it only after verifying tenant, user, mode, nonce and state.
+      if ((error as { code?: string })?.code !== 'P2002' || !request?.id)
+        throw error;
+      const racedSession = await findReusableSession();
+      if (!racedSession) throw error;
+      return buildResponse(racedSession);
+    }
   }
 
   async getSession(user: AuthenticatedUser, sessionId: string) {
@@ -292,9 +366,21 @@ export class WhatsAppEmbeddedSignupService {
   async recordBrowserEvent(
     user: AuthenticatedUser,
     sessionId: string,
-    event: 'CANCEL' | 'ERROR',
+    input: {
+      event: 'CANCEL' | 'ERROR';
+      metaErrorCode?: string;
+      metaSessionId?: string;
+    },
   ) {
     this.assertOwnerOrAdmin(user);
+    const failureCode =
+      input.event === 'ERROR' &&
+      input.metaErrorCode &&
+      /^\d{1,12}$/.test(input.metaErrorCode)
+        ? `meta_${input.metaErrorCode}`.slice(0, 64)
+        : input.event === 'ERROR'
+          ? 'meta_flow_error'
+          : null;
     const result =
       await this.tenantPrisma.client.whatsappSignupSession.updateMany({
         where: {
@@ -305,8 +391,8 @@ export class WhatsAppEmbeddedSignupService {
           expiresAt: { gt: new Date() },
         },
         data: {
-          status: event === 'CANCEL' ? 'cancelled' : 'failed',
-          failureCode: event === 'ERROR' ? 'meta_flow_error' : null,
+          status: input.event === 'CANCEL' ? 'cancelled' : 'failed',
+          failureCode,
         },
       });
     if (result.count !== 1) {
@@ -316,7 +402,50 @@ export class WhatsAppEmbeddedSignupService {
         HttpStatus.CONFLICT,
       );
     }
-    return { status: event === 'CANCEL' ? 'cancelled' : 'failed' };
+    if (input.event === 'ERROR') {
+      const metaSessionId =
+        input.metaSessionId && /^[a-zA-Z0-9_-]{1,80}$/.test(input.metaSessionId)
+          ? input.metaSessionId
+          : 'unavailable';
+      this.logger.warn(
+        `Meta Embedded Signup reported ERROR for session=${sessionId} code=${failureCode} metaSession=${metaSessionId}`,
+      );
+    }
+    return { status: input.event === 'CANCEL' ? 'cancelled' : 'failed' };
+  }
+
+  /** Connects a Cloud API number with a system-user token pasted by the owner (no Meta popup). */
+  async connectWithSystemUserToken(
+    user: AuthenticatedUser,
+    input: {
+      wabaId: string;
+      phoneNumberId: string;
+      accessToken: string;
+      registrationPin?: string;
+    },
+  ) {
+    const session = await this.createSession(
+      user,
+      WhatsappConnectionMode.standard_cloud_api,
+    );
+    return this.completeSession(
+      user,
+      session.id,
+      {
+        nonce: session.nonce,
+        code: 'system_user_token',
+        event: {
+          type: 'WA_EMBEDDED_SIGNUP',
+          event: 'FINISH',
+          data: { waba_id: input.wabaId, phone_number_id: input.phoneNumberId },
+        } as unknown as MetaSignupEvent,
+        ...(input.registrationPin ? { registrationPin: input.registrationPin } : {}),
+      },
+      {
+        accessToken: input.accessToken,
+        providerMeta: { tokenType: 'system_user' },
+      } as OAuthTokens,
+    );
   }
 
   async completeSession(
@@ -328,6 +457,7 @@ export class WhatsAppEmbeddedSignupService {
       event: MetaSignupEvent;
       registrationPin?: string;
     },
+    presetToken?: OAuthTokens,
   ) {
     this.assertOwnerOrAdmin(user);
     this.requireConfiguration();
@@ -357,12 +487,26 @@ export class WhatsAppEmbeddedSignupService {
       );
     }
     this.assertNonce(body.nonce, session.nonceHash);
-    this.validateEvent(
-      body.event,
-      session.connectionMode,
-      body.code,
-      body.registrationPin,
-    );
+    if (presetToken) {
+      if (
+        !/^\d{5,32}$/.test(body.event?.data?.waba_id ?? '') ||
+        !/^\d{5,32}$/.test(body.event?.data?.phone_number_id ?? '') ||
+        (body.registrationPin !== undefined && !/^\d{6}$/.test(body.registrationPin))
+      ) {
+        throw new AppException(
+          'WHATSAPP_DIRECT_INPUT_INVALID',
+          'Enter a valid WhatsApp Business Account ID and phone number ID.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    } else {
+      this.validateEvent(
+        body.event,
+        session.connectionMode,
+        body.code,
+        body.registrationPin,
+      );
+    }
 
     const claimed =
       await this.tenantPrisma.client.whatsappSignupSession.updateMany({
@@ -388,15 +532,19 @@ export class WhatsAppEmbeddedSignupService {
     let wabaId: string | null = null;
     let subscribed = false;
     let preserveExistingSubscription = false;
+    let stage = 'code_exchange';
     try {
-      token = await this.exchangeCode(body.code);
+      token = presetToken ?? (await this.exchangeCode(body.code));
+      stage = 'token_permissions';
       const scopes = await this.verifyToken(token.accessToken);
       wabaId = body.event.data.waba_id;
+      stage = 'account_lookup';
       const waba = await this.getJson<MetaWaba>(wabaId, token.accessToken, {
         fields: 'id,name',
       });
       if (waba.id !== wabaId) throw new Error('asset_mismatch');
 
+      stage = 'account_ownership';
       const claimedWabaElsewhere = await this.prisma.integration.findFirst({
         where: {
           provider: IntegrationProvider.whatsapp,
@@ -445,6 +593,7 @@ export class WhatsAppEmbeddedSignupService {
       preserveExistingSubscription =
         priorIsActive && priorMeta.wabaId === wabaId;
 
+      stage = 'phone_lookup';
       const phoneNumbers = await this.getJson<{ data?: MetaPhoneNumber[] }>(
         `${wabaId}/phone_numbers`,
         token.accessToken,
@@ -469,6 +618,7 @@ export class WhatsAppEmbeddedSignupService {
         throw new Error('existing_connection');
       }
 
+      stage = 'phone_ownership';
       const claimedElsewhere = await this.prisma.integration.findFirst({
         where: {
           provider: IntegrationProvider.whatsapp,
@@ -486,59 +636,74 @@ export class WhatsAppEmbeddedSignupService {
       if (claimedElsewhere) throw new Error('phone_already_connected');
 
       let pinRegistration = 'not_required';
+      let health: MetaPhoneNumber;
+      stage = 'phone_health';
       if (
         session.connectionMode === WhatsappConnectionMode.standard_cloud_api
       ) {
-        const before = await this.getJson<MetaPhoneNumber>(
+        health = await this.getJson<MetaPhoneNumber>(
           phone.id,
           token.accessToken,
-          { fields: 'id,status,platform_type' },
+          { fields: PHONE_HEALTH_FIELDS },
         );
-        if (before.status?.toUpperCase() !== 'CONNECTED') {
-          await this.postJson(`${phone.id}/register`, token.accessToken, {
-            messaging_product: 'whatsapp',
-            pin: body.registrationPin,
-          });
+        if (health.status?.toUpperCase() !== 'CONNECTED') {
+          stage = 'phone_registration';
+          const registration = await this.postJson<{ success?: boolean }>(
+            `${phone.id}/register`,
+            token.accessToken,
+            {
+              messaging_product: 'whatsapp',
+              pin: body.registrationPin,
+            },
+          );
+          if (registration?.success !== true)
+            throw new Error('phone_registration_failed');
           pinRegistration = 'registered';
+          stage = 'phone_health';
+          health = await this.waitForRegisteredPhone(
+            phone.id,
+            token.accessToken,
+          );
         } else {
           pinRegistration = 'already_registered';
         }
-      }
-
-      await this.postJson(`${wabaId}/subscribed_apps`, token.accessToken, {});
-      subscribed = true;
-
-      const [subscription, templates] = await Promise.all([
-        this.getJson<{ data?: MetaSubscribedApp[] }>(
-          `${wabaId}/subscribed_apps`,
+      } else {
+        health = await this.getJson<MetaPhoneNumber>(
+          phone.id,
           token.accessToken,
-        ),
-        this.getJson<{ data?: MetaTemplate[] }>(
-          `${wabaId}/message_templates`,
-          token.accessToken,
-          { fields: 'id,name,language,status,category', limit: '100' },
-        ).catch(() => null),
-      ]);
-      const subscribedApp = this.requireSubscribedApp(subscription.data);
-
-      const health = await this.getJson<MetaPhoneNumber>(
-        phone.id,
-        token.accessToken,
-        {
-          fields:
-            'id,display_phone_number,verified_name,status,quality_rating,is_on_biz_app,platform_type',
-        },
-      );
-      if (session.connectionMode === WhatsappConnectionMode.coexistence) {
+          {
+            fields: PHONE_HEALTH_FIELDS,
+          },
+        );
         if (
           health.is_on_biz_app !== true ||
           health.platform_type?.toUpperCase() !== 'CLOUD_API'
         ) {
           throw new Error('coexistence_health_check_failed');
         }
-      } else if (health.status && health.status.toUpperCase() !== 'CONNECTED') {
-        throw new Error('phone_not_connected');
       }
+
+      stage = 'webhook_subscription';
+      const subscriptionPath = `${wabaId}/subscribed_apps`;
+      let subscription = await this.getJson<{ data?: MetaSubscribedApp[] }>(
+        subscriptionPath,
+        token.accessToken,
+      );
+      if (!findMetaAppSubscription(subscription.data, this.appId() ?? '')) {
+        await this.postJson(subscriptionPath, token.accessToken, {});
+        subscribed = true;
+        subscription = await this.getJson<{ data?: MetaSubscribedApp[] }>(
+          subscriptionPath,
+          token.accessToken,
+        );
+      }
+      const subscribedApp = this.requireSubscribedApp(subscription.data);
+
+      const templates = await this.getJson<{ data?: MetaTemplate[] }>(
+        `${wabaId}/message_templates`,
+        token.accessToken,
+        { fields: 'id,name,language,status,category', limit: '100' },
+      ).catch(() => null);
 
       const connectedAt = new Date();
       const providerMeta = {
@@ -568,6 +733,7 @@ export class WhatsAppEmbeddedSignupService {
         subscribedAppId: subscribedApp.whatsapp_business_api_data?.id,
       };
       token = { ...token, providerMeta };
+      stage = 'token_storage';
       const encryptedTokens = this.cipher.encrypt(JSON.stringify(token));
       const integrationMeta = {
         connectionMode: session.connectionMode,
@@ -584,6 +750,7 @@ export class WhatsAppEmbeddedSignupService {
         templateSyncStatus: providerMeta.templateSyncStatus,
       };
 
+      stage = 'connection_persistence';
       await this.tenantPrisma.client.integration.upsert({
         where: {
           businessId_provider: {
@@ -654,9 +821,15 @@ export class WhatsAppEmbeddedSignupService {
           token.accessToken,
         ).catch(() => undefined);
       }
-      const { code, message } = this.safeFailure(error);
+      const failure = this.safeFailure(error);
+      const code =
+        failure.code === 'setup_failed'
+          ? `setup_failed_${stage}`
+          : failure.code;
+      const { message } = failure;
+      const diagnostic = this.failureDiagnostic(error);
       this.logger.warn(
-        `WhatsApp signup failed for session=${session.id} code=${code}`,
+        `WhatsApp signup failed for session=${session.id} stage=${stage} code=${code} diagnostic=${diagnostic}`,
       );
       await this.tenantPrisma.client.whatsappSignupSession.updateMany({
         where: {
@@ -672,7 +845,7 @@ export class WhatsAppEmbeddedSignupService {
           key: IntegrationProvider.whatsapp,
           action: 'whatsapp.embedded_signup_failed',
           actorUserId: user.sub,
-          after: { code, mode: session.connectionMode },
+          after: { code, mode: session.connectionMode, stage },
         })
         .catch(() => {
           this.logger.warn(
@@ -684,6 +857,101 @@ export class WhatsAppEmbeddedSignupService {
         message,
         HttpStatus.BAD_REQUEST,
       );
+    }
+  }
+
+  /** Loads the connected WhatsApp account's WABA id and stored token for template calls. */
+  private async loadTemplateAccess(
+    user: AuthenticatedUser,
+  ): Promise<{ wabaId: string; accessToken: string }> {
+    this.assertOwnerOrAdmin(user);
+    const row = await this.tenantPrisma.client.integration.findUnique({
+      where: {
+        businessId_provider: {
+          businessId: user.businessId,
+          provider: IntegrationProvider.whatsapp,
+        },
+      },
+    });
+    if (
+      !row ||
+      !new Set<IntegrationStatus>([
+        IntegrationStatus.connected,
+        IntegrationStatus.needs_attention,
+      ]).has(row.status) ||
+      !row.tokens
+    ) {
+      throw new AppException(
+        'WHATSAPP_NOT_CONNECTED',
+        'Connect WhatsApp before managing message templates.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    const tokens = JSON.parse(this.cipher.decrypt(row.tokens)) as OAuthTokens;
+    const providerMeta = tokens.providerMeta ?? {};
+    const wabaId =
+      typeof providerMeta.wabaId === 'string' ? providerMeta.wabaId : '';
+    if (!/^\d{5,32}$/.test(wabaId) || !tokens.accessToken) {
+      throw new AppException(
+        'WHATSAPP_NOT_CONNECTED',
+        'Reconnect WhatsApp before managing message templates.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return { wabaId, accessToken: tokens.accessToken };
+  }
+
+  private templateError(error: unknown, fallback: string): AppException {
+    const data = (error as { response?: { data?: { error?: Record<string, unknown> } } })
+      ?.response?.data?.error;
+    const userMsg =
+      (typeof data?.error_user_msg === 'string' && data.error_user_msg) ||
+      (typeof data?.message === 'string' && data.message) ||
+      fallback;
+    return new AppException(
+      'WHATSAPP_TEMPLATE_FAILED',
+      String(userMsg).slice(0, 300),
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+
+  /** Lists the message templates of the connected WhatsApp Business Account. */
+  async listMessageTemplates(user: AuthenticatedUser) {
+    const { wabaId, accessToken } = await this.loadTemplateAccess(user);
+    try {
+      const res = await this.getJson<{
+        data?: Array<{ id: string; name: string; status: string; category: string; language: string }>;
+      }>(`${wabaId}/message_templates`, accessToken, {
+        fields: 'id,name,status,category,language',
+        limit: '100',
+      });
+      return { data: res.data ?? [] };
+    } catch (error) {
+      throw this.templateError(error, 'Could not load templates from Meta.');
+    }
+  }
+
+  /** Creates a text message template in the connected WhatsApp Business Account (Meta reviews it). */
+  async createMessageTemplate(
+    user: AuthenticatedUser,
+    input: { name: string; category: string; language: string; bodyText: string },
+  ) {
+    const { wabaId, accessToken } = await this.loadTemplateAccess(user);
+    try {
+      const res = await this.postJson<{ id?: string; status?: string; category?: string }>(
+        `${wabaId}/message_templates`,
+        accessToken,
+        {
+          name: input.name,
+          category: input.category,
+          language: input.language,
+          components: [{ type: 'BODY', text: input.bodyText }],
+        },
+      );
+      this.logger.log(`WhatsApp template created business=${user.businessId} name=${input.name} status=${res.status ?? 'unknown'}`);
+      return { id: res.id ?? null, status: res.status ?? null, category: res.category ?? input.category };
+    } catch (error) {
+      throw this.templateError(error, 'Meta did not accept this template.');
     }
   }
 
@@ -733,8 +1001,7 @@ export class WhatsAppEmbeddedSignupService {
           `${wabaId}/phone_numbers`,
           tokens.accessToken,
           {
-            fields:
-              'id,display_phone_number,verified_name,status,quality_rating,is_on_biz_app,platform_type',
+            fields: PHONE_HEALTH_FIELDS,
           },
         ),
       ]);
@@ -743,7 +1010,6 @@ export class WhatsAppEmbeddedSignupService {
       const subscription = await this.getJson<{ data?: MetaSubscribedApp[] }>(
         `${wabaId}/subscribed_apps`,
         tokens.accessToken,
-        { fields: 'id,name,subscribed_fields' },
       );
       this.requireSubscribedApp(subscription.data);
       const mode = providerMeta.connectionMode as WhatsappConnectionMode;
@@ -904,13 +1170,7 @@ export class WhatsAppEmbeddedSignupService {
   }
 
   private assertNonce(provided: string, storedHash: string): void {
-    const providedHash = this.hash(provided ?? '');
-    const expected = Buffer.from(storedHash, 'hex');
-    const actual = Buffer.from(providedHash, 'hex');
-    if (
-      expected.length !== actual.length ||
-      !timingSafeEqual(expected, actual)
-    ) {
+    if (!this.hashMatches(this.hash(provided ?? ''), storedHash)) {
       throw new AppException(
         'WHATSAPP_SIGNUP_PROOF_INVALID',
         'This WhatsApp setup could not be verified. Start the connection again.',
@@ -921,6 +1181,14 @@ export class WhatsAppEmbeddedSignupService {
 
   private hash(value: string): string {
     return createHash('sha256').update(value).digest('hex');
+  }
+
+  private hashMatches(providedHash: string, expectedHash: string): boolean {
+    const provided = Buffer.from(providedHash, 'hex');
+    const expected = Buffer.from(expectedHash, 'hex');
+    return (
+      provided.length === expected.length && timingSafeEqual(provided, expected)
+    );
   }
 
   private async exchangeCode(code: string): Promise<OAuthTokens> {
@@ -969,16 +1237,36 @@ export class WhatsAppEmbeddedSignupService {
     path: string,
     token: string,
     params: Record<string, string> = {},
+    timeout = GRAPH_TIMEOUT_MS,
   ): Promise<T> {
     const response = await axios.get<T>(
       `https://graph.facebook.com/${this.apiVersion()}/${path}`,
       {
         params,
         headers: { Authorization: `Bearer ${token}` },
-        timeout: GRAPH_TIMEOUT_MS,
+        timeout,
       },
     );
     return response.data;
+  }
+
+  private async waitForRegisteredPhone(
+    phoneId: string,
+    accessToken: string,
+  ): Promise<MetaPhoneNumber> {
+    // Registration succeeds before the read endpoint necessarily reflects it.
+    // Read only, with a short bound. Never register the same number again here.
+    for (const waitMs of [0, 500, 1500, 3000]) {
+      if (waitMs) await delay(waitMs);
+      const phone = await this.getJson<MetaPhoneNumber>(
+        phoneId,
+        accessToken,
+        { fields: PHONE_HEALTH_FIELDS },
+        PHONE_STATUS_TIMEOUT_MS,
+      );
+      if (phone.status?.toUpperCase() === 'CONNECTED') return phone;
+    }
+    throw new Error('phone_not_connected');
   }
 
   private async postJson<T = unknown>(
@@ -1058,6 +1346,20 @@ export class WhatsAppEmbeddedSignupService {
           'Meta has not confirmed that this number is connected to both the WhatsApp Business app and Cloud API yet. Check the Meta flow and try again.',
       };
     }
+    if (reason === 'phone_not_connected') {
+      return {
+        code: reason,
+        message:
+          'Meta has not confirmed the phone number as Connected yet. Check its status in WhatsApp Manager, then reconnect the same account and number.',
+      };
+    }
+    if (reason === 'phone_registration_failed') {
+      return {
+        code: reason,
+        message:
+          'Meta did not confirm the dedicated number registration. Check the existing number in WhatsApp Manager before continuing.',
+      };
+    }
     const responseCode = (error as AxiosError<MetaGraphErrorBody>)?.response
       ?.data?.error?.code;
     if (responseCode) {
@@ -1075,5 +1377,19 @@ export class WhatsAppEmbeddedSignupService {
       message:
         'WhatsApp setup could not be completed. Noxtil did not mark the connection as active; start again or contact support.',
     };
+  }
+
+  private failureDiagnostic(error: unknown): string {
+    // Never log raw Graph responses, Prisma errors, OAuth codes, or credentials.
+    if (error instanceof Prisma.PrismaClientKnownRequestError)
+      return error.code;
+    if (error instanceof Prisma.PrismaClientValidationError)
+      return 'prisma_validation';
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      if (typeof status === 'number') return `graph_http_${status}`;
+      return 'graph_transport';
+    }
+    return error instanceof TypeError ? 'unexpected_response_shape' : 'none';
   }
 }

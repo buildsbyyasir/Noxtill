@@ -27,11 +27,48 @@ export class SocialInboxService {
     private readonly connectors: SocialConnectorRegistry,
   ) {}
 
-  list(businessId: string, status?: SocialInboxStatus) {
+  async list(businessId: string, status?: SocialInboxStatus) {
+    await this.pullThreadsReplies(businessId).catch(() => undefined);
     return this.tenantPrisma.client.socialInboxItem.findMany({
       where: { businessId, ...(status ? { status } : {}) },
       orderBy: { receivedAt: 'desc' },
     });
+  }
+
+  private static lastThreadsPull = new Map<string, number>();
+
+  /** Threads has no inbox webhook wired here, so replies on the latest post are pulled on read (at most once a minute per business). */
+  private async pullThreadsReplies(businessId: string): Promise<void> {
+    const last = SocialInboxService.lastThreadsPull.get(businessId) ?? 0;
+    if (Date.now() - last < 60_000) return;
+    SocialInboxService.lastThreadsPull.set(businessId, Date.now());
+    const account = await this.prisma.socialAccount.findFirst({
+      where: { businessId, platform: SocialPlatform.threads, status: SocialAccountStatus.connected },
+    });
+    if (!account) return;
+    const tokens = await this.accounts.getTokens(businessId, SocialPlatform.threads);
+    if (!tokens) return;
+    const items = await this.connectors
+      .get(SocialPlatform.threads)
+      .fetchInbox(tokens, (account.meta ?? {}) as Record<string, unknown>);
+    const own = (account.externalAccountName ?? '').replace(/^@/, '').toLowerCase();
+    for (const item of items) {
+      if (own && (item.authorName ?? '').toLowerCase() === own) continue;
+      await this.prisma.socialInboxItem.upsert({
+        where: { businessId_platform_externalId: { businessId, platform: SocialPlatform.threads, externalId: item.externalId } },
+        create: {
+          businessId,
+          platform: SocialPlatform.threads,
+          externalId: item.externalId,
+          kind: item.kind,
+          authorName: item.authorName,
+          text: item.text,
+          postExternalId: item.postExternalId,
+          receivedAt: new Date(item.receivedAt),
+        },
+        update: {},
+      });
+    }
   }
 
   /** Resolves the owning business via `(platform, externalAccountId)` and upserts idempotently by `(businessId, platform, externalId)`. */
@@ -89,6 +126,10 @@ export class SocialInboxService {
       {
         externalId: item.externalId,
         postExternalId: item.postExternalId ?? undefined,
+        kind: item.kind,
+        // For a DM the webhook stores the sender's platform id as `authorName`.
+        authorId:
+          item.kind === 'dm' ? (item.authorName ?? undefined) : undefined,
       },
       text,
     );

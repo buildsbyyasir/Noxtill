@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import {
   CampaignStatsResult,
+  CatalogProductInput,
   Connector,
   CreateCampaignParams,
   CreateCampaignResult,
@@ -13,7 +14,8 @@ import { IntegrationProvider } from '@prisma/client';
 
 const AUTHORIZE_URL = 'https://www.facebook.com/v19.0/dialog/oauth';
 const TOKEN_URL = 'https://graph.facebook.com/v19.0/oauth/access_token';
-const SCOPE = 'ads_management,business_management';
+const GRAPH = 'https://graph.facebook.com/v19.0';
+const SCOPE = 'ads_management,business_management,catalog_management';
 
 interface MetaTokenResponse {
   access_token: string;
@@ -41,7 +43,7 @@ export class MetaAdsConnector implements Connector {
 
   authUrl(state: string): string {
     const params = new URLSearchParams({
-      client_id: this.config.get<string>('META_ADS_APP_ID') ?? '',
+      client_id: (this.config.get<string>('META_ADS_APP_ID') || this.config.get<string>('FACEBOOK_APP_ID') || ''),
       redirect_uri: this.redirectUri(),
       scope: SCOPE,
       state,
@@ -53,8 +55,8 @@ export class MetaAdsConnector implements Connector {
   async handleCallback(code: string): Promise<OAuthTokens> {
     const response = await axios.get<MetaTokenResponse>(TOKEN_URL, {
       params: {
-        client_id: this.config.get<string>('META_ADS_APP_ID') ?? '',
-        client_secret: this.config.get<string>('META_ADS_APP_SECRET') ?? '',
+        client_id: (this.config.get<string>('META_ADS_APP_ID') || this.config.get<string>('FACEBOOK_APP_ID') || ''),
+        client_secret: (this.config.get<string>('META_ADS_APP_SECRET') || this.config.get<string>('FACEBOOK_APP_SECRET') || ''),
         redirect_uri: this.redirectUri(),
         code,
       },
@@ -67,8 +69,8 @@ export class MetaAdsConnector implements Connector {
     const response = await axios.get<MetaTokenResponse>(TOKEN_URL, {
       params: {
         grant_type: 'fb_exchange_token',
-        client_id: this.config.get<string>('META_ADS_APP_ID') ?? '',
-        client_secret: this.config.get<string>('META_ADS_APP_SECRET') ?? '',
+        client_id: (this.config.get<string>('META_ADS_APP_ID') || this.config.get<string>('FACEBOOK_APP_ID') || ''),
+        client_secret: (this.config.get<string>('META_ADS_APP_SECRET') || this.config.get<string>('FACEBOOK_APP_SECRET') || ''),
         fb_exchange_token: tokens.accessToken,
       },
     });
@@ -90,13 +92,25 @@ export class MetaAdsConnector implements Connector {
     // documented no-op, same reasoning as GoogleOAuth2Connector.disconnect().
   }
 
+  /** First active ad account this login can use (the one picked in Facebook Login for Business). */
+  private async firstActiveAdAccountId(tokens: OAuthTokens): Promise<string | undefined> {
+    const res = await axios.get<{ data: { account_id: string; account_status: number }[] }>(
+      'https://graph.facebook.com/v19.0/me/adaccounts',
+      { params: { access_token: tokens.accessToken, fields: 'account_id,account_status', limit: 25 } },
+    );
+    const rows = res.data.data ?? [];
+    return (rows.find((r) => r.account_status === 1) ?? rows[0])?.account_id;
+  }
+
   /** `meta.adAccountId` (a real ad account id, e.g. from a prior `sync()` selection) is required — Meta campaigns always belong to one specific ad account. */
   async createCampaign(
     tokens: OAuthTokens,
     params: CreateCampaignParams,
     meta: Record<string, unknown>,
   ): Promise<CreateCampaignResult> {
-    const adAccountId = meta.adAccountId as string | undefined;
+    const adAccountId =
+      (meta.adAccountId as string | undefined) ||
+      (await this.firstActiveAdAccountId(tokens));
     if (!adAccountId) {
       throw new Error('No Meta ad account selected for this business');
     }
@@ -107,9 +121,13 @@ export class MetaAdsConnector implements Connector {
         objective: this.mapGoalToObjective(params.goal),
         status: 'PAUSED',
         special_ad_categories: [],
+        is_adset_budget_sharing_enabled: false,
         access_token: tokens.accessToken,
       },
-    );
+    ).catch((e: unknown) => {
+      const d = (e as { response?: { data?: { error?: { message?: string; error_user_msg?: string } } } }).response?.data?.error;
+      throw new Error(d?.error_user_msg || d?.message || (e as Error).message);
+    });
     return { externalId: response.data.id };
   }
 
@@ -164,6 +182,105 @@ export class MetaAdsConnector implements Connector {
       clicks: Number(row.clicks ?? 0),
       results,
     };
+  }
+
+  /**
+   * The Meta product catalog this business sends products to: `meta.catalogId` when one was set,
+   * otherwise the first catalog the connected Business owns, otherwise a new one named after the
+   * business, created in that Business.
+   */
+  private async catalogId(
+    tokens: OAuthTokens,
+    meta: Record<string, unknown>,
+    catalogName: string,
+  ): Promise<string> {
+    if (typeof meta.catalogId === 'string' && meta.catalogId)
+      return meta.catalogId;
+    const auth = { access_token: tokens.accessToken };
+    const businesses: { id: string }[] = [];
+    if (typeof meta.metaBusinessId === 'string' && meta.metaBusinessId) businesses.push({ id: meta.metaBusinessId });
+    const adAcct = typeof meta.adAccountId === 'string' ? meta.adAccountId.replace(/^act_/, '') : '';
+    if (adAcct) {
+      const owner = await axios.get<{ business?: { id: string } }>(`${GRAPH}/act_${adAcct}`, { params: { ...auth, fields: 'business' } }).catch(() => null);
+      if (owner?.data.business?.id) businesses.push({ id: owner.data.business.id });
+    }
+    const mine = await axios.get<{ data: { id: string }[] }>(`${GRAPH}/me/businesses`, { params: { ...auth, fields: 'id', limit: 25 } }).catch(() => null);
+    for (const b of mine?.data.data ?? []) if (!businesses.some((x) => x.id === b.id)) businesses.push(b);
+    if (!businesses.length) {
+      throw new Error('This Facebook login manages no Meta Business, so there is no catalog to send products to');
+    }
+    for (const b of businesses) {
+      for (const edge of ['owned_product_catalogs', 'client_product_catalogs']) {
+        const found = await axios.get<{ data: { id: string }[] }>(`${GRAPH}/${b.id}/${edge}`, { params: { ...auth, fields: 'id', limit: 1 } }).catch(() => null);
+        if (found?.data.data[0]?.id) return found.data.data[0].id;
+      }
+    }
+    let lastError: unknown;
+    for (const b of businesses) {
+      try {
+        const created = await axios.post<{ id: string }>(`${GRAPH}/${b.id}/owned_product_catalogs`, { name: catalogName, ...auth });
+        return created.data.id;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError;
+  }
+
+  /**
+   * Sends catalog products to the Meta catalog with the Catalog Batch API (`items_batch`, UPDATE
+   * upserts by retailer id = SKU). Meta needs a picture for every item, so products without one
+   * fail on their own with the reason and never block the rest.
+   */
+  async pushProducts(
+    tokens: OAuthTokens,
+    meta: Record<string, unknown>,
+    products: CatalogProductInput[],
+  ): Promise<{ pushed: number; failed: number; errors: string[] }> {
+    const errors: string[] = [];
+    const ready = products.filter((p) => {
+      if (p.imageLink) return true;
+      errors.push(
+        `${p.sku}: add a product photo — Meta needs one for every item`,
+      );
+      return false;
+    });
+    if (!ready.length) return { pushed: 0, failed: errors.length, errors };
+    const catalogId = await this.catalogId(
+      tokens,
+      meta,
+      (meta.catalogName as string | undefined) ?? 'Noxtill products',
+    );
+    const response = await axios.post<{
+      validation_status?: {
+        retailer_id: string;
+        errors?: { message: string }[];
+      }[];
+    }>(`${GRAPH}/${catalogId}/items_batch`, {
+      item_type: 'PRODUCT_ITEM',
+      allow_upsert: true,
+      requests: ready.map((p) => ({
+        method: 'UPDATE',
+        data: {
+          id: p.sku,
+          title: p.title,
+          description: p.description ?? p.title,
+          availability: p.inStock ? 'in stock' : 'out of stock',
+          condition: 'new',
+          price: `${p.price.toFixed(2)} ${p.currency}`,
+          link: p.link,
+          image_link: p.imageLink,
+        },
+      })),
+      access_token: tokens.accessToken,
+    });
+    for (const status of response.data.validation_status ?? []) {
+      const message = status.errors?.[0]?.message;
+      if (message) errors.push(`${status.retailer_id}: ${message}`);
+    }
+    const rejected = new Set(errors.map((e) => e.split(':')[0]));
+    const pushed = ready.filter((p) => !rejected.has(p.sku)).length;
+    return { pushed, failed: products.length - pushed, errors };
   }
 
   private mapGoalToObjective(goal: string): string {

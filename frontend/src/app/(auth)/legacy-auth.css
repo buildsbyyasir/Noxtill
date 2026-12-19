@@ -298,17 +298,19 @@
 .nx-legacy-auth-social {
   margin-top: 10px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 .nx-legacy-auth-social button {
   min-width: 0;
-  height: 40px;
+  min-height: 38px;
+  padding: 6px 12px;
   border-radius: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
   color: var(--auth-text);
@@ -325,6 +327,7 @@
   opacity: 0.7;
 }
 .nx-legacy-auth-social svg {
+  flex-shrink: 0;
   width: 20px;
   height: 20px;
 }
@@ -452,8 +455,5 @@
   }
   .nx-legacy-auth-heading {
     font-size: 24px;
-  }
-  .nx-legacy-auth-social {
-    grid-template-columns: 1fr;
   }
 }

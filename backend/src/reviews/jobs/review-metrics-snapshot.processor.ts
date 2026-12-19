@@ -1,6 +1,8 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { runAsTenant } from '../../common/tenancy/tenant-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrismaService } from '../../common/tenancy/tenant-prisma.service';
 import { REVIEW_METRICS_SNAPSHOT_QUEUE } from './review-metrics-snapshot.constants';
@@ -18,6 +20,7 @@ export class ReviewMetricsSnapshotProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantPrisma: TenantPrismaService,
+    private readonly cls?: ClsService,
   ) {
     super();
   }
@@ -35,7 +38,9 @@ export class ReviewMetricsSnapshotProcessor extends WorkerHost {
     let succeeded = 0;
     for (const { id: businessId } of businesses) {
       try {
-        await this.snapshotOne(businessId);
+        await runAsTenant(this.cls, businessId, () =>
+          this.snapshotOne(businessId),
+        );
         succeeded += 1;
       } catch (error) {
         this.logger.warn(

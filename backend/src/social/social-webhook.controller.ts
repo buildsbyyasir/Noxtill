@@ -29,7 +29,9 @@ import {
 interface MetaFamilyWebhookBody {
   entry?: {
     id?: string;
-    changes?: { value?: { comment_id?: string; message_id?: string } }[];
+    changes?: {
+      value?: { comment_id?: string; message_id?: string; leadgen_id?: string };
+    }[];
     messaging?: { message?: { mid?: string } }[];
   }[];
 }
@@ -112,9 +114,11 @@ export class SocialWebhookController {
       for (const entry of body.entry ?? []) {
         const eventIds = [
           ...(entry.changes ?? []).flatMap((c) =>
-            [c.value?.comment_id, c.value?.message_id].filter(
-              (id): id is string => Boolean(id),
-            ),
+            [
+              c.value?.comment_id,
+              c.value?.message_id,
+              c.value?.leadgen_id,
+            ].filter((id): id is string => Boolean(id)),
           ),
           ...(entry.messaging ?? [])
             .map((m) => m.message?.mid)

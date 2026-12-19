@@ -1,6 +1,8 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { runAsTenant } from '../../common/tenancy/tenant-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrismaService } from '../../common/tenancy/tenant-prisma.service';
 import { VisibilityScoreService } from '../visibility-score.service';
@@ -19,6 +21,7 @@ export class VisibilityScoreSnapshotProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly tenantPrisma: TenantPrismaService,
     private readonly visibilityScore: VisibilityScoreService,
+    private readonly cls?: ClsService,
   ) {
     super();
   }
@@ -36,7 +39,9 @@ export class VisibilityScoreSnapshotProcessor extends WorkerHost {
     let succeeded = 0;
     for (const { id: businessId } of businesses) {
       try {
-        await this.snapshotOne(businessId);
+        await runAsTenant(this.cls, businessId, () =>
+          this.snapshotOne(businessId),
+        );
         succeeded += 1;
       } catch (error) {
         // One business failing must not abort every other business's snapshot for the week.

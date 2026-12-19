@@ -1,3 +1,4 @@
+import { MetaLeadsService } from './meta-leads.service';
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { SocialAccountsService } from './social-accounts.service';
@@ -17,6 +18,7 @@ import { SocialSettingsService } from './social-settings.service';
 import { SocialSettingsController } from './social-settings.controller';
 import { SocialConnectorRegistry } from './connectors/social-connector-registry';
 import { FacebookConnector } from './connectors/facebook.connector';
+import { MetaToolsController } from './meta-tools.controller';
 import { InstagramConnector } from './connectors/instagram.connector';
 import { TwitterConnector } from './connectors/twitter.connector';
 import { LinkedinConnector } from './connectors/linkedin.connector';
@@ -56,6 +58,7 @@ import { AdsModule } from '../ads/ads.module';
     AdsModule,
   ],
   controllers: [
+    MetaToolsController,
     SocialAccountsController,
     SocialPostsController,
     MediaLibraryController,
@@ -91,6 +94,7 @@ import { AdsModule } from '../ads/ads.module';
     SocialSettingsService,
     SocialPublishProcessor,
     SocialWebhookProcessor,
+    MetaLeadsService,
     SocialAnalyticsScheduler,
     SocialAnalyticsProcessor,
   ],

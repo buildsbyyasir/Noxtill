@@ -4,6 +4,7 @@ import React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSocial, getChip } from "../social-context";
 import type { AdLeadStatus } from "@/lib/ads-api";
+import { MetaToolsPanel } from "./meta-tools-panel";
 
 const STATUS_LABEL: Record<AdLeadStatus, string> = { new: "New", contacted: "Contacted", converted: "Converted" };
 
@@ -139,6 +140,8 @@ export function LeadsScreen() {
           A possible duplicate is never merged automatically. You decide whether it is the same person.
         </div>
       </div>
+
+      <MetaToolsPanel />
     </div>
   );
 }

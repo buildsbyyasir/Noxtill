@@ -180,16 +180,32 @@ export interface WhatsAppSignupEvent {
 export const fetchWhatsAppSignupConfig = () =>
   apiFetch<WhatsAppSignupConfig>("/integrations/whatsapp/signup-config");
 
-export const createWhatsAppSignupSession = (mode: WhatsAppSignupMode) =>
+export const createWhatsAppSignupSession = (
+  mode: WhatsAppSignupMode,
+  request?: { id: string; nonce: string },
+) =>
   apiFetch<WhatsAppSignupSession>("/integrations/whatsapp/signup-sessions", {
     method: "POST",
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({ mode, ...request }),
   });
 
-export const recordWhatsAppSignupEvent = (id: string, event: "CANCEL" | "ERROR") =>
+export interface WhatsAppSignupSessionStatus {
+  id: string;
+  status: "pending" | "processing" | "connected" | "failed" | "cancelled" | "expired";
+  failureCode: string | null;
+}
+
+export const getWhatsAppSignupSessionStatus = (id: string) =>
+  apiFetch<WhatsAppSignupSessionStatus>(`/integrations/whatsapp/signup-sessions/${encodeURIComponent(id)}`);
+
+export const recordWhatsAppSignupEvent = (
+  id: string,
+  event: "CANCEL" | "ERROR",
+  diagnostic?: { metaErrorCode?: string; metaSessionId?: string },
+) =>
   apiFetch<{ status: string }>(`/integrations/whatsapp/signup-sessions/${encodeURIComponent(id)}/events`, {
     method: "POST",
-    body: JSON.stringify({ event }),
+    body: JSON.stringify({ event, ...diagnostic }),
   });
 
 export const completeWhatsAppSignupSession = (input: {
