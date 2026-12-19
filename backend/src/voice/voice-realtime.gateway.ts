@@ -30,10 +30,7 @@ import {
   telnyxStartToTwilio,
 } from './voice-realtime.protocol';
 import { GeminiLiveSocket } from './voice-gemini-live.adapter';
-import {
-  providerForModel,
-  voiceLiveApiKey,
-} from './voice-live-provider.util';
+import { providerForModel, voiceLiveApiKey } from './voice-live-provider.util';
 
 /**
  * Server-only audio bridge. Twilio streams need its signature and the one-use call-bound token;

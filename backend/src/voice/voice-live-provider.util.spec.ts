@@ -31,7 +31,7 @@ describe('live voice engine choice', () => {
   it('falls back to OpenAI Realtime when only its key is set, or when forced', () => {
     expect(resolveVoiceLive(config({ OPENAI_API_KEY: 'o' }))).toEqual({
       provider: 'openai',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
     });
     expect(
       resolveVoiceLive(
