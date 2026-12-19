@@ -82,7 +82,11 @@ export class VoiceRealtimeService {
   }
 
   /** Preserve policy notices and IVR speech; replace only the next AI audio-input step. */
-  async maybeConnect(xml: string, callSid: string): Promise<string> {
+  async maybeConnect(
+    xml: string,
+    callSid: string,
+    accountSid = '',
+  ): Promise<string> {
     const index = xml.search(/<Record\b|<Gather input="speech"/);
     if (index < 0) return xml;
     const call = await this.prisma.phoneCall.findUnique({
@@ -154,8 +158,10 @@ export class VoiceRealtimeService {
     const streamAttrs = telnyx
       ? ' bidirectionalMode="rtp" bidirectionalCodec="PCMU"'
       : '';
+    // Telnyx also sends its account UUID as AccountSid; carrying it lets live-call updates use it
+    // without a separate TELNYX_ACCOUNT_ID setting.
     const callParam = telnyx
-      ? `<Parameter name="callSid" value="${escapeXml(callSid)}"/>`
+      ? `<Parameter name="callSid" value="${escapeXml(callSid)}"/>${accountSid ? `<Parameter name="accountSid" value="${escapeXml(accountSid)}"/>` : ''}`
       : '';
     const connect = `<Connect><Stream url="${escapeXml(mediaUrl)}"${streamAttrs}><Parameter name="sessionId" value="${session.id}"/><Parameter name="token" value="${streamToken}"/>${callParam}</Stream></Connect>`;
     const fallback = `${new URL(mediaUrl).origin.replace('wss:', 'https:')}/api/v1/voice/webhook/realtime-ended`;
