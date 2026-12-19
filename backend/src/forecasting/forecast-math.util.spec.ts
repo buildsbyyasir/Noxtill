@@ -86,10 +86,7 @@ describe('forecast math (SIGNAL module 16: never a bare number)', () => {
     const result = forecastDailySeries(values, '2026-12-19', 7, 'money', {
       what: 'sales',
     });
-    expect(result.backtest).toEqual({
-      days: 14,
-      insideRange: expect.any(Number),
-    });
+    expect(result.backtest?.days).toBe(14);
     expect(result.backtest!.insideRange).toBeGreaterThan(10);
     expect(result.basis).toContain(
       `${result.backtest!.insideRange} of 14 real days`,

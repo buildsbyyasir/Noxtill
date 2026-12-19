@@ -68,9 +68,10 @@ const EXPLANATION_NOTE =
 
 /** Every number written in a piece of text (commas as thousands separators allowed). */
 export function extractNumbers(text: string): number[] {
-  const matches = text.match(/-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/g) ?? [];
+  const matches: string[] =
+    text.match(/-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/g) ?? [];
   return matches
-    .map((n) => Number(n.replace(/,/g, '')))
+    .map((n: string) => Number(n.replace(/,/g, '')))
     .filter((n) => Number.isFinite(n));
 }
 
@@ -108,7 +109,7 @@ function parseExplanation(text: string): ExplanationShape | null {
     return null;
   return {
     summary: record.summary.trim(),
-    points: (record.points as string[])
+    points: record.points
       .map((p) => p.trim())
       .filter(Boolean)
       .slice(0, 5),
