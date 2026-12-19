@@ -1,4 +1,4 @@
-/** Twilio Media Streams and OpenAI Realtime GA protocol helpers. */
+/** Twilio Media Streams / Telnyx TeXML streams and OpenAI Realtime GA protocol helpers. */
 export const VOICE_MEDIA_PATH = '/api/v1/voice/webhook/media-stream';
 
 export function decodeVoiceSocketMessage(
@@ -11,6 +11,35 @@ export function decodeVoiceSocketMessage(
         ? raw
         : Buffer.from(raw)
   ).toString('utf8');
+}
+
+/**
+ * Map a Telnyx media-stream `start` frame onto the Twilio start shape the bridge validates. The
+ * TeXML CallSid travels as a stream parameter because Telnyx's frame names the call by its Call
+ * Control id instead.
+ */
+export function telnyxStartToTwilio(frame: Record<string, unknown>) {
+  const start = (frame.start ?? {}) as {
+    call_control_id?: string;
+    custom_parameters?: Record<string, string>;
+    media_format?: {
+      encoding?: string;
+      sample_rate?: number;
+      channels?: number;
+    };
+  };
+  const params = start.custom_parameters ?? {};
+  return {
+    accountSid: '',
+    callSid: params.callSid ?? '',
+    streamSid: typeof frame.stream_id === 'string' ? frame.stream_id : '',
+    customParameters: { sessionId: params.sessionId, token: params.token },
+    mediaFormat: {
+      encoding: start.media_format?.encoding ?? '',
+      sampleRate: Number(start.media_format?.sample_rate ?? 0),
+      channels: Number(start.media_format?.channels ?? 0),
+    },
+  };
 }
 
 export function realtimeSessionUpdate(
@@ -96,11 +125,24 @@ type Usage = {
  * Source: https://developers.openai.com/api/docs/models/gpt-realtime (2026-10-20).
  * An unsupported model remains unpriced instead of inheriting another model's tariff.
  */
+/** OpenAI Realtime models the voice bridge can run. */
+export const SUPPORTED_REALTIME_MODELS = new Set([
+  'gpt-realtime',
+  'gpt-realtime-2.1',
+  'gpt-realtime-2.1-mini',
+]);
+
+const REALTIME_LIST_PRICED_MODELS = new Set([
+  'gpt-realtime',
+  'gpt-realtime-2.1',
+]);
+
 export function realtimeCostEstimate(
   model: string,
   usage: Usage,
 ): number | null {
-  if (model !== 'gpt-realtime') return null;
+  // gpt-realtime-2.1 keeps gpt-realtime's list price; other models stay unpriced, not guessed.
+  if (!REALTIME_LIST_PRICED_MODELS.has(model)) return null;
   const i = usage.input_token_details;
   const o = usage.output_token_details;
   if (
