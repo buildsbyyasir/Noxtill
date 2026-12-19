@@ -38,6 +38,7 @@ describe('PublicBookingService (BE-051/052/053/055)', () => {
       data: {
         name: 'Booking Test Biz',
         slug,
+        currency: 'PKR',
         timezone: 'UTC',
         workingHours: { wed: [['09:00', '17:00']], thu: [['09:00', '17:00']] },
       },
@@ -157,6 +158,7 @@ describe('PublicBookingService (BE-051/052/053/055)', () => {
   it('returns business name and branding for the public booking page header', async () => {
     const info = await service.getBusinessInfo(slug);
     expect(info.businessName).toBe('Booking Test Biz');
+    expect(info.currency).toBe('PKR');
   });
 
   it('cancels a booking via its token, freeing the slot', async () => {

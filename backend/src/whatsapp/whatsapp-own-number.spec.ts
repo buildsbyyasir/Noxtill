@@ -142,10 +142,11 @@ describe('WhatsappService — a business’s own WhatsApp Business number (Integ
     });
   });
 
-  it('falls back to the shared number while the business’s own connection is paused', async () => {
+  it('rejects sends while the business’s own connection is paused', async () => {
     await connectOwn({ pausedAt: new Date() });
-    await service.send(params());
-    const [url] = mockedAxios.post.mock.calls[0] as unknown as [string];
-    expect(url).toContain('/platform-phone/messages');
+    await expect(service.send(params())).rejects.toThrow(
+      'WhatsApp sending is paused for this business',
+    );
+    expect(mockedAxios.post.mock.calls).toHaveLength(0);
   });
 });

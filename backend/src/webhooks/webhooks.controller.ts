@@ -16,6 +16,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { Buffer } from 'buffer';
+import { createHash } from 'crypto';
 import { Public } from '../common/decorators/public.decorator';
 import { WebhookIdempotencyService } from '../common/webhooks/webhook-idempotency.service';
 import {
@@ -43,12 +45,23 @@ interface TelnyxWebhookBody {
 
 interface MetaWebhookBody {
   entry?: Array<{
+    id?: string;
     changes?: Array<{
+      field?: string;
       value?: {
         metadata?: { phone_number_id?: string };
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         statuses?: Array<{ id: string }>;
         messages?: Array<{ id: string; from?: string }>;
+        event?: string;
+        phone_number?: string;
+        phone_number_id?: string;
+        quality_rating?: string;
+        current_limit?: string;
+        message_template_id?: string;
+        message_template_name?: string;
+        message_template_language?: string;
+        reason?: string;
       };
     }>;
   }>;
@@ -76,10 +89,15 @@ export class WebhooksController {
     const mode = query['hub.mode'];
     const token = query['hub.verify_token'];
     const challenge = query['hub.challenge'];
+    const expected =
+      this.config.get<string>('META_WEBHOOK_VERIFY_TOKEN')?.trim() ||
+      this.config.get<string>('META_WA_VERIFY_TOKEN')?.trim();
 
     if (
       mode === 'subscribe' &&
-      token === this.config.get<string>('META_WA_VERIFY_TOKEN')
+      token &&
+      expected &&
+      safeEqual(token, expected)
     ) {
       res.status(200).send(challenge);
       return;
@@ -94,7 +112,9 @@ export class WebhooksController {
     @Req() req: RawBodyRequest<Request>,
     @Headers('x-hub-signature-256') signature?: string,
   ) {
-    const appSecret = this.config.get<string>('META_APP_SECRET');
+    const appSecret =
+      this.config.get<string>('META_APP_SECRET')?.trim() ||
+      this.config.get<string>('META_WEBHOOK_APP_SECRET')?.trim();
     if (!appSecret) {
       throw new ServiceUnavailableException('Meta webhook is not configured');
     }
@@ -105,8 +125,63 @@ export class WebhooksController {
     }
 
     const body = req.body as MetaWebhookBody;
-    for (const entry of body.entry ?? []) {
-      for (const change of entry.changes ?? []) {
+    const payloadHash = createHash('sha256')
+      .update(req.rawBody ?? Buffer.from(JSON.stringify(body)))
+      .digest('hex');
+    for (const [entryIndex, entry] of (body.entry ?? []).entries()) {
+      for (const [changeIndex, change] of (entry.changes ?? []).entries()) {
+        const value = change.value;
+        const wabaId = entry.id;
+        const changeKey = `${payloadHash}:${entryIndex}:${changeIndex}`;
+        if (wabaId && change.field === 'account_update' && value?.event) {
+          const update = {
+            wabaId,
+            event: value.event.slice(0, 80),
+            phoneNumber: value.phone_number?.slice(0, 32),
+            reason: value.reason?.slice(0, 80),
+          };
+          const eventId = `account:${wabaId}:${changeKey}`;
+          await this.idempotency.handle('meta', eventId, async () => {
+            await this.webhookQueue.add('meta-account-update', update, {
+              jobId: `meta-account-${Buffer.from(eventId).toString('base64url')}`,
+            });
+          });
+        }
+        if (
+          wabaId &&
+          change.field === 'message_template_status_update' &&
+          value?.message_template_id &&
+          value.event
+        ) {
+          const update = {
+            wabaId,
+            templateId: value.message_template_id.slice(0, 80),
+            name: value.message_template_name?.slice(0, 200),
+            language: value.message_template_language?.slice(0, 20),
+            event: value.event.slice(0, 80),
+            reason: value.reason?.slice(0, 80),
+          };
+          const eventId = `template:${wabaId}:${changeKey}`;
+          await this.idempotency.handle('meta', eventId, async () => {
+            await this.webhookQueue.add('meta-template-status', update, {
+              jobId: `meta-template-${Buffer.from(eventId).toString('base64url')}`,
+            });
+          });
+        }
+        if (wabaId && change.field === 'phone_number_quality_update') {
+          const update = {
+            wabaId,
+            phoneNumberId: value?.phone_number_id?.slice(0, 32),
+            qualityRating: value?.quality_rating?.slice(0, 20),
+            currentLimit: value?.current_limit?.slice(0, 40),
+          };
+          const eventId = `quality:${wabaId}:${changeKey}`;
+          await this.idempotency.handle('meta', eventId, async () => {
+            await this.webhookQueue.add('meta-number-quality', update, {
+              jobId: `meta-quality-${Buffer.from(eventId).toString('base64url')}`,
+            });
+          });
+        }
         for (const status of change.value?.statuses ?? []) {
           await this.idempotency.handle('meta', status.id, async () => {
             await this.webhookQueue.add('meta-status', status, {

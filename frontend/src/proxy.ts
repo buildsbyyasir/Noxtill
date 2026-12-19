@@ -143,6 +143,13 @@ const APP_SLUGS = [
 const PRIVATE_NO_STORE = "private, no-store";
 
 function isAppRoute(pathname: string): boolean {
+  // `/marketing` is also the public URL root for files in `public/marketing/`.
+  // Keep those file requests out of the authenticated marketing module guard;
+  // otherwise the homepage's logo and hero images redirect to `/login`.
+  if (pathname.startsWith("/marketing/") && /\.[^/]+$/.test(pathname)) {
+    return false;
+  }
+
   return APP_SLUGS.some(
     (slug) => pathname === `/${slug}` || pathname.startsWith(`/${slug}/`),
   );

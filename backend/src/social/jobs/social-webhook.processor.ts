@@ -2,6 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { SocialInboxService } from '../social-inbox.service';
+import { MetaLeadsService } from '../meta-leads.service';
 import {
   META_FAMILY_PLATFORMS,
   SOCIAL_WEBHOOK_QUEUE,
@@ -34,7 +35,10 @@ interface WebhookJobData {
 export class SocialWebhookProcessor extends WorkerHost {
   private readonly logger = new Logger(SocialWebhookProcessor.name);
 
-  constructor(private readonly inbox: SocialInboxService) {
+  constructor(
+    private readonly inbox: SocialInboxService,
+    private readonly metaLeads: MetaLeadsService,
+  ) {
     super();
   }
 
@@ -45,6 +49,19 @@ export class SocialWebhookProcessor extends WorkerHost {
     );
 
     if (isMetaFamily) {
+      if (platform === SocialPlatform.facebook) {
+        for (const entry of body.entry ?? []) {
+          for (const change of entry.changes ?? []) {
+            const value = change.value;
+            if (change.field !== 'leadgen' || !value?.leadgen_id) continue;
+            await this.metaLeads
+              .ingest(value.page_id ?? entry.id ?? '', value.leadgen_id)
+              .catch((error: Error) =>
+                this.logger.warn(`Meta lead ingest failed: ${error.message}`),
+              );
+          }
+        }
+      }
       for (const { externalAccountId, item } of parseMetaWebhook(body.entry)) {
         await this.inbox
           .ingest(platform, externalAccountId, item)

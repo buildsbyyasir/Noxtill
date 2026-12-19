@@ -102,9 +102,17 @@ export class SocialWebhookController {
       }
 
       const body = req.body as { entry?: MetaWebhookEntry[] };
-      const eventIds = parseMetaWebhook(body.entry).map(
-        (e) => e.item.externalId,
+      // Comments and DMs come from the shared parser; lead-form submissions
+      // (field "leadgen") carry only a leadgen_id, so they are collected here.
+      const leadgenIds = (body.entry ?? []).flatMap((entry) =>
+        (entry.changes ?? [])
+          .map((c) => c.value?.leadgen_id)
+          .filter((id): id is string => Boolean(id)),
       );
+      const eventIds = [
+        ...parseMetaWebhook(body.entry).map((e) => e.item.externalId),
+        ...leadgenIds,
+      ];
       for (const eventId of eventIds) {
         await this.idempotency.handle(
           `social:${platform}`,

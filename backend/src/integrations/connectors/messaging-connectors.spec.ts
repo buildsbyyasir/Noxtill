@@ -232,33 +232,20 @@ describe('ZoomConnector', () => {
 describe('WhatsAppConnector', () => {
   const connector = new WhatsAppConnector(config);
 
-  it('verifies the phone number id and token with a Graph API request before storing', async () => {
-    mockedAxios.get.mockResolvedValue({
-      data: {
-        display_phone_number: '+92 300 0000000',
-        verified_name: 'Olivia Salon',
-      },
-    });
-    const tokens = await connector.handleCallback('', {
-      phoneNumberId: '123',
-      accessToken: 'EAAB',
-    });
-    expect(tokens).toMatchObject({
-      accessToken: 'EAAB',
-      providerMeta: {
+  it('rejects legacy direct-token callbacks in favor of Embedded Signup', async () => {
+    await expect(
+      connector.handleCallback('', {
         phoneNumberId: '123',
-        displayPhoneNumber: '+92 300 0000000',
-        verifiedName: 'Olivia Salon',
-      },
-    });
-    expect(mockedAxios.get.mock.calls[0][0]).toBe(
-      'https://graph.facebook.com/v19.0/123',
-    );
+        accessToken: 'EAAB',
+      }),
+    ).rejects.toThrow('WhatsApp connects through Embedded Signup');
+    expect(mockedAxios.get.mock.calls).toHaveLength(0);
   });
 
-  it('refuses to connect without both values', async () => {
+  it('rejects incomplete legacy callbacks without calling Graph API', async () => {
     await expect(
       connector.handleCallback('', { phoneNumberId: '123' }),
-    ).rejects.toThrow('phone number ID');
+    ).rejects.toThrow('WhatsApp connects through Embedded Signup');
+    expect(mockedAxios.get.mock.calls).toHaveLength(0);
   });
 });

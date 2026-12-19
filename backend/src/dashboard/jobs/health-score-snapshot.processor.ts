@@ -1,6 +1,8 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { runAsTenant } from '../../common/tenancy/tenant-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrismaService } from '../../common/tenancy/tenant-prisma.service';
 import { HealthScoreService } from '../health-score.service';
@@ -21,6 +23,7 @@ export class HealthScoreSnapshotProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly tenantPrisma: TenantPrismaService,
     private readonly healthScoreService: HealthScoreService,
+    private readonly cls?: ClsService,
   ) {
     super();
   }
@@ -38,7 +41,9 @@ export class HealthScoreSnapshotProcessor extends WorkerHost {
     let succeeded = 0;
     for (const { id: businessId } of businesses) {
       try {
-        await this.snapshotOne(businessId);
+        await runAsTenant(this.cls, businessId, () =>
+          this.snapshotOne(businessId),
+        );
         succeeded += 1;
       } catch (error) {
         // A single business failing (e.g. deleted between the listing query above and its own

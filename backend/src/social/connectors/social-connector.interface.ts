@@ -14,6 +14,8 @@ export interface SocialAccountInfo {
 export interface SocialPublishPayload {
   caption: string;
   mediaUrls: string[];
+  /** Same order as `mediaUrls`; lets a connector pick its video endpoint for a video file. */
+  mediaTypes?: ('image' | 'video')[];
 }
 
 export interface SocialPublishResult {
@@ -55,6 +57,20 @@ export interface SocialPostInsights {
 export interface SocialInboxReplyTarget {
   externalId: string;
   postExternalId?: string;
+  /** A `dm` is answered as a private message (e.g. Messenger), never as a public comment. */
+  kind?: 'comment' | 'dm';
+  /** For a `dm`: the sender's platform id (Messenger PSID) the reply goes back to. */
+  authorId?: string;
+}
+
+/** One real Meta Lead Ads form submission, read with the Page token. */
+export interface MetaLeadRecord {
+  id: string;
+  createdTime?: string;
+  formId?: string;
+  adId?: string;
+  campaignId?: string;
+  fields: Record<string, string>;
 }
 
 /**

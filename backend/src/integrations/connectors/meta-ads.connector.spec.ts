@@ -26,7 +26,7 @@ describe('MetaAdsConnector (BE-087)', () => {
       'http://localhost:5000/api/v1/integrations/meta_ads/callback',
     );
     expect(url.searchParams.get('scope')).toBe(
-      'ads_management,business_management',
+      'ads_management,business_management,catalog_management',
     );
   });
 

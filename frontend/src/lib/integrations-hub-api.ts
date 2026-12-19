@@ -4,7 +4,7 @@ import { apiFetch } from "@/lib/api-client";
 
 export type HubStatus = "connected" | "needs_attention" | "paused" | "not_connected";
 export type HubDirection = "Inbound" | "Outbound" | "Two-way";
-export type HubConnectKind = "oauth" | "credentials" | "social" | "social-token" | "automation" | "developer" | "channel";
+export type HubConnectKind = "oauth" | "credentials" | "social" | "social-token" | "embedded" | "automation" | "developer" | "channel";
 export type Severity = "critical" | "high" | "medium";
 
 export interface CredentialField {
@@ -144,11 +144,94 @@ export interface ConnectResult {
 
 /** Connects through whichever real endpoint the provider uses (OAuth, credentials, social, social token). */
 export async function connectProvider(p: HubProvider, fields: Record<string, string>): Promise<ConnectResult> {
+  if (p.connectKind === "embedded") throw new Error(`${p.name} must use its hosted setup flow.`);
   if (p.connectKind === "social") return apiFetch<ConnectResult>(`/social/${p.key}/connect`, { method: "POST" });
   if (p.connectKind === "social-token")
     return apiFetch<ConnectResult>(`/social/${p.key}/connect-with-token`, { method: "POST", body: JSON.stringify({ token: fields.token ?? "" }) });
   return apiFetch<ConnectResult>(`/integrations/${p.key}/connect`, { method: "POST", body: JSON.stringify(fields) });
 }
+
+export type WhatsAppSignupMode = "coexistence" | "standard_cloud_api";
+
+export interface WhatsAppSignupConfig {
+  ready: boolean;
+  missing: string[];
+  appId: string | null;
+  configId: string | null;
+  graphApiVersion: string;
+}
+
+export interface WhatsAppSignupSession {
+  id: string;
+  nonce: string;
+  expiresAt: string;
+  mode: WhatsAppSignupMode;
+  appId: string;
+  configId: string;
+  graphApiVersion: string;
+}
+
+export interface WhatsAppSignupEvent {
+  type: "WA_EMBEDDED_SIGNUP";
+  event: "FINISH" | "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
+  data: { waba_id: string; phone_number_id?: string; business_id?: string };
+}
+
+export const fetchWhatsAppSignupConfig = () =>
+  apiFetch<WhatsAppSignupConfig>("/integrations/whatsapp/signup-config");
+
+export const createWhatsAppSignupSession = (
+  mode: WhatsAppSignupMode,
+  request?: { id: string; nonce: string },
+) =>
+  apiFetch<WhatsAppSignupSession>("/integrations/whatsapp/signup-sessions", {
+    method: "POST",
+    body: JSON.stringify({ mode, ...request }),
+  });
+
+export interface WhatsAppSignupSessionStatus {
+  id: string;
+  status: "pending" | "processing" | "connected" | "failed" | "cancelled" | "expired";
+  failureCode: string | null;
+}
+
+export const getWhatsAppSignupSessionStatus = (id: string) =>
+  apiFetch<WhatsAppSignupSessionStatus>(`/integrations/whatsapp/signup-sessions/${encodeURIComponent(id)}`);
+
+export const recordWhatsAppSignupEvent = (
+  id: string,
+  event: "CANCEL" | "ERROR",
+  diagnostic?: { metaErrorCode?: string; metaSessionId?: string },
+) =>
+  apiFetch<{ status: string }>(`/integrations/whatsapp/signup-sessions/${encodeURIComponent(id)}/events`, {
+    method: "POST",
+    body: JSON.stringify({ event, ...diagnostic }),
+  });
+
+export const completeWhatsAppSignupSession = (input: {
+  session: WhatsAppSignupSession;
+  code: string;
+  event: WhatsAppSignupEvent;
+  registrationPin?: string;
+}) =>
+  apiFetch<{ status: "connected"; mode: WhatsAppSignupMode; displayPhoneNumber: string | null; verifiedName: string | null }>(
+    `/integrations/whatsapp/signup-sessions/${encodeURIComponent(input.session.id)}/complete`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        nonce: input.session.nonce,
+        code: input.code,
+        event: input.event,
+        ...(input.registrationPin ? { registrationPin: input.registrationPin } : {}),
+      }),
+    },
+  );
+
+export const testWhatsAppConnection = () =>
+  apiFetch<{ status: "healthy"; mode: WhatsAppSignupMode; checkedAt: string; displayPhoneNumber: string | null; verifiedName: string | null; qualityRating: string | null }>(
+    "/integrations/whatsapp/connections/test",
+    { method: "POST" },
+  );
 
 export async function disconnectProvider(p: HubProvider): Promise<void> {
   if (p.connectKind === "social" || p.connectKind === "social-token") {

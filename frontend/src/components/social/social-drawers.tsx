@@ -152,6 +152,7 @@ function ComposerDrawerContent() {
             <option value="LinkedIn">LinkedIn</option>
             <option value="Twitter">X (Twitter)</option>
             <option value="YouTube">YouTube</option>
+              <option value="Threads">Threads</option>
           </select>
         </div>
         <div>

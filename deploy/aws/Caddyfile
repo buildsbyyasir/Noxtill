@@ -66,6 +66,13 @@ noxtill.com {
   @authCOOP path /login* /signup* /forgot-password* /reset-password* /verify* /setup*
   header @authCOOP Cross-Origin-Opener-Policy "same-origin-allow-popups"
 
+  # Meta Embedded Signup returns its result to the document that opens the popup.
+  @whatsappSignup {
+    path /integrations
+    query whatsapp_setup=1
+  }
+  header @whatsappSignup >Cross-Origin-Opener-Policy "same-origin-allow-popups"
+
   # --- Cache-Control: auth/app fix (policy §5.1; P1-04 / SEC-06). ---
   # /login already returns this; /signup and /dashboard return
   # s-maxage=31536000 today. No authenticated/user-specific content may

@@ -22,9 +22,9 @@ interface AuthEmail {
 }
 
 /**
- * Transactional auth emails (email verification code, reset password link) — sent through Resend, the
- * same provider `EmailService` and the Legal & Trust forms already use. When the provider isn't
- * configured the caller is told it wasn't sent; codes and links are never written to logs.
+ * Transactional auth emails (verification codes and password-reset links). Delivery is only
+ * considered successful when the configured provider accepts the message; codes and links are
+ * never written to logs.
  */
 @Injectable()
 export class AuthMailerService {
@@ -126,12 +126,16 @@ export class AuthMailerService {
   /** Returns true when the provider accepted the email. Never throws the provider's raw error (it carries the API key). */
   private async send(mail: AuthEmail): Promise<boolean> {
     const apiKey = this.config.get<string>('EMAIL_PROVIDER_KEY');
-    // Auth mail goes out on its own transactional sender/subdomain (spec §6.4), separate from
-    // anything marketing sends; falls back to the shared sender until one is configured.
+    const transport = (
+      this.config.get<string>('EMAIL_TRANSPORT') ?? 'resend'
+    ).trim().toLowerCase();
+    // Prefer the dedicated transactional identity (spec §6.4). Existing deployments may only
+    // have EMAIL_FROM_ADDRESS configured, so keep auth delivery working until they add the
+    // dedicated sender instead of silently failing every verification and password-reset email.
     const configuredFrom =
       this.config.get<string>('AUTH_EMAIL_FROM_ADDRESS') ||
       this.config.get<string>('EMAIL_FROM_ADDRESS');
-    if (this.config.get<string>('EMAIL_TRANSPORT') === 'smtp') {
+    if (transport === 'smtp') {
       const host = this.config.get<string>('SMTP_HOST');
       const user = this.config.get<string>('SMTP_USER');
       let pass =
@@ -172,7 +176,8 @@ export class AuthMailerService {
           socketTimeout: 20_000,
         });
         await this.smtpTransport.sendMail({
-          from: `Noxtill Accounts <${configuredFrom}>`,
+          // configuredFrom may already include a display name (as in AUTH_EMAIL_FROM_ADDRESS).
+          from: configuredFrom,
           to: mail.to,
           replyTo: configuredFrom,
           subject: mail.subject,
@@ -182,13 +187,13 @@ export class AuthMailerService {
         return true;
       } catch (err) {
         this.logger.error(
-          `SMTP failed to deliver ${mail.label} to ${mail.to}`,
+          `SMTP failed to deliver ${mail.label}`,
           err instanceof Error ? err.name : undefined,
         );
         return false;
       }
     }
-    if (this.config.get<string>('EMAIL_TRANSPORT') === 'ses') {
+    if (transport === 'ses') {
       if (!configuredFrom) {
         this.logger.error('SES sender address is not configured');
         return false;
@@ -221,11 +226,15 @@ export class AuthMailerService {
         return true;
       } catch (err) {
         this.logger.error(
-          `SES failed to deliver ${mail.label} to ${mail.to}`,
+          `SES failed to deliver ${mail.label}`,
           err instanceof Error ? err.name : undefined,
         );
         return false;
       }
+    }
+    if (transport !== 'resend') {
+      this.logger.error('Unsupported EMAIL_TRANSPORT; auth email was not sent');
+      return false;
     }
     if (!apiKey || !configuredFrom) {
       // Never log or expose the code or link itself (spec §11).
@@ -257,38 +266,16 @@ export class AuthMailerService {
         },
       );
 
-    let deliveryError: unknown = null;
     try {
       await postEmail(configuredFrom);
       return true;
     } catch (err: unknown) {
-      deliveryError = err;
-      const axiosErr = err as {
-        response?: { status?: number; data?: { message?: string } };
-      };
-      const status = axiosErr?.response?.status;
-      const msg = axiosErr?.response?.data?.message ?? '';
-
-      // When the configured domain isn't authorized in Resend yet (dev/staging), fallback to onboarding@resend.dev
-      if (
-        status === 403 &&
-        msg.includes('not authorized to send emails from') &&
-        configuredFrom !== 'onboarding@resend.dev'
-      ) {
-        this.logger.warn(
-          `Domain not authorized for "${configuredFrom}" — retrying with onboarding@resend.dev`,
-        );
-        try {
-          await postEmail('onboarding@resend.dev');
-          return true;
-        } catch (retryErr) {
-          deliveryError = retryErr;
-        }
-      }
-
+      // Don't retry with Resend's shared onboarding sender: a fallback sender is not a
+      // production identity and can be rejected independently of the configured domain.
+      // Provider messages can include recipient or account details, so log only status/type.
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       this.logger.error(
-        `Failed to deliver ${mail.label}`,
-        deliveryError instanceof Error ? deliveryError.message : undefined,
+        `Failed to deliver ${mail.label} via Resend (HTTP ${status ?? 'network error'})`,
       );
       return false;
     }

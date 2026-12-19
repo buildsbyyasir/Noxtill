@@ -39,15 +39,51 @@ export class InstagramConnector extends StandardOAuth2Connector {
     super(config);
   }
 
+  private async findIgAccount(
+    tokens: SocialOAuthTokens,
+    wantedId?: string,
+  ): Promise<{ id: string; username: string } | null> {
+    const response = await axios.get<{
+      data: {
+        id: string;
+        instagram_business_account?: { id: string; username?: string };
+      }[];
+    }>(`${GRAPH}/me/accounts`, {
+      params: {
+        access_token: tokens.accessToken,
+        fields: 'id,instagram_business_account{id,username}',
+        limit: 100,
+      },
+    });
+    const accounts = (response.data.data ?? [])
+      .map((p) => p.instagram_business_account)
+      .filter((a): a is { id: string; username?: string } => !!a?.id);
+    const hit =
+      (wantedId && accounts.find((a) => a.id === wantedId)) || accounts[0];
+    return hit ? { id: hit.id, username: hit.username ?? hit.id } : null;
+  }
+
+  private async resolveIgUserId(
+    tokens: SocialOAuthTokens,
+    meta: Record<string, unknown>,
+  ): Promise<string | undefined> {
+    const fromMeta = meta.igUserId as string | undefined;
+    if (fromMeta) return fromMeta;
+    return (await this.findIgAccount(tokens))?.id;
+  }
+
   protected async fetchAccountInfo(
     tokens: SocialOAuthTokens,
   ): Promise<SocialAccountInfo> {
-    const response = await axios.get<{ id: string; username: string }>(
-      `${GRAPH}/me`,
-      {
-        params: { access_token: tokens.accessToken, fields: 'id,username' },
-      },
-    );
+    // A Facebook user has no `username`; the Instagram Business account hangs
+    // off one of the user's Facebook Pages.
+    const ig = await this.findIgAccount(tokens);
+    if (!ig) {
+      throw new Error(
+        'No Instagram Business account is linked to a Facebook Page you manage',
+      );
+    }
+    const response = { data: ig };
     return {
       externalAccountId: response.data.id,
       externalAccountName: response.data.username,
@@ -60,17 +96,39 @@ export class InstagramConnector extends StandardOAuth2Connector {
     post: SocialPublishPayload,
     meta: Record<string, unknown>,
   ): Promise<SocialPublishResult> {
-    const igUserId = meta.igUserId as string | undefined;
+    const igUserId = await this.resolveIgUserId(tokens, meta);
     if (!igUserId)
       throw new Error(
         'No Instagram Business account selected for this business',
       );
 
+    const isVideo = post.mediaTypes?.[0] === 'video';
     const container = await axios.post<{ id: string }>(
       `${GRAPH}/${igUserId}/media`,
-      { image_url: post.mediaUrls[0], caption: post.caption },
+      isVideo
+        ? {
+            media_type: 'REELS',
+            video_url: post.mediaUrls[0],
+            caption: post.caption,
+          }
+        : { image_url: post.mediaUrls[0], caption: post.caption },
       { params: { access_token: tokens.accessToken } },
     );
+    // Instagram processes media asynchronously; publishing before the container
+    // is FINISHED fails with a 400, so wait for it (~60s for a photo, ~5 min for a video).
+    const attempts = isVideo ? 150 : 30;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const statusRes = await axios.get<{ status_code?: string }>(
+        `${GRAPH}/${container.data.id}`,
+        { params: { fields: 'status_code', access_token: tokens.accessToken } },
+      );
+      const code = statusRes.data.status_code;
+      if (code === 'FINISHED' || code === 'PUBLISHED') break;
+      if (code === 'ERROR' || code === 'EXPIRED') {
+        throw new Error(`Instagram media container ${code}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
     const published = await axios.post<{ id: string }>(
       `${GRAPH}/${igUserId}/media_publish`,
       { creation_id: container.data.id },
@@ -116,7 +174,7 @@ export class InstagramConnector extends StandardOAuth2Connector {
     tokens: SocialOAuthTokens,
     meta: Record<string, unknown>,
   ): Promise<SocialInsights> {
-    const igUserId = meta.igUserId as string | undefined;
+    const igUserId = await this.resolveIgUserId(tokens, meta);
     const response = await axios.get<{
       data: { name: string; values: { value: number }[] }[];
     }>(`${GRAPH}/${igUserId}/insights`, {

@@ -492,6 +492,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       linkedin: { init: "LI", color: "#175CD3", bg: "#EFF8FF" },
       twitter: { init: "X", color: "#475467", bg: "#F2F4F7" },
       youtube: { init: "YT", color: "#B42318", bg: "#FEF3F2" },
+      threads: { init: "TH", color: "#101828", bg: "#F2F4F7" },
     };
     const STANDARD_PLATFORMS = SOCIAL_PLATFORMS.map((pf) => ({
       pf,

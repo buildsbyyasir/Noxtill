@@ -297,7 +297,13 @@ export class SocialPostsService {
         const connector = this.connectors.get(target.platform);
         const result = await connector.publish(
           tokens,
-          { caption: post.caption, mediaUrls },
+          {
+            caption: post.caption,
+            mediaUrls,
+            mediaTypes: mediaKeys.map((key) =>
+              /\.(mp4|quicktime|mov|m4v|webm)$/i.test(key) ? 'video' : 'image',
+            ),
+          },
           (account?.meta as Record<string, unknown>) ?? {},
         );
 
@@ -316,7 +322,7 @@ export class SocialPostsService {
           where: { id: target.id },
           data: {
             status: SocialPostTargetStatus.failed,
-            errorMessage: (error as Error).message,
+            errorMessage: ((e: any) => { const d = e?.response?.data?.error; return (d ? `${d.message ?? ""} ${d.error_user_msg ?? ""} (code ${d.code ?? ""}/${d.error_subcode ?? ""})` : (e as Error).message).slice(0, 180); })(error),
           },
         });
         anyFailure = true;

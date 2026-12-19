@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api-client";
@@ -9,6 +9,17 @@ import { useAuthStore } from "@/store/auth-store";
 import { ArrowRight, AuthCard, BackToLogin, C, InfoNote, OrDivider, PrimaryButton } from "@/components/auth-flow/auth-ui";
 import { OtpInput } from "@/components/auth-flow/otp-input";
 import { refreshSession } from "@/components/auth-flow/session";
+
+const subscribeToLocation = (callback: () => void) => {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+};
+const getLocationSearch = () => window.location.search;
+const getServerLocationSearch = () => "";
+const DELIVERY_FAILURE_NOTICE = {
+  tone: "danger" as const,
+  text: "Your account was created, but we couldn't send the verification email. Wait for the resend timer, then try Resend code. If it still fails, contact support.",
+};
 
 /** Opens the user's webmail when the domain is a known provider; otherwise the default mail app. */
 function mailAppUrl(email: string): string {
@@ -25,6 +36,12 @@ export default function CheckEmailPage() {
   const router = useRouter();
   const hasHydrated = useAuthStore((s) => s.hasHydrated);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const locationSearch = useSyncExternalStore(
+    subscribeToLocation,
+    getLocationSearch,
+    getServerLocationSearch,
+  );
+  const deliveryFailed = new URLSearchParams(locationSearch).get("delivery") === "failed";
   // Resend cooldown: an absolute deadline (from the server, or from our last resend) + a 1s clock.
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -64,6 +81,7 @@ export default function CheckEmailPage() {
 
   const email = status?.email ?? "";
   const codeLength = status?.codeLength ?? 6;
+  const visibleNotice = notice ?? (deliveryFailed ? DELIVERY_FAILURE_NOTICE : null);
 
   const submitCode = useCallback(
     async (value: string) => {
@@ -181,6 +199,8 @@ export default function CheckEmailPage() {
         )}
       </div>
 
+      {visibleNotice && <InfoNote tone={visibleNotice.tone} margin="0 0 18px">{visibleNotice.text}</InfoNote>}
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -251,7 +271,6 @@ export default function CheckEmailPage() {
         </button>
       </div>
 
-      {notice && <InfoNote tone={notice.tone} margin="0 0 12px">{notice.text}</InfoNote>}
       <InfoNote>Once verified, you&apos;ll be taken to the next setup step automatically.</InfoNote>
       <BackToLogin onClick={backToLogin} />
     </AuthCard>

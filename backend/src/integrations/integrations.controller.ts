@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -70,9 +71,19 @@ export class IntegrationsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('provider') provider: string,
   ) {
+    const parsedProvider = parseProvider(provider);
+    if (
+      parsedProvider === IntegrationProvider.whatsapp &&
+      user.role !== 'owner' &&
+      user.role !== 'manager'
+    ) {
+      throw new ForbiddenException(
+        'Only a business owner or admin can disconnect WhatsApp.',
+      );
+    }
     return this.integrations.disconnect(
       user.businessId,
-      parseProvider(provider),
+      parsedProvider,
       user.sub,
     );
   }
