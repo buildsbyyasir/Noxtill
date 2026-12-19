@@ -1,4 +1,7 @@
 import { Role } from '@prisma/client';
+import { CAPABILITY_KEY } from '../common/decorators/require-capability.decorator';
+import { CAPABILITIES } from '../common/capabilities/capabilities.constants';
+import { BrainController } from './brain.controller';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchScopeService } from '../common/tenancy/branch-scope.service';
 import type { AuthenticatedUser } from '../common/tenancy/auth-context';
@@ -198,5 +201,20 @@ describe('Business Brain (real DB)', () => {
     const w = await prisma.brainWatch.findFirst({ where: { businessId } });
     expect(w?.status).toBe('triggered');
     expect(Number(w?.lastValue)).toBe(12);
+  });
+});
+
+describe('BrainController access', () => {
+  it('requires profit.view on every route, with brain.approve still on the rules route', () => {
+    expect(Reflect.getMetadata(CAPABILITY_KEY, BrainController)).toBe(
+      CAPABILITIES.PROFIT_VIEW,
+    );
+    expect(
+      Reflect.getMetadata(
+        CAPABILITY_KEY,
+        Object.getOwnPropertyDescriptor(BrainController.prototype, 'setRule')!
+          .value as object,
+      ),
+    ).toBe(CAPABILITIES.BRAIN_APPROVE);
   });
 });

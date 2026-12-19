@@ -660,6 +660,25 @@ describe('WorkflowTriggerService (UPD-BE-028)', () => {
       }),
     ]);
 
+    // While the workflow is paused, its due wait does not resume and sends nothing more.
+    expect(
+      await service.resumeWaitingRun(
+        businessId,
+        workflow.id,
+        waiting.id,
+        new Date(waiting.waitingUntil!.getTime() + 1),
+      ),
+    ).toBe(false);
+    await expect(
+      prisma.workflowRun.findUniqueOrThrow({ where: { id: waiting.id } }),
+    ).resolves.toMatchObject({ status: WorkflowRunStatus.waiting });
+    expect(sendGate.send).toHaveBeenCalledTimes(1);
+
+    // Turned back on, the same run carries on from where it waited.
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: { active: true },
+    });
     expect(
       await service.resumeWaitingRun(
         businessId,
@@ -668,6 +687,10 @@ describe('WorkflowTriggerService (UPD-BE-028)', () => {
         new Date(waiting.waitingUntil!.getTime() + 1),
       ),
     ).toBe(true);
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: { active: false },
+    });
     const completed = await prisma.workflowRun.findUniqueOrThrow({
       where: { id: waiting.id },
     });
@@ -758,6 +781,21 @@ describe('WorkflowTriggerService (UPD-BE-028)', () => {
       role: Role.owner,
       capabilities: [],
     } as AuthenticatedUser;
+    // A paused workflow refuses the approval rather than recording a yes that never runs.
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: { active: false },
+    });
+    await expect(
+      approvalsService.decide(owner, approval.id, 'approve'),
+    ).rejects.toThrow('This workflow is paused');
+    await expect(
+      prisma.workflowApproval.findUniqueOrThrow({ where: { id: approval.id } }),
+    ).resolves.toMatchObject({ status: 'pending' });
+    await prisma.workflow.update({
+      where: { id: workflow.id },
+      data: { active: true },
+    });
     const decided = await approvalsService.decide(
       owner,
       approval.id,

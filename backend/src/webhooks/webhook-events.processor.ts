@@ -96,6 +96,42 @@ function phoneHandle(raw: string): string {
   return digits ? `+${digits}` : raw;
 }
 
+/**
+ * Which business an inbound message belongs to, decided by the number (or WhatsApp phone number
+ * id) that received it. `tenant`: a number one business owns. `shared`: a platform number every
+ * business sends from, where only a known customer can tie the message to a business. `unknown`:
+ * neither, so the message is not filed anywhere rather than guessed into some tenant's inbox.
+ */
+export type InboundDestination =
+  | { kind: 'tenant'; businessId: string }
+  | { kind: 'shared' }
+  | { kind: 'unknown' };
+
+/** CTIA opt-out keywords for SMS. WhatsApp only takes the unambiguous two ("cancel" there usually
+ * means an appointment). The reply is still filed so staff can see it. */
+const SMS_OPT_OUT_KEYWORDS = new Set([
+  'stop',
+  'stopall',
+  'unsubscribe',
+  'cancel',
+  'end',
+  'quit',
+]);
+const WHATSAPP_OPT_OUT_KEYWORDS = new Set(['stop', 'unsubscribe']);
+
+export function isOptOutReply(
+  text: string | undefined,
+  channel: 'sms' | 'whatsapp',
+): boolean {
+  const word = (text ?? '')
+    .trim()
+    .replace(/[.!]+$/, '')
+    .toLowerCase();
+  return (
+    channel === 'sms' ? SMS_OPT_OUT_KEYWORDS : WHATSAPP_OPT_OUT_KEYWORDS
+  ).has(word);
+}
+
 const META_STATUS_MAP: Record<string, MessageStatus> = {
   sent: MessageStatus.sent,
   delivered: MessageStatus.delivered,
@@ -232,6 +268,7 @@ export class WebhookEventsProcessor extends WorkerHost {
           job.data as {
             type?: string;
             from?: string;
+            to?: string;
             id?: string;
             text?: string;
           },
@@ -488,35 +525,40 @@ export class WebhookEventsProcessor extends WorkerHost {
     const sender = message.from?.trim();
     if (!sender) return;
 
-    // Unified Inbox: a business that connected its own WhatsApp number is identified exactly by
-    // phone_number_id; on the shared platform number only a known customer ties it to a business.
-    const own = message.phoneNumberId
-      ? await this.prisma.integration.findFirst({
-          where: {
-            provider: 'whatsapp',
-            status: { in: ['connected', 'needs_attention'] },
-            meta: { path: '$.phoneNumberId', equals: message.phoneNumberId },
-          },
-          select: { businessId: true },
-        })
-      : null;
+    // Unified Inbox: the receiving phone_number_id decides the business. A business's own
+    // connected number files the message there; on the shared platform number only a known
+    // customer (or the message a reply quotes) ties it to a business. Any other number is not
+    // filed, so a message is never guessed into another tenant's inbox by a phone match.
+    const destination = await this.metaDestination(message.phoneNumberId);
+    if (destination.kind === 'unknown') {
+      this.logger.warn(
+        'WhatsApp message to a number no business owns was not filed',
+      );
+      return;
+    }
+    const ownBusinessId =
+      destination.kind === 'tenant' ? destination.businessId : undefined;
     const customer = await this.resolveInboundCustomer(
       sender,
       message.context?.id,
-      own?.businessId,
+      ownBusinessId,
     );
     if (customer) {
       await this.whatsappWindow.refresh(customer.businessId, customer.id);
     }
 
-    const businessId = own?.businessId ?? customer?.businessId;
+    const businessId = ownBusinessId ?? customer?.businessId;
     if (!businessId) return;
+    const text = metaMessageText(message);
+    if (customer && isOptOutReply(message.text?.body, 'whatsapp')) {
+      await this.recordOptOut(customer);
+    }
     const conversation = await this.inbox.ingest({
       businessId,
       channel: 'whatsapp',
       contactHandle: phoneHandle(sender),
       contactName: message.contactName,
-      text: metaMessageText(message),
+      text,
       externalKey: message.id ? `whatsapp:${message.id}` : undefined,
       receivedAt: message.timestamp
         ? new Date(Number(message.timestamp) * 1000)
@@ -526,6 +568,117 @@ export class WebhookEventsProcessor extends WorkerHost {
     if (conversation?.customerId && conversation.customerId !== customer?.id) {
       await this.whatsappWindow.refresh(businessId, conversation.customerId);
     }
+  }
+
+  /** A WhatsApp phone_number_id: one business's own connected number, the platform's shared one
+   * (META_WA_PHONE_ID, comma-separated if several), or unknown. */
+  private async metaDestination(
+    phoneNumberId?: string,
+  ): Promise<InboundDestination> {
+    const id = phoneNumberId?.trim();
+    if (!id) return { kind: 'unknown' };
+    const rows = await this.prisma.integration.findMany({
+      where: {
+        provider: 'whatsapp',
+        status: { in: ['connected', 'needs_attention'] },
+        meta: { path: '$.phoneNumberId', equals: id },
+      },
+      take: 10,
+      select: { businessId: true },
+    });
+    const owners = [...new Set(rows.map((r) => r.businessId))];
+    if (owners.length === 1) return { kind: 'tenant', businessId: owners[0] };
+    if (owners.length > 1) return { kind: 'unknown' };
+    return this.envList('META_WA_PHONE_ID').includes(id)
+      ? { kind: 'shared' }
+      : { kind: 'unknown' };
+  }
+
+  /**
+   * The number an SMS or Twilio/Telnyx WhatsApp message was sent to: a number one business owns
+   * (its own line or an active tracking number), one of the platform's shared sending numbers
+   * (TWILIO_FROM_NUMBER, TELNYX_FROM_NUMBER, INBOX_SHARED_NUMBERS), or unknown.
+   */
+  private async phoneDestination(to?: string): Promise<InboundDestination> {
+    const raw = to
+      ?.trim()
+      .replace(/^whatsapp:/i, '')
+      .trim();
+    if (!raw) return { kind: 'unknown' };
+    const handles = [...new Set([raw, phoneHandle(raw)])];
+    const [owned, tracked] = await Promise.all([
+      this.prisma.phoneNumber.findMany({
+        where: { phoneNumber: { in: handles } },
+        take: 10,
+        select: { businessId: true },
+      }),
+      this.prisma.voiceTrackingNumber.findMany({
+        where: { phoneNumber: { in: handles }, active: true },
+        take: 10,
+        select: { businessId: true },
+      }),
+    ]);
+    const owners = [
+      ...new Set([...owned, ...tracked].map((r) => r.businessId)),
+    ];
+    if (owners.length === 1) return { kind: 'tenant', businessId: owners[0] };
+    if (owners.length > 1) return { kind: 'unknown' };
+    const shared = new Set(
+      ['TWILIO_FROM_NUMBER', 'TELNYX_FROM_NUMBER', 'INBOX_SHARED_NUMBERS']
+        .flatMap((key) => this.envList(key))
+        .map((n) => phoneHandle(n.replace(/^whatsapp:/i, ''))),
+    );
+    return shared.has(phoneHandle(raw))
+      ? { kind: 'shared' }
+      : { kind: 'unknown' };
+  }
+
+  /**
+   * Business and customer for an inbound SMS/WhatsApp from `from` to `to`. A business's own number
+   * files the message there even from an unknown sender; the shared number needs exactly one known
+   * customer; anything else files nothing.
+   */
+  private async routeInboundPhone(
+    from: string,
+    to: string | undefined,
+  ): Promise<{
+    businessId: string;
+    customer: { id: string; businessId: string } | null;
+  } | null> {
+    const destination = await this.phoneDestination(to);
+    if (destination.kind === 'tenant') {
+      const customer = await this.resolveInboundCustomer(
+        from,
+        undefined,
+        destination.businessId,
+      );
+      return { businessId: destination.businessId, customer };
+    }
+    if (destination.kind === 'shared') {
+      const customer = await this.resolveInboundCustomer(from);
+      return customer ? { businessId: customer.businessId, customer } : null;
+    }
+    this.logger.warn('Inbound text to a number no business owns was not filed');
+    return null;
+  }
+
+  private envList(key: string): string[] {
+    const value = this.config?.get<string>(key) ?? process.env[key] ?? '';
+    return value
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+
+  /** A STOP-style reply opts the customer out of marketing in the business it was filed under. */
+  private async recordOptOut(customer: {
+    id: string;
+    businessId: string;
+  }): Promise<void> {
+    await this.prisma.customer.updateMany({
+      where: { id: customer.id, businessId: customer.businessId },
+      data: { optedOut: true },
+    });
   }
 
   /**
@@ -620,10 +773,15 @@ export class WebhookEventsProcessor extends WorkerHost {
     const isWhatsapp = /^whatsapp:/i.test(rawFrom);
     const from = rawFrom.replace(/^whatsapp:/i, '');
     if (!from) return;
-    const customer = await this.resolveInboundCustomer(from);
-    if (!customer) return;
-    if (isWhatsapp) {
+    const routed = await this.routeInboundPhone(from, message.to);
+    if (!routed) return;
+    const { businessId, customer } = routed;
+    const channel = isWhatsapp ? 'whatsapp' : 'sms';
+    if (customer && isWhatsapp) {
       await this.whatsappWindow.refresh(customer.businessId, customer.id);
+    }
+    if (customer && isOptOutReply(message.text, channel)) {
+      await this.recordOptOut(customer);
     }
     const text = message.text?.trim()
       ? message.text
@@ -631,54 +789,43 @@ export class WebhookEventsProcessor extends WorkerHost {
         ? '(photo or file with no text)'
         : '(message with no text)';
     await this.inbox.ingest({
-      businessId: customer.businessId,
-      channel: isWhatsapp ? 'whatsapp' : 'sms',
+      businessId,
+      channel,
       contactHandle: phoneHandle(from),
       text,
       externalKey: message.id ? `twilio:${message.id}` : undefined,
-      customerId: customer.id,
+      customerId: customer?.id,
     });
   }
 
   private async handleTelnyxInbound(message: {
     type?: string;
     from?: string;
+    to?: string;
     id?: string;
     text?: string;
   }): Promise<void> {
     if (!message.from) return;
-    const customer = await this.resolveInboundCustomer(message.from);
-    if (!customer) return;
+    const routed = await this.routeInboundPhone(message.from, message.to);
+    if (!routed) return;
+    const { businessId, customer } = routed;
+    const channel = message.type === 'whatsapp' ? 'whatsapp' : 'sms';
     // Telnyx's WhatsApp product rides the same messaging window rule as Meta's — SMS/MMS have no
     // such window, so only refresh it for whatsapp-typed inbound messages.
-    if (message.type === 'whatsapp') {
+    if (customer && channel === 'whatsapp') {
       await this.whatsappWindow.refresh(customer.businessId, customer.id);
     }
+    if (customer && isOptOutReply(message.text, channel)) {
+      await this.recordOptOut(customer);
+    }
     await this.inbox.ingest({
-      businessId: customer.businessId,
-      channel: message.type === 'whatsapp' ? 'whatsapp' : 'sms',
+      businessId,
+      channel,
       contactHandle: phoneHandle(message.from),
       text: message.text ?? '(message with no text)',
       externalKey: message.id ? `telnyx:${message.id}` : undefined,
-      customerId: customer.id,
+      customerId: customer?.id,
     });
-  }
-
-  /**
-   * There is no inbound-phone-number-to-business mapping yet. Customer.phone is only unique
-   * inside a business, so refresh the WhatsApp window only when exactly one active CRM customer
-   * owns the sender number. Ambiguous phone matches must not refresh an arbitrary tenant's window.
-   */
-  private async refreshUniqueCustomerWindow(phone: string) {
-    const customers = await this.prisma.customer.findMany({
-      where: { phone, status: 'active' },
-      orderBy: [{ id: 'asc' }],
-      take: 2,
-      select: { id: true, businessId: true },
-    });
-    if (customers.length !== 1) return;
-    const customer = customers[0];
-    await this.whatsappWindow.refresh(customer.businessId, customer.id);
   }
 
   private async handleTelnyxStatus(body: {

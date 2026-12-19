@@ -106,6 +106,9 @@ export class WorkflowScheduleProcessor extends WorkerHost {
       where: {
         status: 'waiting',
         waitingUntil: { lte: now },
+        // A paused or archived workflow keeps its waiting runs where they are; they carry on
+        // when it is turned back on (and don't crowd out live workflows' runs in this batch).
+        workflow: { active: true, archivedAt: null },
       },
       orderBy: [{ waitingUntil: 'asc' }, { id: 'asc' }],
       take: 100,

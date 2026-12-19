@@ -142,7 +142,14 @@ class RuleDto {
   value!: number;
 }
 
-/** Business Brain. Auth and tenancy are global guards; approvals are checked per action inside the service. */
+/**
+ * Business Brain. Auth and tenancy are global guards; approvals are checked per action inside the
+ * service. Every view reads the business's revenue, profit, margin and debtors, so the whole
+ * controller needs profit.view (owner and manager by default); staff get a 403 like on Profit.
+ * Branch reads go through BranchScopeService, which only widens to sibling branches for a member
+ * of the group's root business.
+ */
+@RequireCapability(CAPABILITIES.PROFIT_VIEW)
 @Controller('brain')
 export class BrainController {
   constructor(

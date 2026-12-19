@@ -316,6 +316,9 @@ export const BUSINESS_MODULE_API_PATHS: ReadonlyArray<{
   { prefix: 'messages', moduleKey: 'unified-inbox' },
   { prefix: 'messaging', moduleKey: 'unified-inbox' },
   { prefix: 'business-brain', moduleKey: 'business-brain' },
+  // The Business Brain controller is served under `/brain`; without this the module's on/off
+  // switch never applied to it.
+  { prefix: 'brain', moduleKey: 'business-brain' },
   { prefix: 'opportunity-radar', moduleKey: 'opportunity-radar' },
   { prefix: 'business-simulator', moduleKey: 'business-simulator' },
   { prefix: 'diagnosis-center', moduleKey: 'diagnosis-center' },

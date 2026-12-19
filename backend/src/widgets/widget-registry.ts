@@ -8,6 +8,10 @@ import {
   Role,
 } from '@prisma/client';
 import { WidgetCategory } from './widgets.constants';
+import {
+  CAPABILITIES,
+  type Capability,
+} from '../common/capabilities/capabilities.constants';
 
 export interface WidgetContext {
   businessId: string;
@@ -22,6 +26,12 @@ export interface WidgetDefinition {
   key: string;
   title: string;
   category: WidgetCategory;
+  /**
+   * The capability a person must hold to read this widget over `GET /widgets/:key` — the same one
+   * that gates its data on its own screen and in the AI Assistant, so a role that can't see profit,
+   * debtors or the staff leaderboard there can't read them from the dashboard API either.
+   */
+  requires?: Capability;
   resolve(ctx: WidgetContext): Promise<unknown>;
 }
 
@@ -59,6 +69,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'revenue_today',
     title: "Today's Revenue",
     category: 'sales',
+    requires: CAPABILITIES.PROFIT_VIEW,
     async resolve({ tenantPrisma }) {
       const since = startOfToday();
       const agg = await tenantPrisma.client.order.aggregate({
@@ -92,6 +103,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'avg_order_value_month',
     title: 'Average Order Value (this month)',
     category: 'sales',
+    requires: CAPABILITIES.PROFIT_VIEW,
     async resolve({ tenantPrisma, days }) {
       const since = startOfRange(days);
       const agg = await tenantPrisma.client.order.aggregate({
@@ -111,6 +123,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'revenue_this_month',
     title: 'Revenue (this month)',
     category: 'sales',
+    requires: CAPABILITIES.PROFIT_VIEW,
     async resolve({ tenantPrisma, days }) {
       const since = startOfRange(days);
       const agg = await tenantPrisma.client.order.aggregate({
@@ -130,6 +143,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'top_products_month',
     title: 'Top Products (this month)',
     category: 'sales',
+    requires: CAPABILITIES.PROFIT_VIEW,
     async resolve({ businessId, tenantPrisma, days }) {
       const since = startOfRange(days);
       const rows = await tenantPrisma.client.$queryRaw<
@@ -155,6 +169,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'expenses_this_month',
     title: 'Expenses (this month)',
     category: 'sales',
+    requires: CAPABILITIES.PROFIT_VIEW,
     async resolve({ tenantPrisma, days }) {
       const since = startOfRange(days);
       const agg = await tenantPrisma.client.expense.aggregate({
@@ -183,6 +198,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'credit_outstanding',
     title: 'Credit Outstanding',
     category: 'credit',
+    requires: CAPABILITIES.CREDIT_MANAGE,
     async resolve({ businessId, tenantPrisma }) {
       const rows = await tenantPrisma.client.$queryRaw<
         { total: string | null }[]
@@ -274,6 +290,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'campaign_performance_month',
     title: 'Campaign Performance (this month)',
     category: 'marketing',
+    requires: CAPABILITIES.AUTOMATIONS_MANAGE,
     async resolve({ tenantPrisma, days }) {
       const since = startOfRange(days);
       const campaigns = await tenantPrisma.client.campaign.findMany({
@@ -314,6 +331,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'staff_leaderboard_month',
     title: 'Staff Sales Leaderboard (this month)',
     category: 'staff',
+    requires: CAPABILITIES.STAFF_MANAGE,
     async resolve({ businessId, tenantPrisma, days }) {
       const since = startOfRange(days);
       const rows = await tenantPrisma.client.$queryRaw<
@@ -349,6 +367,7 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     key: 'message_quota_usage',
     title: 'Message Quota Usage',
     category: 'messaging',
+    requires: CAPABILITIES.MESSAGING_CHANNELS_MANAGE,
     async resolve({ businessId, tenantPrisma }) {
       const business = await tenantPrisma.client.business.findUniqueOrThrow({
         where: { id: businessId },

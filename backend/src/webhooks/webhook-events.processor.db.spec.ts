@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappWindowService } from '../whatsapp/whatsapp-window.service';
 import { WebhookEventsProcessor } from './webhook-events.processor';
 
+const SHARED_WA_PHONE_ID = 'shared-wa-phone-id';
+
 describe('WebhookEventsProcessor (MySQL)', () => {
   let prisma: PrismaService;
   let processor: WebhookEventsProcessor;
@@ -69,6 +71,9 @@ describe('WebhookEventsProcessor (MySQL)', () => {
         refresh: refreshWhatsappWindow,
       } as unknown as WhatsappWindowService,
       { ingest: jest.fn().mockResolvedValue(null) } as never,
+      {
+        get: (key: string) => ({ META_WA_PHONE_ID: SHARED_WA_PHONE_ID })[key],
+      } as never,
     );
   });
 
@@ -217,7 +222,10 @@ describe('WebhookEventsProcessor (MySQL)', () => {
       data: { businessId, phone, name: 'Unique webhook sender' },
     });
 
-    await runJob('meta-inbound', { from: phone });
+    await runJob('meta-inbound', {
+      from: phone,
+      phoneNumberId: SHARED_WA_PHONE_ID,
+    });
 
     expect(refreshWhatsappWindow).toHaveBeenCalledTimes(1);
     expect(refreshWhatsappWindow).toHaveBeenCalledWith(businessId, customer.id);
@@ -249,6 +257,7 @@ describe('WebhookEventsProcessor (MySQL)', () => {
     await runJob('meta-inbound', {
       id: `meta-inbound-${sequence++}`,
       from: phone,
+      phoneNumberId: SHARED_WA_PHONE_ID,
       context: { id: providerRef },
     });
 
@@ -295,6 +304,7 @@ describe('WebhookEventsProcessor (MySQL)', () => {
     await runJob('meta-inbound', {
       id: `meta-inbound-${sequence++}`,
       from: unrelatedSenderPhone,
+      phoneNumberId: SHARED_WA_PHONE_ID,
       context: { id: providerRef },
     });
 
@@ -317,8 +327,15 @@ describe('WebhookEventsProcessor (MySQL)', () => {
       }),
     ]);
 
-    await runJob('meta-inbound', { from: phone });
-    await runJob('telnyx-inbound', { from: phone, type: 'whatsapp' });
+    await runJob('meta-inbound', {
+      from: phone,
+      phoneNumberId: SHARED_WA_PHONE_ID,
+    });
+    await runJob('telnyx-inbound', {
+      from: phone,
+      to: '+13082703537',
+      type: 'whatsapp',
+    });
 
     expect(refreshWhatsappWindow).not.toHaveBeenCalled();
   });

@@ -93,3 +93,37 @@ export function verifyTelnyxSignature(
     return false;
   }
 }
+
+/**
+ * Resend signs its webhooks the Svix way: HMAC-SHA256 over `${svix-id}.${svix-timestamp}.${rawBody}`
+ * with the base64 key after the `whsec_` prefix, sent base64 as one or more space-separated
+ * `v1,<signature>` entries in `svix-signature`. The timestamp must be within `toleranceSeconds`.
+ */
+export function verifySvixSignature(
+  rawBody: Buffer,
+  idHeader: string | undefined,
+  timestampHeader: string | undefined,
+  signatureHeader: string | undefined,
+  secret: string,
+  toleranceSeconds = 300,
+): boolean {
+  if (!idHeader || !timestampHeader || !signatureHeader) return false;
+  const timestampSeconds = Number(timestampHeader);
+  if (!Number.isFinite(timestampSeconds)) return false;
+  if (Math.abs(Date.now() / 1000 - timestampSeconds) > toleranceSeconds) {
+    return false;
+  }
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  if (key.length === 0) return false;
+  const expected = createHmac('sha256', key)
+    .update(`${idHeader}.${timestampHeader}.`)
+    .update(rawBody)
+    .digest('base64');
+  return signatureHeader
+    .split(' ')
+    .map((entry) => entry.split(','))
+    .some(
+      ([version, signature]) =>
+        version === 'v1' && !!signature && safeEqual(signature, expected),
+    );
+}

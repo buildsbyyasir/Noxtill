@@ -83,6 +83,21 @@ export class WorkflowApprovalsService {
       );
     }
 
+    if (decision === 'approve') {
+      // A paused workflow runs nothing, so approving now would record a yes that never acts.
+      const workflow = await this.tenantPrisma.client.workflow.findFirst({
+        where: { id: approval.workflowId, businessId: user.businessId },
+        select: { active: true, archivedAt: true },
+      });
+      if (!workflow?.active || workflow.archivedAt) {
+        throw new AppException(
+          WORKFLOW_ERROR_CODES.APPROVAL_DECISION_NOT_ALLOWED,
+          'This workflow is paused. Turn it back on, then approve this step.',
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
+
     if (approval.status === WorkflowApprovalStatus.pending) {
       this.assertApprovalRunWaiting(approval);
       if (decision === 'approve') await this.assertPayloadUnchanged(approval);
