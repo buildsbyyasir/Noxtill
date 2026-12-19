@@ -17,6 +17,19 @@ export function substituteTemplateVariables(
 }
 
 /**
+ * WhatsApp's Cloud API rejects a template body parameter that is empty, or that contains a
+ * newline, a tab or more than four consecutive spaces (error 132000/131008). Normalise one value
+ * so a pre-approved template send carries the real figure instead of failing outright.
+ */
+export function toWhatsappTemplateParam(value: string | undefined): string {
+  const flat = (value ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  return flat.length > 0 ? flat : '-';
+}
+
+/**
  * Template registry keyed by (template_key, locale) — BE-020. Backs the send
  * gate's "template exists" check and renders the final message body.
  */
@@ -30,6 +43,18 @@ export class TemplateRegistryService {
   exists(templateKey: string, locale: string): boolean {
     const def = this.get(templateKey);
     return !!def && !!(def.locales[locale] ?? def.locales[DEFAULT_LOCALE]);
+  }
+
+  /**
+   * The `{{var}}` names of a template's copy, in the order they appear — the positional order a
+   * pre-approved WhatsApp template's `{{1}}..{{n}}` body parameters must be sent in. Empty when
+   * the template is unknown or has no variables.
+   */
+  variableOrder(templateKey: string, locale: string): string[] {
+    const def = this.get(templateKey);
+    const body = def?.locales[locale] ?? def?.locales[DEFAULT_LOCALE];
+    if (!body) return [];
+    return [...body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
   }
 
   render(

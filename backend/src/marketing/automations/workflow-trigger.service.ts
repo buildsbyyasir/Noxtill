@@ -1,5 +1,7 @@
+import { vendorNeutral } from '../../ai/vendor-neutral.util';
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
 import { MetersService } from '../../usage/meters.service';
+import { UsageLimitException } from '../../usage/usage.exception';
 import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SendGateService } from '../../messaging/send-gate.service';
@@ -453,9 +455,38 @@ export class WorkflowTriggerService {
         : {}),
     };
 
-    // Usage & Limits: automation runs are counted against the plan; this only refuses once a
-    // per-plan allowance has been set (counted-only until then).
-    await this.meters?.assertAllowance(businessId, 'automation_runs');
+    // Usage & Limits: automation runs are counted against the plan (master plan §9). Over the
+    // plan's monthly runs the trigger is still recorded, as a skipped run that says why, so the
+    // owner sees what did not happen instead of a silent gap.
+    try {
+      await this.meters?.assertAllowance(businessId, 'automation_runs');
+    } catch (error) {
+      if (!(error instanceof UsageLimitException)) throw error;
+      const reason = error.message;
+      const result = [
+        { type: 'plan_run_limit', skipped: true, reason },
+      ] as Prisma.InputJsonValue;
+      const run = await this.prisma.workflowRun.create({
+        data: {
+          ...baseData,
+          status: WorkflowRunStatus.skipped,
+          error: reason,
+          result,
+          attempts: {
+            create: {
+              businessId,
+              attemptNumber: 1,
+              status: WorkflowRunStatus.skipped,
+              error: reason,
+              result,
+              finishedAt: now,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      return { id: run.id, skippedByMonthlyLimit: true };
+    }
 
     if (limit === null) {
       const run = await this.prisma.workflowRun.create({
@@ -1222,9 +1253,17 @@ export class WorkflowTriggerService {
     status: WorkflowRunStatus,
     runResult: Prisma.InputJsonValue | undefined,
     attemptResult: Prisma.InputJsonValue | undefined,
-    error: string | null,
+    rawError: string | null,
   ) {
     const finishedAt = new Date();
+    // Run history is owner-facing and Noxtill is white-labelled: a raw error that names an outside
+    // service is kept in the server log only.
+    const error = rawError
+      ? vendorNeutral(rawError, 'This automation step could not be completed.')
+      : rawError;
+    if (rawError && error !== rawError) {
+      this.logger.warn(`Workflow run ${runId} failed: ${rawError}`);
+    }
     try {
       return await this.prisma.$transaction(async (tx) => {
         const finished = await tx.workflowRun.update({

@@ -73,7 +73,14 @@ export function CashFlowView() {
     return forecast.projection.map((d) => {
       const netFlow = includeObligations ? d.netFlow : round2(d.inflow - d.outflow + d.obligationsDue);
       cumulative = round2(cumulative + netFlow);
-      return { ...d, cumulativeNet: cumulative };
+      // The band's width comes from how much past days varied, so it is the same with or without obligations.
+      const half = d.cumulativeLow != null && d.cumulativeHigh != null ? (d.cumulativeHigh - d.cumulativeLow) / 2 : null;
+      return {
+        ...d,
+        cumulativeNet: cumulative,
+        cumulativeLow: half == null ? null : round2(cumulative - half),
+        cumulativeHigh: half == null ? null : round2(cumulative + half),
+      };
     });
   }, [forecast, includeObligations]);
 
@@ -91,14 +98,26 @@ export function CashFlowView() {
   const lowPoint = projection.length ? Math.min(...projection.map((d) => d.cumulativeNet)) : 0;
   const receivablesTotal = debtors.reduce((sum, d) => sum + d.balance, 0);
 
-  const min = Math.min(0, ...projection.map((d) => d.cumulativeNet));
-  const max = Math.max(0, ...projection.map((d) => d.cumulativeNet), 1);
+  const uncertainty = forecast?.uncertainty;
+  const hasBand = projection.some((d) => d.cumulativeLow != null);
+  const possibleShortfallDate = hasBand ? projection.find((d) => d.cumulativeLow != null && d.cumulativeLow < 0)?.date ?? null : null;
+  const lastDay = projection.length ? projection[projection.length - 1] : null;
+
+  const min = Math.min(0, ...projection.map((d) => d.cumulativeLow ?? d.cumulativeNet));
+  const max = Math.max(0, ...projection.map((d) => d.cumulativeHigh ?? d.cumulativeNet), 1);
   const W = 620, PH = 108, T = 14;
   const x = (i: number) => 34 + i * ((W - 48) / Math.max(1, projection.length - 1));
   const y = (v: number) => T + PH * (1 - (v - min) / (max - min));
   const pts = projection.map((d, i) => ({ x: +x(i).toFixed(1), y: +y(d.cumulativeNet).toFixed(1) }));
   const linePath = pts.map((p, i) => (i ? "L" : "M") + p.x + " " + p.y).join(" ");
   const areaPath = pts.length ? `${linePath} L${pts[pts.length - 1].x} ${T + PH} L${pts[0].x} ${T + PH} Z` : "";
+  const bandPath = hasBand
+    ? [
+        ...projection.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.cumulativeHigh ?? d.cumulativeNet).toFixed(1)}`),
+        ...projection.map((d, i) => ({ d, i })).reverse().map(({ d, i }) => `L${x(i).toFixed(1)} ${y(d.cumulativeLow ?? d.cumulativeNet).toFixed(1)}`),
+        "Z",
+      ].join(" ")
+    : "";
   const zeroY = +y(0).toFixed(1);
   const gridVals = [max, (max + min) / 2, min];
 
@@ -218,9 +237,30 @@ export function CashFlowView() {
             ))}
             <line x1={34} x2={608} y1={zeroY} y2={zeroY} stroke="#B42318" strokeWidth={1.5} />
             <text x={612} y={zeroY} fontSize={9.5} fill="#B42318" fontWeight={800}>0</text>
-            <path d={areaPath} fill="rgba(37,99,235,.09)" />
+            {hasBand ? (
+              <path d={bandPath} fill="rgba(37,99,235,.14)" stroke="none" aria-label="Likely range" />
+            ) : (
+              <path d={areaPath} fill="rgba(37,99,235,.09)" />
+            )}
             <path d={linePath} fill="none" stroke="#2563EB" strokeWidth={2.4} strokeLinejoin="round" />
           </svg>
+        )}
+        {projection.length > 0 && uncertainty && (
+          <div className="mt-2 flex flex-col gap-1">
+            {hasBand && lastDay && lastDay.cumulativeLow != null && lastDay.cumulativeHigh != null && (
+              <p className="m-0 text-[12.5px] font-semibold" style={{ color: "var(--app-text-muted)" }}>
+                By {formatDate(lastDay.date)}: most likely {formatCurrency(lastDay.cumulativeNet, currency)}, likely between {formatCurrency(lastDay.cumulativeLow, currency)} and {formatCurrency(lastDay.cumulativeHigh, currency)}.
+              </p>
+            )}
+            {!shortfallDate && possibleShortfallDate && (
+              <p className="m-0 text-[12.5px] font-semibold" style={{ color: "#B54708" }}>
+                Cash could dip below zero from around {formatDate(possibleShortfallDate)} on a slow stretch, though the most likely path stays above it.
+              </p>
+            )}
+            <p className="m-0 text-[11.5px]" style={{ color: "var(--app-text-disabled)" }}>
+              {hasBand ? "Shaded area: " : ""}{uncertainty.basis}
+            </p>
+          </div>
         )}
       </div>
 

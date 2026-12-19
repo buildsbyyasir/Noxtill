@@ -332,6 +332,7 @@ export class CommerceListingBuilderService {
     businessId: string,
     actorUserId: string,
     dto: GenerateCommerceListingDraftDto,
+    aiKind = 'complete',
   ) {
     await assertCommerceNotPaused(this.tenantPrisma, businessId);
     const product = await this.tenantPrisma.client.product.findFirst({
@@ -362,6 +363,7 @@ export class CommerceListingBuilderService {
       dto.language ?? 'en',
       dto.brandVoice?.trim() || null,
       sources,
+      aiKind,
     );
     const draft = await this.tenantPrisma.client.$transaction(async (tx) => {
       const created = await tx.commerceListingDraft.create({
@@ -563,6 +565,8 @@ export class CommerceListingBuilderService {
     language: string,
     brandVoice: string | null,
     sources: ListingSource[],
+    // The metered call is always the routed listing operation; the caller's kind is kept for its signature.
+    _aiKind = 'complete',
   ): Promise<ListingContent> {
     // Source records can come from suppliers and imports: they reach the model only as quoted data.
     const instructions = [

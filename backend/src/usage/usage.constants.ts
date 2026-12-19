@@ -550,6 +550,19 @@ export const PLAN_LIMITS: Record<
       enterprise: null,
     },
   },
+  /// Master plan §9: automation runs per month. Trial is not in that table, so it stays counted
+  /// only (no row here leaves the plan's value unset). Enterprise is negotiated per contract.
+  automation_runs: {
+    kind: 'allowance',
+    resetRule: 'period',
+    byPlan: {
+      starter: 0,
+      growth: 2000,
+      professional: 10000,
+      business: 50000,
+      enterprise: null,
+    },
+  },
   digitizer_pages: {
     kind: 'allowance',
     resetRule: 'period',
@@ -1020,6 +1033,36 @@ export const KIND_TO_OPERATION: Record<string, AiOperation | null> = {
     module: 'Projects & Tasks',
     label: 'Project insight',
     band: 'medium',
+  },
+  commerce_agent: {
+    code: 'commerce.specialist_agent',
+    module: 'Autonomous Commerce',
+    label: 'Commerce specialist agent run',
+    band: 'large',
+  },
+  customer_agent: {
+    code: 'customers.specialist_agent',
+    module: 'Customers',
+    label: 'Customer specialist agent run',
+    band: 'large',
+  },
+  inventory_agent: {
+    code: 'inventory.specialist_agent',
+    module: 'Inventory',
+    label: 'Inventory specialist agent run',
+    band: 'large',
+  },
+  finance_agent: {
+    code: 'finance.specialist_agent',
+    module: 'Finance',
+    label: 'Finance specialist agent run',
+    band: 'large',
+  },
+  seo_agent: {
+    code: 'seo.specialist_agent',
+    module: 'SEO',
+    label: 'SEO specialist agent run',
+    band: 'large',
   },
   workflow_agent: {
     code: 'automations.ai_node',

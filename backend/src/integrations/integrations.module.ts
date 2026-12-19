@@ -8,6 +8,8 @@ import { TokenCipherService } from './token-cipher.service';
 import { IntegrationAuditService } from './integration-audit.service';
 import { GmbConnector } from './connectors/gmb.connector';
 import { GoogleAdsConnector } from './connectors/google-ads.connector';
+import { GoogleSearchConsoleConnector } from './connectors/google-search-console.connector';
+import { GoogleAnalyticsConnector } from './connectors/google-analytics.connector';
 import { MerchantCenterConnector } from './connectors/merchant-center.connector';
 import { MetaAdsConnector } from './connectors/meta-ads.connector';
 import { TikTokAdsConnector } from './connectors/tiktok-ads.connector';
@@ -31,7 +33,6 @@ import {
 } from './connectors/stripe.connector';
 import { SquareConnector } from './connectors/square.connector';
 import { PayPalConnector } from './connectors/paypal.connector';
-import { GoogleAnalyticsConnector } from './connectors/google-analytics.connector';
 import { GoogleCalendarConnector } from './connectors/google-calendar.connector';
 import { OutlookConnector } from './connectors/outlook.connector';
 import { MailchimpConnector } from './connectors/mailchimp.connector';
@@ -51,6 +52,8 @@ import { EmailCampaignsModule } from './email/email-campaigns.module';
     IntegrationAuditService,
     GmbConnector,
     GoogleAdsConnector,
+    GoogleSearchConsoleConnector,
+    GoogleAnalyticsConnector,
     MerchantCenterConnector,
     MetaAdsConnector,
     TikTokAdsConnector,
@@ -72,7 +75,6 @@ import { EmailCampaignsModule } from './email/email-campaigns.module';
     StripeTestConnector,
     SquareConnector,
     PayPalConnector,
-    GoogleAnalyticsConnector,
     GoogleCalendarConnector,
     OutlookConnector,
     MailchimpConnector,
@@ -88,6 +90,7 @@ import { EmailCampaignsModule } from './email/email-campaigns.module';
     TokenCipherService,
     IntegrationAuditService,
     GmbConnector,
+    XeroConnector,
   ],
 })
 export class IntegrationsModule {}

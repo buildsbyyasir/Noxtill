@@ -7,6 +7,15 @@ export interface AiProviderFailure {
   message: string;
 }
 
+export interface AiSummaryProviderFailure {
+  status: 'not_configured' | 'blocked' | 'unavailable';
+  text: null;
+  message: string;
+  inputTokens: 0;
+  outputTokens: 0;
+  errorCode: string;
+}
+
 /**
  * Business-facing reasons only: the message names Noxtill, never the model vendor, and never carries
  * a raw provider body or credential. The code says which failure it was, for logs and the admin side.
@@ -83,5 +92,30 @@ export function describeAiProviderFailure(error: unknown): AiProviderFailure {
   return {
     code: 'AI_PROVIDER_REQUEST_FAILED',
     message: 'Noxtill AI could not complete this request. Please try again.',
+  };
+}
+
+/** Safe optional-AI summary fallback; deterministic agent evidence remains available. */
+export function describeAiSummaryProviderFailure(
+  error: unknown,
+  evidenceAvailableMessage: string,
+): AiSummaryProviderFailure {
+  const failure = describeAiProviderFailure(error);
+  const blocked = error instanceof AppException;
+  const notConfigured = failure.code === 'AI_PROVIDER_NOT_CONFIGURED';
+
+  return {
+    status: blocked
+      ? 'blocked'
+      : notConfigured
+        ? 'not_configured'
+        : 'unavailable',
+    text: null,
+    message: blocked
+      ? failure.message
+      : `${failure.message} ${evidenceAvailableMessage}`,
+    inputTokens: 0,
+    outputTokens: 0,
+    errorCode: failure.code,
   };
 }

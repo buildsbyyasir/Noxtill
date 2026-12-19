@@ -11,6 +11,11 @@ export interface ChannelSendParams {
   businessId: string;
   customerId?: string;
   /**
+   * Positional body parameters for a pre-approved WhatsApp template send (outside the 24h
+   * window), in the order the registry copy lists its `{{variables}}`. Other channels ignore it.
+   */
+  templateParams?: string[];
+  /**
    * Marketing vs utility (transactional). Email marketing leaves through the separate marketing
    * sender with an unsubscribe link (seam C14); utility mail uses the transactional sender.
    */

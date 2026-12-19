@@ -108,14 +108,14 @@ export function ToolPageLayout({ title, description, currentSlug, formulaInfo, f
       <main className="mx-auto max-w-[1180px] px-5 sm:px-8">
         {/* Method + FAQ */}
         {(formulaInfo || faqs.length > 0) && (
-          <div className="grid gap-10 py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-10 py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
             {formulaInfo && (
               <section aria-labelledby="method-h">
                 <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[#0B8A4C]">How it works</p>
                 <h2 id="method-h" className="text-[24px] font-bold leading-tight tracking-[-0.01em]">{formulaInfo.title}</h2>
                 <p className="mt-3 text-[15px] leading-relaxed text-[#4A5852]">{formulaInfo.description}</p>
                 {formulaInfo.formula && (
-                  <div className="mt-5 rounded-xl border border-[#D7EBDF] bg-[#F1F9F5] px-4 py-3.5 text-[13px] leading-relaxed text-[#0B5E36]" style={{ fontFamily: "var(--font-jbmono), ui-monospace, monospace" }}>
+                  <div className="mt-5 rounded-xl border border-[#D7EBDF] bg-[#F1F9F5] px-4 py-3.5 text-[13px] leading-relaxed text-[#0B5E36] [overflow-wrap:anywhere]" style={{ fontFamily: "var(--font-jbmono), ui-monospace, monospace" }}>
                     {formulaInfo.formula}
                   </div>
                 )}
@@ -124,7 +124,7 @@ export function ToolPageLayout({ title, description, currentSlug, formulaInfo, f
                     {formulaInfo.steps.map((step, i) => (
                       <li key={i} className="flex gap-3 text-[14.5px] leading-relaxed text-[#3E4B45]">
                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#10201A] text-[12px] font-bold text-white">{i + 1}</span>
-                        <span>{step.replace(/^Step \d+:\s*/, "")}</span>
+                        <span>{step.replace(/^(?:Step \d+:\s*|\d+\.\s+)/, "")}</span>
                       </li>
                     ))}
                   </ol>

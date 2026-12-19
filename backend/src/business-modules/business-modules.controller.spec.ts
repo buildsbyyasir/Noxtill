@@ -17,13 +17,18 @@ describe('BusinessModulesController', () => {
     setSelection.mockResolvedValue(['credit']);
     const owner = {
       businessId: 'business-1',
+      sub: 'owner-1',
       role: Role.owner,
     } as AuthenticatedUser;
 
     await expect(
       controller.saveSelection(owner, { enabled: ['sales'] }),
     ).resolves.toEqual({ disabled: ['credit'] });
-    expect(setSelection).toHaveBeenCalledWith('business-1', ['sales']);
+    expect(setSelection).toHaveBeenCalledWith(
+      'business-1',
+      ['sales'],
+      'owner-1',
+    );
   });
 
   it('rejects a non-owner before changing the selection', async () => {

@@ -82,15 +82,18 @@ export function DcImageSlot({
   const { s: vs, x: vx, y: vy } = view;
   const host = useRef<HTMLSpanElement>(null);
   const img = useRef<HTMLImageElement>(null);
-  // The frame resized for the whole picture, with its original inline values (restored on widen).
-  const resized = useRef<{ el: HTMLElement; orig: [string, string][] } | null>(null);
+  // The frame resized for the whole picture (and the slot itself, when the frame is a wrapper), with
+  // their original inline values (restored on widen).
+  const resized = useRef<{ el: HTMLElement; els: { el: HTMLElement; orig: [string, string][] }[] } | null>(null);
 
   const restore = useCallback(() => {
     const r = resized.current;
     if (!r) return;
-    for (const [k, v] of r.orig) {
-      if (v) r.el.style.setProperty(k, v);
-      else r.el.style.removeProperty(k);
+    for (const { el, orig } of r.els) {
+      for (const [k, v] of orig) {
+        if (v) el.style.setProperty(k, v);
+        else el.style.removeProperty(k);
+      }
     }
     resized.current = null;
   }, []);
@@ -109,11 +112,17 @@ export function DcImageSlot({
       if (frame) {
         const cropped = vs > 1.05 || Math.abs(el.clientWidth / el.clientHeight / (iw / ih) - 1) > 0.1;
         if (resized.current || cropped) {
-          if (!resized.current) resized.current = { el: frame, orig: FRAME_PROPS.map((k) => [k, frame.style.getPropertyValue(k)]) };
-          frame.style.setProperty("height", "auto", "important");
-          frame.style.setProperty("min-height", "0", "important");
-          frame.style.setProperty("max-height", "none", "important");
-          frame.style.setProperty("aspect-ratio", iw + " / " + ih, "important");
+          // A wrapper frame alone is not enough: the slot's own aspect-ratio / min-height would still
+          // crop the picture inside it, so the slot takes the picture's proportions too.
+          const targets = frame === el ? [frame] : [frame, el];
+          if (!resized.current)
+            resized.current = { el: frame, els: targets.map((t) => ({ el: t, orig: FRAME_PROPS.map((k) => [k, t.style.getPropertyValue(k)] as [string, string]) })) };
+          for (const t of targets) {
+            t.style.setProperty("height", "auto", "important");
+            t.style.setProperty("min-height", "0", "important");
+            t.style.setProperty("max-height", "none", "important");
+            t.style.setProperty("aspect-ratio", iw + " / " + ih, "important");
+          }
           full = true;
         }
       }

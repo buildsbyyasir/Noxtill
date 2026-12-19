@@ -11,6 +11,7 @@ export interface AnthropicContentBlock {
   input?: Record<string, unknown>;
   tool_use_id?: string;
   content?: string;
+  is_error?: boolean;
   /** `type: 'image'` or `'document'` (a PDF) — base64 inline media. */
   source?: {
     type: 'base64';

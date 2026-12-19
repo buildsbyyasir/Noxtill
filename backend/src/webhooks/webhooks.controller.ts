@@ -2,6 +2,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Headers,
   HttpCode,
   Logger,
@@ -28,6 +29,16 @@ import {
 } from '../common/webhooks/signature.util';
 import { WEBHOOK_EVENTS_QUEUE } from './webhooks.constants';
 
+const TWILIO_EMPTY_TWIML =
+  '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+
+/** An inbound message (not a status callback for one we sent). */
+export function isTwilioInbound(body: Record<string, string>): boolean {
+  if (body.MessageStatus) return body.MessageStatus === 'received';
+  if (body.SmsStatus) return body.SmsStatus === 'received';
+  return typeof body.Body === 'string' && typeof body.From === 'string';
+}
+
 interface TelnyxWebhookBody {
   data?: {
     event_type?: string;
@@ -52,7 +63,11 @@ interface MetaWebhookBody {
         metadata?: { phone_number_id?: string };
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         statuses?: Array<{ id: string }>;
-        messages?: Array<{ id: string; from?: string }>;
+        messages?: Array<{
+          id: string;
+          from?: string;
+          context?: { id?: string };
+        }>;
         event?: string;
         phone_number?: string;
         phone_number_id?: string;
@@ -212,9 +227,18 @@ export class WebhooksController {
     return { received: true };
   }
 
+  /**
+   * Twilio messaging: one handler for delivery-status callbacks and for inbound SMS/MMS/WhatsApp
+   * (a number's "A message comes in" webhook). `twilio/incoming-sms` is the same handler under the
+   * path the console was set up with. Inbound bodies carry SmsStatus "received" and no
+   * MessageStatus; status callbacks carry MessageStatus. Each status of one message is its own
+   * event, so a later "delivered" is not dropped as a repeat of "sent". The reply is empty TwiML,
+   * so Twilio never sends anything back to the customer on its own.
+   */
   @Public()
-  @Post('twilio')
+  @Post(['twilio', 'twilio/incoming-sms'])
   @HttpCode(200)
+  @Header('Content-Type', 'text/xml')
   async twilio(
     @Req() req: Request,
     @Headers('x-twilio-signature') signature?: string,
@@ -231,15 +255,40 @@ export class WebhooksController {
     }
 
     const eventId = body.MessageSid ?? body.SmsSid;
-    if (eventId) {
-      await this.idempotency.handle('twilio', eventId, async () => {
-        await this.webhookQueue.add('twilio-status', body, {
-          jobId: `twilio-status-${eventId}`,
-        });
-      });
+    if (eventId && isTwilioInbound(body)) {
+      await this.idempotency.handle(
+        'twilio',
+        `inbound-${eventId}`,
+        async () => {
+          await this.webhookQueue.add(
+            'twilio-inbound',
+            {
+              id: eventId,
+              from: body.From,
+              to: body.To,
+              text: body.Body,
+              numMedia: body.NumMedia,
+            },
+            { jobId: `twilio-inbound-${eventId}` },
+          );
+        },
+      );
+    } else if (eventId) {
+      const status = (body.MessageStatus ?? body.SmsStatus ?? 'unknown')
+        .replace(/[^a-z_]/gi, '')
+        .slice(0, 32);
+      await this.idempotency.handle(
+        'twilio',
+        `${eventId}-${status}`,
+        async () => {
+          await this.webhookQueue.add('twilio-status', body, {
+            jobId: `twilio-status-${eventId}-${status}`,
+          });
+        },
+      );
     }
 
-    return { received: true };
+    return TWILIO_EMPTY_TWIML;
   }
 
   /**
@@ -310,6 +359,7 @@ export class WebhooksController {
             messageId: payload?.id,
             status: payload?.to?.[0]?.status,
             hasErrors: Boolean(payload?.errors?.length),
+            type: payload?.type,
           },
           { jobId: `telnyx-status-${eventId}` },
         );

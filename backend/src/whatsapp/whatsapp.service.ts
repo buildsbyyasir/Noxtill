@@ -7,6 +7,7 @@ import {
   ChannelSender,
 } from '../messaging/channels/channel-sender.interface';
 import { WhatsappWindowService } from './whatsapp-window.service';
+import { toWhatsappTemplateParam } from '../messaging/templates/template-registry.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TokenCipherService } from '../integrations/token-cipher.service';
 import type { OAuthTokens } from '../integrations/connector.interface';
@@ -156,6 +157,22 @@ export class WhatsappService implements ChannelSender {
           template: {
             name: params.templateKey,
             language: { code: params.locale },
+            // Without its body parameters Meta refuses a template that has `{{n}}` slots, so
+            // the figures a template message exists to carry (e.g. the Nightly Close) never
+            // arrive. Only sent when the registry copy actually has variables.
+            ...(params.templateParams && params.templateParams.length > 0
+              ? {
+                  components: [
+                    {
+                      type: 'body',
+                      parameters: params.templateParams.map((text) => ({
+                        type: 'text',
+                        text: toWhatsappTemplateParam(text),
+                      })),
+                    },
+                  ],
+                }
+              : {}),
           },
         };
 

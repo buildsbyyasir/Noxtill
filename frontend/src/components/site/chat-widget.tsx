@@ -27,7 +27,7 @@ export function ChatWidget() {
 
   return (
     // z-[70]: above the sticky site header (zIndex 60), which otherwise covered the panel's own header.
-    <div className="fixed bottom-4 right-4 z-70 flex flex-col items-end sm:bottom-7 sm:right-7">
+    <div className="nx-chat-root fixed bottom-4 right-4 z-70 flex flex-col items-end sm:bottom-7 sm:right-7">
       {open ? <ChatPanel messages={messages} setMessages={setMessages} onClose={() => setOpen(false)} /> : null}
 
       <button

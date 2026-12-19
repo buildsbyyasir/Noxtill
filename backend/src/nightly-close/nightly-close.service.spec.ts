@@ -216,4 +216,97 @@ describe('NightlyCloseService history/preview/test-send (UPD-BE-083)', () => {
       expect(body).not.toContain('Tomorrow:');
     });
   });
+  describe('delivery for the 7-night unattended run (gate 16, seam C9)', () => {
+    it('a scheduled send is idempotent per night and channel; a test send is not', async () => {
+      const date = new Date('2026-12-10T00:00:00.000Z');
+      await service.composeAndSend(businessId, date, { scheduled: true });
+      const [[scheduled]] = sendGate.send.mock.calls.slice(-1);
+      expect(scheduled.idempotencyKey).toMatch(/^nightly-close:2026-12-10:/);
+
+      await service.testSend(businessId);
+      const [[test]] = sendGate.send.mock.calls.slice(-1);
+      expect(test.idempotencyKey).toBeUndefined();
+    });
+
+    it('carries the figures as template variables, a non-empty alerts line and an absolute link', async () => {
+      process.env.FRONTEND_URL = 'https://app.example.com/';
+      await service.composeAndSend(
+        businessId,
+        new Date('2026-12-11T00:00:00.000Z'),
+      );
+      const [[args]] = sendGate.send.mock.calls.slice(-1);
+      expect(args.variables.ordersCount).toMatch(/^\d+$/);
+      expect(args.variables.revenue).toBeTruthy();
+      expect(args.variables.grossProfit).toBeTruthy();
+      expect(args.variables.alertsSummary.trim().length).toBeGreaterThan(0);
+      expect(args.variables.deepLink).toBe(
+        'https://app.example.com/dashboard/nightly-close?date=2026-12-11',
+      );
+      expect(args.customBody).toContain(args.variables.deepLink);
+      delete process.env.FRONTEND_URL;
+    });
+
+    it('defaults to the business own calendar day, not the server UTC date', async () => {
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { timezone: 'Pacific/Kiritimati' }, // UTC+14: almost always a different date
+      });
+      const expected = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Pacific/Kiritimati',
+      }).format(new Date());
+      await service.composeAndSend(businessId);
+      const log = await prisma.nightlyCloseLog.findFirst({
+        where: { businessId, closeDate: new Date(expected) },
+      });
+      expect(log).not.toBeNull();
+      await prisma.business.update({
+        where: { id: businessId },
+        data: { timezone: 'UTC' },
+      });
+    });
+
+    it('history reports a queued message the provider later failed as failed, not sent', async () => {
+      const date = new Date('2026-12-12T00:00:00.000Z');
+      const message = await prisma.message.create({
+        data: {
+          businessId,
+          channel: 'whatsapp',
+          category: 'utility',
+          templateKey: 'nightly_close',
+          locale: 'en',
+          payload: {},
+          status: 'failed',
+        },
+      });
+      sendGate.send.mockResolvedValueOnce(message);
+      await service.composeAndSend(businessId, date, { scheduled: true });
+
+      const history = await service.getHistory(businessId, {
+        from: date,
+        to: date,
+      });
+      expect(history).toHaveLength(1);
+      expect(history[0].deliveryStatus).toBe('failed');
+      expect(history[0].channelResults?.[0]).toMatchObject({
+        messageId: message.id,
+        providerStatus: 'failed',
+        status: 'failed',
+      });
+      await prisma.message.delete({ where: { id: message.id } });
+    });
+
+    it('does not place the voice call when every channel failed (a queue retry must not call again)', async () => {
+      await service.updateSettings(businessId, { voiceNoteEnabled: true });
+      voiceCall.callWithSummary.mockClear();
+      sendGate.send.mockRejectedValueOnce(new Error('provider down'));
+      await expect(
+        service.composeAndSend(
+          businessId,
+          new Date('2026-12-13T00:00:00.000Z'),
+        ),
+      ).rejects.toThrow('provider down');
+      expect(voiceCall.callWithSummary).not.toHaveBeenCalled();
+      await service.updateSettings(businessId, { voiceNoteEnabled: false });
+    });
+  });
 });

@@ -21,7 +21,12 @@ export type AiFeatureKey =
   | 'assistant'
   /** Unified Inbox drafts, translations and long-thread summaries. */
   | 'inboxReplies'
-  | 'workflowAgents';
+  | 'workflowAgents'
+  | 'inventoryAgent'
+  | 'financeAgent'
+  | 'customerAgent'
+  | 'seoAgent'
+  | 'commerceAgent';
 
 export const AI_FEATURE_KEYS: AiFeatureKey[] = [
   'voiceEntry',
@@ -35,6 +40,11 @@ export const AI_FEATURE_KEYS: AiFeatureKey[] = [
   'assistant',
   'inboxReplies',
   'workflowAgents',
+  'inventoryAgent',
+  'financeAgent',
+  'customerAgent',
+  'seoAgent',
+  'commerceAgent',
 ];
 
 /**
@@ -78,13 +88,15 @@ export const KIND_TO_FEATURE: Record<string, AiFeatureKey> = {
   inbox_summary: 'inboxReplies',
   workflow_agent: 'workflowAgents',
   workflow_ai_draft: 'workflowAgents',
+  inventory_agent: 'inventoryAgent',
+  finance_agent: 'financeAgent',
+  customer_agent: 'customerAgent',
+  seo_agent: 'seoAgent',
+  commerce_agent: 'commerceAgent',
 };
 
 /**
  * EU AI Act transparency requirement (UPD-BE-115) — shown verbatim on the AI Settings screen.
- * The provider list follows `routing/ai-routing.config.ts`.
- */
-/**
  * Owner-facing disclosure. The owner decided (18 Dec 2026) that it names no AI vendor: it speaks of
  * Noxtill AI and the Noxtill Receptionist, and which providers process data is set out on the
  * legal pages instead.

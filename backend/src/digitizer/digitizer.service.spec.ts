@@ -21,6 +21,7 @@ import { DigitizerImportService } from './digitizer-import.service';
 import { DigitizerInsightsService } from './digitizer-insights.service';
 import { DigitizerSettingsService } from './digitizer-settings.service';
 import { DigitizerService } from './digitizer.service';
+import { MetersService } from '../usage/meters.service';
 import { AppException } from '../common/filters/app.exception';
 import {
   DigitizerDestination,
@@ -176,7 +177,17 @@ describe('Digitizer document workspace', () => {
       .spyOn(pipeline, 'schedule')
       .mockImplementation(() => undefined);
     view = new DigitizerViewService(prisma, assessment, pipeline);
-    importer = new DigitizerImportService(prisma, assessment, view);
+    const importPolicies = new PoliciesService(
+      prisma,
+      cls as unknown as ClsService,
+      {} as CapabilitiesService,
+    );
+    importer = new DigitizerImportService(
+      prisma,
+      assessment,
+      view,
+      importPolicies,
+    );
     service = new DigitizerService(
       prisma,
       s3 as unknown as S3Service,
@@ -400,6 +411,41 @@ describe('Digitizer document workspace', () => {
       expect(doc.status).toBe('failed');
       expect(doc.failureReason).toContain('not available right now');
       expect(doc.events.at(-1)?.detail).toContain('Stopped at extraction');
+    });
+
+    it('checks the page allowance for every page of a PDF, not one page per upload', async () => {
+      const fileInfo = jest.requireActual<
+        typeof import('./digitizer-file-info')
+      >('./digitizer-file-info');
+      const pages = jest
+        .spyOn(fileInfo, 'readPdfPageCount')
+        .mockResolvedValueOnce(12);
+      const meters = {
+        assertAllowance: jest.fn().mockResolvedValue(undefined),
+      };
+      const metered = new DigitizerService(
+        prisma,
+        s3 as unknown as S3Service,
+        new DigitizerAliasService(
+          new TenantPrismaService(prisma, cls as unknown as ClsService),
+        ),
+        pipeline,
+        new DigitizerAssessmentService(
+          prisma,
+          new DigitizerLookupService(prisma),
+        ),
+        view,
+        meters as unknown as MetersService,
+      );
+      const file = { ...makeFile('ledger.pdf'), mimetype: 'application/pdf' };
+      const up = await metered.upload(businessId, userId, 'receipt', file);
+      expect(meters.assertAllowance).toHaveBeenCalledWith(
+        businessId,
+        'digitizer_pages',
+        12,
+      );
+      expect(up.id).toBeTruthy();
+      pages.mockRestore();
     });
 
     it('shows an already-scanned file again instead of paying for a second read', async () => {
@@ -794,6 +840,32 @@ describe('Digitizer document workspace', () => {
   // ───────────────────────── import ─────────────────────────
 
   describe('import', () => {
+    it('refuses to import rows into a module the committer cannot add to by hand', async () => {
+      const doc = await stage(
+        'customer_list',
+        extraction([
+          row('customer', { name: 'Staff Scan', phone: '0333-4441299' }),
+        ]),
+      );
+      cls.set(CLS_KEY_ROLE, 'staff');
+      try {
+        await expect(
+          importer.commit(businessId, userId, doc.id),
+        ).rejects.toMatchObject({
+          response: expect.objectContaining({
+            code: 'DIGITIZER_DESTINATION_NOT_ALLOWED',
+          }),
+        });
+      } finally {
+        cls.set(CLS_KEY_ROLE, 'owner');
+      }
+      const after = await view.detail(businessId, doc.id);
+      expect(after.rows[0].result).toBeNull();
+      // The claim is released, so the owner can still import it.
+      const done = await importer.commit(businessId, userId, doc.id);
+      expect(done.job.created).toBe(1);
+    });
+
     it('writes exactly the ready rows, stores the outcome on every row, and holds the rest in review', async () => {
       const doc = await stage(
         'customer_list',

@@ -75,4 +75,58 @@ describe('WhatsappService (BE-016)', () => {
     const [, body] = mockedAxios.post.mock.calls[0];
     expect(body).toMatchObject({ type: 'template' });
   });
+  it('sends a template with its body parameters in order, flattened and never empty', async () => {
+    await service.send({
+      to: '+10000000000',
+      text: 'ignored outside the window',
+      templateKey: 'nightly_close',
+      locale: 'en',
+      businessId: 'biz-1',
+      templateParams: [
+        'Glow Salon',
+        '17 Dec',
+        '12',
+        '$1,240.00',
+        '',
+        'line\none   two',
+      ],
+    });
+
+    const [, body] = mockedAxios.post.mock.calls[0];
+    expect(body).toMatchObject({
+      type: 'template',
+      template: {
+        name: 'nightly_close',
+        components: [
+          {
+            type: 'body',
+            parameters: [
+              { type: 'text', text: 'Glow Salon' },
+              { type: 'text', text: '17 Dec' },
+              { type: 'text', text: '12' },
+              { type: 'text', text: '$1,240.00' },
+              { type: 'text', text: '-' },
+              { type: 'text', text: 'line one two' },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('sends no components for a template without variables', async () => {
+    await service.send({
+      to: '+10000000000',
+      text: 'x',
+      templateKey: 'owner_alert',
+      locale: 'en',
+      businessId: 'biz-1',
+      templateParams: [],
+    });
+    const [, body] = mockedAxios.post.mock.calls[0] as [
+      string,
+      { template: object },
+    ];
+    expect(body.template).not.toHaveProperty('components');
+  });
 });
