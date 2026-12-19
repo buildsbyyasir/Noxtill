@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import axios from 'axios';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { PrismaService } from '../prisma/prisma.service';
+import { isTelnyxSid } from '../common/telephony/telephony-provider';
 
 interface CountryPrice {
   price: number;
@@ -48,17 +49,23 @@ export class VoiceNumberFeesService {
     for (const number of numbers) {
       const country =
         parsePhoneNumberFromString(number.phoneNumber)?.country ?? null;
-      if (country && !prices.has(country)) {
+      // Telnyx numbers are not on Twilio's price list, so they stay `unpriced` rather than
+      // borrowing a Twilio list price.
+      const telnyx = isTelnyxSid(number.twilioSid);
+      const provider = telnyx ? 'telnyx' : 'twilio';
+      if (!telnyx && country && !prices.has(country)) {
         prices.set(country, await this.countryPrice(country));
       }
-      const price = country ? (prices.get(country) ?? null) : null;
-      const eventKey = `twilio:number-month:${number.twilioSid}:${month}`;
+      const price = !telnyx && country ? (prices.get(country) ?? null) : null;
+      const eventKey = telnyx
+        ? `${number.twilioSid}:number-month:${month}`
+        : `twilio:number-month:${number.twilioSid}:${month}`;
       const created = await this.prisma.voiceUsageRecord
         .create({
           data: {
             businessId: number.businessId,
             eventKey,
-            provider: 'twilio',
+            provider,
             unit: 'phone_number_months',
             quantity: new Prisma.Decimal(1),
             cost: price ? new Prisma.Decimal(price.price) : null,
