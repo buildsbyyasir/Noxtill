@@ -18,6 +18,10 @@ import {
   VOICE_MEDIA_PATH,
   realtimeCostEstimate,
 } from './voice-realtime.protocol';
+import {
+  DEFAULT_GEMINI_LIVE_MODEL,
+  isGeminiLiveModel,
+} from './gemini-live.bridge';
 import type { VoiceAgentControls } from './voice-agent-controls.util';
 import type { VoiceKnowledgeSnapshot } from './voice-knowledge-snapshot.util';
 import { maskVoicePrivateReferences } from './voice-private-reference.util';
@@ -45,6 +49,32 @@ export type RealtimeAgentConfig = VoiceAgentControls & {
 
 /** gpt-realtime and gpt-realtime-mini are retired by OpenAI on 20 January 2027. */
 export const DEFAULT_REALTIME_MODEL = 'gpt-realtime-2.1';
+
+/**
+ * Which live-voice AI answers realtime calls: VOICE_AI_PROVIDER=gemini picks Gemini Live
+ * (GEMINI_LIVE_MODEL, GEMINI_API_KEY); anything else keeps OpenAI Realtime
+ * (OPENAI_REALTIME_MODEL, OPENAI_API_KEY).
+ */
+export function realtimeVoiceModel(config: ConfigService): string {
+  return config.get<string>('VOICE_AI_PROVIDER') === 'gemini'
+    ? config.get<string>('GEMINI_LIVE_MODEL') || DEFAULT_GEMINI_LIVE_MODEL
+    : config.get<string>('OPENAI_REALTIME_MODEL') || DEFAULT_REALTIME_MODEL;
+}
+
+export function realtimeVoiceApiKey(config: ConfigService): string | undefined {
+  return (
+    config.get<string>(
+      config.get<string>('VOICE_AI_PROVIDER') === 'gemini'
+        ? 'GEMINI_API_KEY'
+        : 'OPENAI_API_KEY',
+    ) || undefined
+  );
+}
+
+/** Usage-ledger provider for a realtime session's model. */
+function realtimeUsageProvider(model: string): 'google' | 'openai' {
+  return isGeminiLiveModel(model) ? 'google' : 'openai';
+}
 
 @Injectable()
 export class VoiceRealtimeService {
@@ -98,7 +128,7 @@ export class VoiceRealtimeService {
     if (!call || agent?.runtimeMode !== 'realtime') return xml;
     const mediaUrl = this.mediaUrl();
     const auth = voiceStreamSecret(this.config);
-    if (!mediaUrl || !auth || !this.config.get<string>('OPENAI_API_KEY')) {
+    if (!mediaUrl || !auth || !realtimeVoiceApiKey(this.config)) {
       await this.failCall(
         call.id,
         call.businessId,
@@ -145,9 +175,7 @@ export class VoiceRealtimeService {
         callId: call.id,
         tokenHash: createHash('sha256').update(token).digest('hex'),
         expiresAt,
-        model:
-          this.config.get<string>('OPENAI_REALTIME_MODEL') ??
-          DEFAULT_REALTIME_MODEL,
+        model: realtimeVoiceModel(this.config),
         metrics: {},
       },
     });
@@ -383,8 +411,9 @@ export class VoiceRealtimeService {
     const output = Number(response.usage.output_tokens ?? 0);
     if (![input, output].every((v) => Number.isSafeInteger(v) && v >= 0))
       return;
+    const usageProvider = realtimeUsageProvider(session.model);
     await this.prisma.$transaction(async (tx) => {
-      const eventKey = `openai:realtime:${response.id}`;
+      const eventKey = `${usageProvider}:realtime:${response.id}`;
       await tx.$queryRaw`SELECT id FROM phone_calls WHERE id = ${session.callId} FOR UPDATE`;
       const previous = await tx.voiceUsageRecord.findUnique({
         where: {
@@ -396,7 +425,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider: usageProvider,
         unit: 'realtime_tokens',
         quantity: input + output,
         cost,
@@ -435,7 +464,8 @@ export class VoiceRealtimeService {
     const session = await this.prisma.voiceRealtimeSession.findUniqueOrThrow({
       where: { id: sessionId },
     });
-    const eventKey = `openai:realtime:${responseId}`;
+    const usageProvider = realtimeUsageProvider(session.model);
+    const eventKey = `${usageProvider}:realtime:${responseId}`;
     await this.prisma.voiceUsageRecord.upsert({
       where: {
         businessId_eventKey: { businessId: session.businessId, eventKey },
@@ -445,7 +475,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider: usageProvider,
         unit: 'realtime_tokens',
         quantity: 0,
         state: 'pending',

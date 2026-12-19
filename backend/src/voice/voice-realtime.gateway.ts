@@ -29,6 +29,12 @@ import {
   SUPPORTED_REALTIME_MODELS,
   telnyxStartToTwilio,
 } from './voice-realtime.protocol';
+import {
+  GEMINI_LIVE_URL,
+  GeminiLiveBridge,
+  SUPPORTED_GEMINI_LIVE_MODELS,
+  isGeminiLiveModel,
+} from './gemini-live.bridge';
 
 /**
  * Server-only audio bridge. Twilio streams need its signature and the one-use call-bound token;
@@ -116,11 +122,23 @@ export class VoiceRealtimeGateway
     );
   }
 
+  protected openGeminiSocket(apiKey: string): WebSocket {
+    return new WebSocket(GEMINI_LIVE_URL, {
+      headers: { 'x-goog-api-key': apiKey },
+      maxPayload: 1024 * 1024,
+      handshakeTimeout: 8000,
+    });
+  }
+
   private connect(peer: WebSocket, telnyx = false) {
     let runtime: Awaited<
       ReturnType<VoiceRealtimeService['acceptStart']>
     > | null = null;
     let provider: WebSocket | null = null;
+    // Set when the session's model is a Gemini Live model: translates between the OpenAI event
+    // vocabulary used below and Gemini Live messages.
+    let gemini: GeminiLiveBridge | null = null;
+    let geminiQueue: Promise<void> = Promise.resolve();
     let ready = false;
     let initializing = false;
     let closed = false;
@@ -192,6 +210,13 @@ export class VoiceRealtimeGateway
       if (provider?.readyState === WebSocket.OPEN) {
         if (provider.bufferedAmount > 1024 * 1024) {
           void fail('VOICE_STREAM_BACKPRESSURE');
+          return;
+        }
+        if (gemini) {
+          for (const message of gemini.toGemini(
+            data as Record<string, unknown>,
+          ))
+            provider.send(JSON.stringify(message));
           return;
         }
         provider.send(JSON.stringify(data));
@@ -330,12 +355,26 @@ export class VoiceRealtimeGateway
       }
       await respond();
     };
-    const onProviderEvent = async (raw: WebSocket.RawData) => {
+    const onProviderMessage = async (raw: WebSocket.RawData) => {
       if (!runtime || closed) return;
-      const event = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
+      const message = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
         string,
         unknown
       >;
+      if (!gemini) return onProviderEvent(message);
+      // Gemini events are expanded from one message into several and some await the database,
+      // so they run in arrival order; otherwise a later audio chunk could overtake a turn start.
+      const events = gemini.fromGemini(message);
+      geminiQueue = geminiQueue.then(async () => {
+        for (const event of events) {
+          if (closed) return;
+          await onProviderEvent(event);
+        }
+      });
+      await geminiQueue;
+    };
+    const onProviderEvent = async (event: Record<string, unknown>) => {
+      if (!runtime || closed) return;
       switch (event.type) {
         case 'session.created':
           sendProvider(
@@ -496,10 +535,16 @@ export class VoiceRealtimeGateway
             return;
           }
           clearTimeout(handshakeTimer);
-          const apiKey = this.config.get<string>('OPENAI_API_KEY');
+          const model = runtime.session.model;
+          const useGemini = isGeminiLiveModel(model);
+          const apiKey = this.config.get<string>(
+            useGemini ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY',
+          );
           if (
             !apiKey ||
-            !SUPPORTED_REALTIME_MODELS.has(runtime.session.model)
+            !(useGemini
+              ? SUPPORTED_GEMINI_LIVE_MODELS.has(model)
+              : SUPPORTED_REALTIME_MODELS.has(model))
           ) {
             await fail('VOICE_REALTIME_NOT_CONFIGURED');
             return;
@@ -514,13 +559,25 @@ export class VoiceRealtimeGateway
             void fail('VOICE_AGENT_CALL_DURATION_REACHED');
           }, remaining);
           maxDuration.unref();
-          provider = this.openProviderSocket(runtime.session.model, apiKey);
+          if (useGemini) {
+            gemini = new GeminiLiveBridge(
+              model,
+              this.config.get<string>('GEMINI_LIVE_VOICE') || undefined,
+            );
+            provider = this.openGeminiSocket(apiKey);
+            // Gemini has no session.created event; the open socket plays that part.
+            provider.on('open', () => {
+              void onProviderEvent({ type: 'session.created' }).catch(() =>
+                fail('VOICE_REALTIME_EVENT_FAILED'),
+              );
+            });
+          } else provider = this.openProviderSocket(model, apiKey);
           idleTimer = setTimeout(() => {
             void fail('VOICE_REALTIME_CONNECT_TIMEOUT');
           }, 10_000);
           idleTimer.unref();
           provider.on('message', (data) => {
-            void onProviderEvent(data).catch(() =>
+            void onProviderMessage(data).catch(() =>
               fail('VOICE_REALTIME_EVENT_FAILED'),
             );
           });
