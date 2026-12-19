@@ -62,7 +62,11 @@ function enrollCodeValid(secret: string, code: string | undefined): boolean {
   if (!exp || !nonce || !sig || extra !== undefined) return false;
   const expMs = Number(exp);
   const now = Date.now();
-  if (!Number.isFinite(expMs) || expMs < now || expMs - now > MAX_ENROLL_WINDOW_MS)
+  if (
+    !Number.isFinite(expMs) ||
+    expMs < now ||
+    expMs - now > MAX_ENROLL_WINDOW_MS
+  )
     return false;
   if (!same(sign(secret, `enroll|${exp}|${nonce}`), sig)) return false;
   if (usedEnrollNonces.has(nonce)) return false;
@@ -94,7 +98,7 @@ function meta(req: Request, res: Response): RequestMeta {
     userAgent: req.headers['user-agent'],
     ipAddress: req.ip,
     deviceId,
-  } as RequestMeta;
+  };
 }
 
 @Controller('auth/admin-direct')
@@ -110,7 +114,8 @@ export class AdminDirectController {
     @Res() res: Response,
   ) {
     const cfg = config();
-    if (!cfg || !enrollCodeValid(cfg.secret, code)) throw new NotFoundException();
+    if (!cfg || !enrollCodeValid(cfg.secret, code))
+      throw new NotFoundException();
     res.cookie(passCookie(), makePass(cfg.secret, cfg.userId), {
       httpOnly: true,
       secure: cookiesSecure(),
@@ -126,13 +131,19 @@ export class AdminDirectController {
   @Get()
   async direct(@Req() req: Request, @Res() res: Response) {
     const cfg = config();
-    if (!cfg || !passValid(cfg.secret, cfg.userId, readCookie(req, passCookie())))
+    if (
+      !cfg ||
+      !passValid(cfg.secret, cfg.userId, readCookie(req, passCookie()))
+    )
       throw new NotFoundException();
     return this.signIn(cfg.userId, req, res);
   }
 
   private async signIn(userId: string, req: Request, res: Response) {
-    const tokens = await this.authService.adminDirectSignIn(userId, meta(req, res));
+    const tokens = await this.authService.adminDirectSignIn(
+      userId,
+      meta(req, res),
+    );
     setSessionCookies(res, tokens);
     res.setHeader('Cache-Control', 'no-store');
     res.redirect(302, '/dashboard');

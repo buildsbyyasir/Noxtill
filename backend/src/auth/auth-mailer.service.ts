@@ -126,9 +126,9 @@ export class AuthMailerService {
   /** Returns true when the provider accepted the email. Never throws the provider's raw error (it carries the API key). */
   private async send(mail: AuthEmail): Promise<boolean> {
     const apiKey = this.config.get<string>('EMAIL_PROVIDER_KEY');
-    const transport = (
-      this.config.get<string>('EMAIL_TRANSPORT') ?? 'resend'
-    ).trim().toLowerCase();
+    const transport = (this.config.get<string>('EMAIL_TRANSPORT') ?? 'resend')
+      .trim()
+      .toLowerCase();
     // Prefer the dedicated transactional identity (spec §6.4). Existing deployments may only
     // have EMAIL_FROM_ADDRESS configured, so keep auth delivery working until they add the
     // dedicated sender instead of silently failing every verification and password-reset email.

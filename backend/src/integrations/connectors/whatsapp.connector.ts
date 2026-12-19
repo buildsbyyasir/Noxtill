@@ -23,6 +23,7 @@ export class WhatsAppConnector implements Connector {
     );
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- always refuses; Embedded Signup is the only way in
   async handleCallback(
     _code: string,
     _rawQuery: Record<string, string> = {},

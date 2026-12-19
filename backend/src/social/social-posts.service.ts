@@ -23,6 +23,7 @@ import {
   SocialPostStatus,
   SocialPostTargetStatus,
 } from '@prisma/client';
+import { describeMetaGraphError } from '../common/utils/meta-graph-error.util';
 
 const RETRY_OPTS = {
   attempts: 3,
@@ -322,7 +323,7 @@ export class SocialPostsService {
           where: { id: target.id },
           data: {
             status: SocialPostTargetStatus.failed,
-            errorMessage: ((e: any) => { const d = e?.response?.data?.error; return (d ? `${d.message ?? ""} ${d.error_user_msg ?? ""} (code ${d.code ?? ""}/${d.error_subcode ?? ""})` : (e as Error).message).slice(0, 180); })(error),
+            errorMessage: describeMetaGraphError(error).slice(0, 180),
           },
         });
         anyFailure = true;

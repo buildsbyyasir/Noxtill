@@ -43,19 +43,34 @@ export class SocialInboxService {
     if (Date.now() - last < 60_000) return;
     SocialInboxService.lastThreadsPull.set(businessId, Date.now());
     const account = await this.prisma.socialAccount.findFirst({
-      where: { businessId, platform: SocialPlatform.threads, status: SocialAccountStatus.connected },
+      where: {
+        businessId,
+        platform: SocialPlatform.threads,
+        status: SocialAccountStatus.connected,
+      },
     });
     if (!account) return;
-    const tokens = await this.accounts.getTokens(businessId, SocialPlatform.threads);
+    const tokens = await this.accounts.getTokens(
+      businessId,
+      SocialPlatform.threads,
+    );
     if (!tokens) return;
     const items = await this.connectors
       .get(SocialPlatform.threads)
       .fetchInbox(tokens, (account.meta ?? {}) as Record<string, unknown>);
-    const own = (account.externalAccountName ?? '').replace(/^@/, '').toLowerCase();
+    const own = (account.externalAccountName ?? '')
+      .replace(/^@/, '')
+      .toLowerCase();
     for (const item of items) {
       if (own && (item.authorName ?? '').toLowerCase() === own) continue;
       await this.prisma.socialInboxItem.upsert({
-        where: { businessId_platform_externalId: { businessId, platform: SocialPlatform.threads, externalId: item.externalId } },
+        where: {
+          businessId_platform_externalId: {
+            businessId,
+            platform: SocialPlatform.threads,
+            externalId: item.externalId,
+          },
+        },
         create: {
           businessId,
           platform: SocialPlatform.threads,

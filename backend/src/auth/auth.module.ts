@@ -24,7 +24,12 @@ import { AdminDirectController } from './admin-direct.controller';
  */
 @Module({
   imports: [JwtModule.register({})],
-  controllers: [AuthController, SessionsController, PasskeysController, AdminDirectController],
+  controllers: [
+    AuthController,
+    SessionsController,
+    PasskeysController,
+    AdminDirectController,
+  ],
   providers: [
     AuthService,
     SessionsService,

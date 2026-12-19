@@ -488,13 +488,7 @@ export class AuthController {
     req: Request,
     res: Response,
   ) {
-    res.redirect(
-      await this.social.callback(
-        provider,
-        query,
-        requestMeta(req),
-      ),
-    );
+    res.redirect(await this.social.callback(provider, query, requestMeta(req)));
   }
 
   @Public()

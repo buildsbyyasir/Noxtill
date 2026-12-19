@@ -223,9 +223,13 @@ export class IntegrationsService {
             actorUserId,
           });
         } catch {
-          this.logger.warn('WhatsApp disconnect failure could not be written to the audit log.');
+          this.logger.warn(
+            'WhatsApp disconnect failure could not be written to the audit log.',
+          );
         }
-        this.logger.warn('WhatsApp could not be unsubscribed from Meta; credentials were retained for retry.');
+        this.logger.warn(
+          'WhatsApp could not be unsubscribed from Meta; credentials were retained for retry.',
+        );
         throw new AppException(
           'WHATSAPP_DISCONNECT_FAILED',
           'Meta could not remove Noxtill’s webhook subscription. The connection credentials were retained so an owner or admin can retry disconnecting.',

@@ -107,10 +107,8 @@ export function callbackUrl(
   // explicitly where needed. This value is used for both authorization and
   // code exchange, so the two requests always send the same redirect URI.
   const legacy =
-    config
-      .get<string>('AUTH_OAUTH_CALLBACK_STYLE')
-      ?.trim()
-      .toLowerCase() === 'legacy';
+    config.get<string>('AUTH_OAUTH_CALLBACK_STYLE')?.trim().toLowerCase() ===
+    'legacy';
   const namespace = legacy ? 'auth/social' : 'auth';
   return `${backendUrl(config)}/${namespace}/${provider}/callback`;
 }

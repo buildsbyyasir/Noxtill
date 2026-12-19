@@ -7,6 +7,7 @@ import { ConnectorRegistry } from '../connector-registry';
 import { AudienceContact, CatalogProductInput } from '../connector.interface';
 import { SyncLogService } from './sync-log.service';
 import { IntegrationProvider, Prisma } from '@prisma/client';
+import { describeMetaGraphError } from '../../common/utils/meta-graph-error.util';
 
 export const PAYMENT_PROVIDERS: IntegrationProvider[] = [
   IntegrationProvider.stripe,
@@ -439,7 +440,7 @@ export class CapabilitySyncService {
     startedAt: number,
     error: unknown,
   ): Promise<CapabilitySyncResult> {
-    const message = ((e: any) => { const d = e?.response?.data?.error; return d ? `${d.message ?? ""} ${d.error_user_msg ?? ""} (code ${d.code ?? ""}/${d.error_subcode ?? ""})` : (e as Error).message; })(error);
+    const message = describeMetaGraphError(error);
     this.logger.warn(`Sync failed for provider=${provider}: ${message}`);
     await this.runs.record(businessId, provider, {
       startedAt,

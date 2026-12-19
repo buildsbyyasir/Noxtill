@@ -266,12 +266,11 @@ export class HubConnectionService {
           },
           {
             label: isWhatsApp ? 'Last successful send' : 'Last successful sync',
-            value:
-              isWhatsApp
-                ? card.lastSuccessAt
-                  ? when(card.lastSuccessAt)
-                  : 'No outbound send yet'
-                : card.syncMode === 'event'
+            value: isWhatsApp
+              ? card.lastSuccessAt
+                ? when(card.lastSuccessAt)
+                : 'No outbound send yet'
+              : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastSuccessAt
                   ? when(card.lastSuccessAt)
@@ -286,7 +285,9 @@ export class HubConnectionService {
           },
           { label: 'Direction', value: card.direction },
           {
-            label: isWhatsApp ? 'Outbound send errors today' : 'Sync errors today',
+            label: isWhatsApp
+              ? 'Outbound send errors today'
+              : 'Sync errors today',
             value: String(card.errorsToday),
             tone: card.errorsToday > 0 ? 'neg' : 'pos',
           },
@@ -357,8 +358,7 @@ export class HubConnectionService {
             integrationMeta.templateSyncStatus === 'synced'
               ? `${whatsappTemplates.length} template${whatsappTemplates.length === 1 ? '' : 's'} read from Meta`
               : 'Template list could not be read',
-          tone:
-            integrationMeta.templateSyncStatus === 'synced' ? 'pos' : 'neg',
+          tone: integrationMeta.templateSyncStatus === 'synced' ? 'pos' : 'neg',
         },
         {
           label: 'Meta phone quality',
@@ -369,11 +369,16 @@ export class HubConnectionService {
           tone: integrationMeta.qualityRating === 'RED' ? 'neg' : 'muted',
         },
         ...(typeof integrationMeta.lastMetaAccountEvent === 'string'
-          ? [{
-              label: 'Last Meta account event',
-              value: `${integrationMeta.lastMetaAccountEvent}${typeof integrationMeta.lastMetaAccountReason === 'string' ? ` · ${integrationMeta.lastMetaAccountReason}` : ''}`,
-              tone: card.status === 'needs_attention' ? 'neg' as const : 'muted' as const,
-            }]
+          ? [
+              {
+                label: 'Last Meta account event',
+                value: `${integrationMeta.lastMetaAccountEvent}${typeof integrationMeta.lastMetaAccountReason === 'string' ? ` · ${integrationMeta.lastMetaAccountReason}` : ''}`,
+                tone:
+                  card.status === 'needs_attention'
+                    ? ('neg' as const)
+                    : ('muted' as const),
+              },
+            ]
           : []),
       );
     }
@@ -393,12 +398,11 @@ export class HubConnectionService {
           },
           {
             label: isWhatsApp ? 'Last outbound attempt' : 'Last attempted sync',
-            value:
-              isWhatsApp
-                ? card.lastAttemptAt
-                  ? when(card.lastAttemptAt)
-                  : 'No outbound attempt yet'
-                : card.syncMode === 'event'
+            value: isWhatsApp
+              ? card.lastAttemptAt
+                ? when(card.lastAttemptAt)
+                : 'No outbound attempt yet'
+              : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastAttemptAt
                   ? when(card.lastAttemptAt)
@@ -406,12 +410,11 @@ export class HubConnectionService {
           },
           {
             label: isWhatsApp ? 'Last successful send' : 'Last successful sync',
-            value:
-              isWhatsApp
-                ? card.lastSuccessAt
-                  ? when(card.lastSuccessAt)
-                  : 'No outbound send yet'
-                : card.syncMode === 'event'
+            value: isWhatsApp
+              ? card.lastSuccessAt
+                ? when(card.lastSuccessAt)
+                : 'No outbound send yet'
+              : card.syncMode === 'event'
                 ? 'Event-driven — nothing to sync'
                 : card.lastSuccessAt
                   ? when(card.lastSuccessAt)
@@ -419,7 +422,9 @@ export class HubConnectionService {
             tone: attemptDiffers ? 'neg' : card.lastSuccessAt ? 'pos' : 'muted',
           },
           {
-            label: isWhatsApp ? 'Latest send failed' : 'Attempted and successful differ',
+            label: isWhatsApp
+              ? 'Latest send failed'
+              : 'Attempted and successful differ',
             value: attemptDiffers
               ? isWhatsApp
                 ? 'Yes · the latest outbound message failed'
@@ -436,35 +441,37 @@ export class HubConnectionService {
           },
           {
             label: isWhatsApp ? 'Meta connection check' : 'Provider status',
-            value:
-              isWhatsApp
-                ? card.status !== 'needs_attention' && integrationMeta.status === 'healthy'
-                  ? typeof integrationMeta.lastHealthCheckAt === 'string'
-                    ? `Healthy · checked ${when(integrationMeta.lastHealthCheckAt)}`
-                    : 'Healthy · verified by Meta'
-                  : card.status === 'needs_attention'
-                    ? 'Needs attention · run a connection check'
+            value: isWhatsApp
+              ? card.status !== 'needs_attention' &&
+                integrationMeta.status === 'healthy'
+                ? typeof integrationMeta.lastHealthCheckAt === 'string'
+                  ? `Healthy · checked ${when(integrationMeta.lastHealthCheckAt)}`
+                  : 'Healthy · verified by Meta'
+                : card.status === 'needs_attention'
+                  ? 'Needs attention · run a connection check'
                   : typeof integrationMeta.lastHealthCheckAt === 'string'
                     ? `Not confirmed · checked ${when(integrationMeta.lastHealthCheckAt)}`
                     : 'Not checked yet'
-                : 'Not tracked',
-            tone:
-              isWhatsApp
-                ? card.status !== 'needs_attention' && integrationMeta.status === 'healthy'
-                  ? 'pos'
-                  : card.status === 'needs_attention' || integrationMeta.lastHealthCheckAt
-                    ? 'neg'
-                    : 'muted'
-                : 'muted',
+              : 'Not tracked',
+            tone: isWhatsApp
+              ? card.status !== 'needs_attention' &&
+                integrationMeta.status === 'healthy'
+                ? 'pos'
+                : card.status === 'needs_attention' ||
+                    integrationMeta.lastHealthCheckAt
+                  ? 'neg'
+                  : 'muted'
+              : 'muted',
           },
           {
-            label: isWhatsApp ? 'Meta messaging limit' : 'Provider rate-limit headroom',
-            value:
-              isWhatsApp
-                ? typeof integrationMeta.currentMessagingLimit === 'string'
-                  ? integrationMeta.currentMessagingLimit
-                  : 'Not returned by Meta'
-                : 'Not tracked',
+            label: isWhatsApp
+              ? 'Meta messaging limit'
+              : 'Provider rate-limit headroom',
+            value: isWhatsApp
+              ? typeof integrationMeta.currentMessagingLimit === 'string'
+                ? integrationMeta.currentMessagingLimit
+                : 'Not returned by Meta'
+              : 'Not tracked',
             tone:
               isWhatsApp && integrationMeta.qualityRating === 'RED'
                 ? 'neg'
@@ -478,7 +485,13 @@ export class HubConnectionService {
 
     const activity: HubRow[] = connected
       ? [
-          { label: isWhatsApp ? 'Successful outbound sends' : 'Successful syncs', value: String(ok.length), tone: 'pos' },
+          {
+            label: isWhatsApp
+              ? 'Successful outbound sends'
+              : 'Successful syncs',
+            value: String(ok.length),
+            tone: 'pos',
+          },
           {
             label: isWhatsApp ? 'Failed outbound sends' : 'Failed syncs',
             value: String(failed.length),
@@ -491,7 +504,9 @@ export class HubConnectionService {
               .toLocaleString('en-US'),
           },
           {
-            label: isWhatsApp ? 'Outbound messages failed' : 'Records that failed',
+            label: isWhatsApp
+              ? 'Outbound messages failed'
+              : 'Records that failed',
             value: log
               .reduce((n, l) => n + l.failed, 0)
               .toLocaleString('en-US'),
@@ -506,16 +521,29 @@ export class HubConnectionService {
             tone: conflicts ? 'neg' : 'muted',
           },
           {
-            label: isWhatsApp ? 'Average send duration' : 'Average sync duration',
+            label: isWhatsApp
+              ? 'Average send duration'
+              : 'Average sync duration',
             value:
               avgMs === null
                 ? 'Not tracked'
                 : `${(avgMs / 1000).toFixed(1)} seconds`,
             tone: avgMs === null ? 'muted' : undefined,
           },
-          { label: isWhatsApp ? 'Message log coverage' : 'Sync schedule', value: isWhatsApp ? 'One log entry per outbound message sent through this business number' : this.schedule(def, provider) },
+          {
+            label: isWhatsApp ? 'Message log coverage' : 'Sync schedule',
+            value: isWhatsApp
+              ? 'One log entry per outbound message sent through this business number'
+              : this.schedule(def, provider),
+          },
         ]
-      : [{ label: isWhatsApp ? 'Outbound messages' : 'Sync activity', value: 'None yet', tone: 'muted' }];
+      : [
+          {
+            label: isWhatsApp ? 'Outbound messages' : 'Sync activity',
+            value: 'None yet',
+            tone: 'muted',
+          },
+        ];
     if (provider === IntegrationProvider.google_analytics && connected) {
       const traffic = await db.webTrafficDaily.aggregate({
         where: { businessId, provider, day: { gte: since } },

@@ -439,12 +439,14 @@ export class WhatsAppEmbeddedSignupService {
           event: 'FINISH',
           data: { waba_id: input.wabaId, phone_number_id: input.phoneNumberId },
         } as unknown as MetaSignupEvent,
-        ...(input.registrationPin ? { registrationPin: input.registrationPin } : {}),
+        ...(input.registrationPin
+          ? { registrationPin: input.registrationPin }
+          : {}),
       },
       {
         accessToken: input.accessToken,
         providerMeta: { tokenType: 'system_user' },
-      } as OAuthTokens,
+      },
     );
   }
 
@@ -491,7 +493,8 @@ export class WhatsAppEmbeddedSignupService {
       if (
         !/^\d{5,32}$/.test(body.event?.data?.waba_id ?? '') ||
         !/^\d{5,32}$/.test(body.event?.data?.phone_number_id ?? '') ||
-        (body.registrationPin !== undefined && !/^\d{6}$/.test(body.registrationPin))
+        (body.registrationPin !== undefined &&
+          !/^\d{6}$/.test(body.registrationPin))
       ) {
         throw new AppException(
           'WHATSAPP_DIRECT_INPUT_INVALID',
@@ -902,8 +905,9 @@ export class WhatsAppEmbeddedSignupService {
   }
 
   private templateError(error: unknown, fallback: string): AppException {
-    const data = (error as { response?: { data?: { error?: Record<string, unknown> } } })
-      ?.response?.data?.error;
+    const data = (
+      error as { response?: { data?: { error?: Record<string, unknown> } } }
+    )?.response?.data?.error;
     const userMsg =
       (typeof data?.error_user_msg === 'string' && data.error_user_msg) ||
       (typeof data?.message === 'string' && data.message) ||
@@ -920,7 +924,13 @@ export class WhatsAppEmbeddedSignupService {
     const { wabaId, accessToken } = await this.loadTemplateAccess(user);
     try {
       const res = await this.getJson<{
-        data?: Array<{ id: string; name: string; status: string; category: string; language: string }>;
+        data?: Array<{
+          id: string;
+          name: string;
+          status: string;
+          category: string;
+          language: string;
+        }>;
       }>(`${wabaId}/message_templates`, accessToken, {
         fields: 'id,name,status,category,language',
         limit: '100',
@@ -934,22 +944,33 @@ export class WhatsAppEmbeddedSignupService {
   /** Creates a text message template in the connected WhatsApp Business Account (Meta reviews it). */
   async createMessageTemplate(
     user: AuthenticatedUser,
-    input: { name: string; category: string; language: string; bodyText: string },
+    input: {
+      name: string;
+      category: string;
+      language: string;
+      bodyText: string;
+    },
   ) {
     const { wabaId, accessToken } = await this.loadTemplateAccess(user);
     try {
-      const res = await this.postJson<{ id?: string; status?: string; category?: string }>(
-        `${wabaId}/message_templates`,
-        accessToken,
-        {
-          name: input.name,
-          category: input.category,
-          language: input.language,
-          components: [{ type: 'BODY', text: input.bodyText }],
-        },
+      const res = await this.postJson<{
+        id?: string;
+        status?: string;
+        category?: string;
+      }>(`${wabaId}/message_templates`, accessToken, {
+        name: input.name,
+        category: input.category,
+        language: input.language,
+        components: [{ type: 'BODY', text: input.bodyText }],
+      });
+      this.logger.log(
+        `WhatsApp template created business=${user.businessId} name=${input.name} status=${res.status ?? 'unknown'}`,
       );
-      this.logger.log(`WhatsApp template created business=${user.businessId} name=${input.name} status=${res.status ?? 'unknown'}`);
-      return { id: res.id ?? null, status: res.status ?? null, category: res.category ?? input.category };
+      return {
+        id: res.id ?? null,
+        status: res.status ?? null,
+        category: res.category ?? input.category,
+      };
     } catch (error) {
       throw this.templateError(error, 'Meta did not accept this template.');
     }

@@ -687,7 +687,9 @@ export class AuthService {
 
   /** Owner-only direct admin entry (admin-direct.controller.ts). No password/MFA step: the caller already proved the signed admin pass. */
   async adminDirectSignIn(userId: string, meta: RequestMeta) {
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
     const businessUser = await this.resolveActiveBusinessUser(user.id);
     await this.securityEvents?.record({
       identifier: user.email ?? user.phone ?? null,

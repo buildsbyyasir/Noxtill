@@ -1,5 +1,8 @@
 import { ClsService } from 'nestjs-cls';
-import { CLS_KEY_BUSINESS_ID, CLS_KEY_PLATFORM_SCOPE } from './tenant.constants';
+import {
+  CLS_KEY_BUSINESS_ID,
+  CLS_KEY_PLATFORM_SCOPE,
+} from './tenant.constants';
 
 /**
  * Runs fn with one business bound in CLS, so every TenantPrismaService query

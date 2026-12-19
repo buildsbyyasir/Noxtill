@@ -43,6 +43,7 @@ export default function WhatsAppTemplatesPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the templates once on mount; the state updates come from the fetch result
     void load();
   }, [load]);
 
