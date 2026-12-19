@@ -115,6 +115,65 @@ describe('Onboarding v2 integration', () => {
     ).toBe('INVALID_WEBSITE');
   });
 
+  it('records SMS opt-in evidence only for the number it was given for', async () => {
+    const base = {
+      businessName: 'Lopez Dental Care',
+      businessDescription:
+        'We operate a dental clinic offering general dentistry and teeth cleaning.',
+      dialCode: '+1',
+    };
+    const consentOf = async () =>
+      (
+        (await prisma.business.findUniqueOrThrow({ where: { id: businessId } }))
+          .onboardingState as { v2?: { smsConsent?: unknown } } | null
+      )?.v2?.smsConsent;
+
+    // Not ticked: nothing recorded.
+    let res = await svc.saveDetails(owner(), {
+      ...base,
+      phoneRaw: '(555) 987-6543',
+      smsConsent: false,
+    });
+    expect(res.session.smsConsent).toBe(false);
+
+    // Ticked: the exact wording, version and number are stored as evidence.
+    res = await svc.saveDetails(owner(), {
+      ...base,
+      phoneRaw: '(555) 987-6543',
+      smsConsent: true,
+    });
+    expect(res.session.smsConsent).toBe(true);
+    expect(res.session.smsConsentText).toContain(
+      'Reply HELP for help, STOP to opt out',
+    );
+    const stored = (await consentOf()) as Record<string, unknown>;
+    expect(stored.phoneE164).toBe('+15559876543');
+    expect(stored.text).toBe(res.session.smsConsentText);
+    expect(typeof stored.version).toBe('string');
+    expect(typeof stored.at).toBe('string');
+
+    // A different number does not inherit the consent.
+    res = await svc.saveDetails(owner(), {
+      ...base,
+      phoneRaw: '(555) 111-2222',
+    });
+    expect(res.session.smsConsent).toBe(false);
+
+    // Unticking clears it.
+    await svc.saveDetails(owner(), {
+      ...base,
+      phoneRaw: '(555) 987-6543',
+      smsConsent: true,
+    });
+    res = await svc.saveDetails(owner(), {
+      ...base,
+      phoneRaw: '(555) 987-6543',
+      smsConsent: false,
+    });
+    expect(res.session.smsConsent).toBe(false);
+    expect(await consentOf()).toBeNull();
+  });
+
   it('saves details, classifies deterministically without AI, and resumes', async () => {
     await svc.saveDetails(owner(), {
       businessName: 'Lopez Dental Care',
