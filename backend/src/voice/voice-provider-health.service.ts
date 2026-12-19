@@ -7,6 +7,7 @@ import { resolvePolicies } from '../common/policies/policies.service';
 import { TenantPrismaService } from '../common/tenancy/tenant-prisma.service';
 import type { CallServiceFailure } from './voice-analysis';
 import { AiRouterService } from '../ai/routing/ai-router.service';
+import { realtimeVoiceApiKey } from './voice-realtime.service';
 
 export type HealthStatus = 'ok' | 'warning' | 'error' | 'not_configured';
 
@@ -178,7 +179,11 @@ export class VoiceProviderHealthService {
         ? 'Recordings are stored in S3 with signed links.'
         : 'Recordings are stored on this server’s local disk with signed, expiring links (no S3 credentials).',
     });
-    const speech = !!this.config.get<string>('OPENAI_API_KEY');
+    const speech = !!realtimeVoiceApiKey(this.config);
+    const liveAi =
+      this.config.get<string>('VOICE_AI_PROVIDER') === 'gemini'
+        ? 'Gemini'
+        : 'OpenAI';
     // Recorded-turn AI replies run on the routed `voice_entry` operation (primary + fallback).
     const aiReplies = this.aiRouter.isConfigured('voice_entry');
     const aiReplyProviders = this.aiRouter
@@ -190,8 +195,8 @@ export class VoiceProviderHealthService {
       status: speech && publicUrl ? 'warning' : 'not_configured',
       detail:
         speech && publicUrl
-          ? 'OpenAI credentials and public HTTPS are present. Published agents can select live audio; an actual stream is still required to verify account access, audio and interruption behavior.'
-          : 'Live audio requires OpenAI credentials and a public HTTPS address that forwards the media WebSocket. Recorded-turn mode remains separate.',
+          ? `${liveAi} credentials and public HTTPS are present. Published agents can select live audio; an actual stream is still required to verify account access, audio and interruption behavior.`
+          : `Live audio requires ${liveAi} credentials and a public HTTPS address that forwards the media WebSocket. Recorded-turn mode remains separate.`,
     });
     const turns = Array.isArray(lastCall?.transcript)
       ? (lastCall.transcript as unknown as {

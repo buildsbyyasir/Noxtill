@@ -9,8 +9,12 @@ import { ConfigService } from '@nestjs/config';
 import { Server, IncomingMessage } from 'http';
 import { Duplex } from 'stream';
 import WebSocket, { WebSocketServer } from 'ws';
-import axios from 'axios';
-import { verifyTwilioSignature } from '../common/webhooks/signature.util';
+import {
+  safeEqual,
+  verifyTwilioSignature,
+} from '../common/webhooks/signature.util';
+import { telephonyProvider } from '../common/telephony/telephony-provider';
+import { updateLiveCall } from '../common/telephony/voice-rest';
 import { VoiceRealtimeService } from './voice-realtime.service';
 import {
   VoiceRealtimeToolsService,
@@ -22,9 +26,20 @@ import {
   VOICE_MEDIA_PATH,
   realtimeSessionUpdate,
   decodeVoiceSocketMessage,
+  SUPPORTED_REALTIME_MODELS,
+  telnyxStartToTwilio,
 } from './voice-realtime.protocol';
+import {
+  GEMINI_LIVE_URL,
+  GeminiLiveBridge,
+  SUPPORTED_GEMINI_LIVE_MODELS,
+  isGeminiLiveModel,
+} from './gemini-live.bridge';
 
-/** Server-only audio bridge. The Twilio signature and one-use call-bound token are both required. */
+/**
+ * Server-only audio bridge. Twilio streams need its signature and the one-use call-bound token;
+ * Telnyx streams need the token (plus the streaming auth token when one is configured).
+ */
 @Injectable()
 export class VoiceRealtimeGateway
   implements OnApplicationBootstrap, OnModuleDestroy
@@ -41,6 +56,23 @@ export class VoiceRealtimeGateway
     head: Buffer,
   ) => {
     if (req.url?.replace(/\/$/, '') !== VOICE_MEDIA_PATH) return;
+    if (telephonyProvider(this.config) === 'telnyx') {
+      // Telnyx does not sign the WebSocket upgrade. The optional streaming auth token is checked
+      // when configured, and the one-use call-bound token in the start frame is always required.
+      const expected = this.config.get<string>('TELNYX_STREAM_AUTH_TOKEN');
+      const given = req.headers['x-telnyx-streaming-auth-token'];
+      if (
+        (expected &&
+          (typeof given !== 'string' || !safeEqual(given, expected))) ||
+        this.wss.clients.size >= 100
+      ) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, true));
+      return;
+    }
     const publicUrl = this.realtime.mediaUrl();
     const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
     const signature = req.headers['x-twilio-signature'];
@@ -90,15 +122,28 @@ export class VoiceRealtimeGateway
     );
   }
 
-  private connect(peer: WebSocket) {
+  protected openGeminiSocket(apiKey: string): WebSocket {
+    return new WebSocket(GEMINI_LIVE_URL, {
+      headers: { 'x-goog-api-key': apiKey },
+      maxPayload: 1024 * 1024,
+      handshakeTimeout: 8000,
+    });
+  }
+
+  private connect(peer: WebSocket, telnyx = false) {
     let runtime: Awaited<
       ReturnType<VoiceRealtimeService['acceptStart']>
     > | null = null;
     let provider: WebSocket | null = null;
+    // Set when the session's model is a Gemini Live model: translates between the OpenAI event
+    // vocabulary used below and Gemini Live messages.
+    let gemini: GeminiLiveBridge | null = null;
+    let geminiQueue: Promise<void> = Promise.resolve();
     let ready = false;
     let initializing = false;
     let closed = false;
     let transitioning = false;
+    let providerAccountSid = '';
     let incomingTimestamp = 0;
     let lastCommittedAt = 0;
     let waitingForFirstAudio = false;
@@ -151,6 +196,13 @@ export class VoiceRealtimeGateway
           void fail('VOICE_STREAM_BACKPRESSURE');
           return;
         }
+        // Telnyx frames carry no streamSid; everything else matches Twilio's shape.
+        if (telnyx && data && typeof data === 'object' && 'streamSid' in data) {
+          const { streamSid: _omit, ...rest } = data as Record<string, unknown>;
+          void _omit;
+          peer.send(JSON.stringify(rest));
+          return;
+        }
         peer.send(JSON.stringify(data));
       }
     };
@@ -158,6 +210,13 @@ export class VoiceRealtimeGateway
       if (provider?.readyState === WebSocket.OPEN) {
         if (provider.bufferedAmount > 1024 * 1024) {
           void fail('VOICE_STREAM_BACKPRESSURE');
+          return;
+        }
+        if (gemini) {
+          for (const message of gemini.toGemini(
+            data as Record<string, unknown>,
+          ))
+            provider.send(JSON.stringify(message));
           return;
         }
         provider.send(JSON.stringify(data));
@@ -199,17 +258,11 @@ export class VoiceRealtimeGateway
           runtime.session.call.callSid,
           action,
         );
-        await axios.post(
-          `https://api.twilio.com/2010-04-01/Accounts/${this.config.get<string>('TWILIO_ACCOUNT_SID')}/Calls/${runtime.session.call.callSid}.json`,
-          new URLSearchParams({ Twiml: xml }).toString(),
-          {
-            auth: {
-              username: this.config.get<string>('TWILIO_ACCOUNT_SID') ?? '',
-              password: this.config.get<string>('TWILIO_AUTH_TOKEN') ?? '',
-            },
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            timeout: 8000,
-          },
+        await updateLiveCall(
+          this.config,
+          runtime.session.call.callSid,
+          xml,
+          providerAccountSid,
         );
         await close();
       } catch {
@@ -302,12 +355,26 @@ export class VoiceRealtimeGateway
       }
       await respond();
     };
-    const onProviderEvent = async (raw: WebSocket.RawData) => {
+    const onProviderMessage = async (raw: WebSocket.RawData) => {
       if (!runtime || closed) return;
-      const event = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
+      const message = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
         string,
         unknown
       >;
+      if (!gemini) return onProviderEvent(message);
+      // Gemini events are expanded from one message into several and some await the database,
+      // so they run in arrival order; otherwise a later audio chunk could overtake a turn start.
+      const events = gemini.fromGemini(message);
+      geminiQueue = geminiQueue.then(async () => {
+        for (const event of events) {
+          if (closed) return;
+          await onProviderEvent(event);
+        }
+      });
+      await geminiQueue;
+    };
+    const onProviderEvent = async (event: Record<string, unknown>) => {
+      if (!runtime || closed) return;
       switch (event.type) {
         case 'session.created':
           sendProvider(
@@ -437,7 +504,16 @@ export class VoiceRealtimeGateway
     };
     peer.on('message', (raw) => {
       void (async () => {
-        const event = JSON.parse(decodeVoiceSocketMessage(raw)) as {
+        const parsed = JSON.parse(decodeVoiceSocketMessage(raw)) as Record<
+          string,
+          unknown
+        >;
+        if (telnyx && parsed.event === 'connected') return;
+        const event = (
+          telnyx && parsed.event === 'start'
+            ? { event: 'start', start: telnyxStartToTwilio(parsed) }
+            : parsed
+        ) as {
           event?: string;
           start?: Parameters<VoiceRealtimeService['acceptStart']>[0];
           media?: { timestamp?: string; payload?: string };
@@ -448,6 +524,7 @@ export class VoiceRealtimeGateway
           if (initializing || runtime || !event.start)
             throw new Error('Duplicate start');
           initializing = true;
+          providerAccountSid = event.start.accountSid;
           runtime = await this.realtime.acceptStart(event.start);
           if (closed) {
             await this.realtime.finish(
@@ -458,8 +535,17 @@ export class VoiceRealtimeGateway
             return;
           }
           clearTimeout(handshakeTimer);
-          const apiKey = this.config.get<string>('OPENAI_API_KEY');
-          if (!apiKey || runtime.session.model !== 'gpt-realtime') {
+          const model = runtime.session.model;
+          const useGemini = isGeminiLiveModel(model);
+          const apiKey = this.config.get<string>(
+            useGemini ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY',
+          );
+          if (
+            !apiKey ||
+            !(useGemini
+              ? SUPPORTED_GEMINI_LIVE_MODELS.has(model)
+              : SUPPORTED_REALTIME_MODELS.has(model))
+          ) {
             await fail('VOICE_REALTIME_NOT_CONFIGURED');
             return;
           }
@@ -473,13 +559,25 @@ export class VoiceRealtimeGateway
             void fail('VOICE_AGENT_CALL_DURATION_REACHED');
           }, remaining);
           maxDuration.unref();
-          provider = this.openProviderSocket(runtime.session.model, apiKey);
+          if (useGemini) {
+            gemini = new GeminiLiveBridge(
+              model,
+              this.config.get<string>('GEMINI_LIVE_VOICE') || undefined,
+            );
+            provider = this.openGeminiSocket(apiKey);
+            // Gemini has no session.created event; the open socket plays that part.
+            provider.on('open', () => {
+              void onProviderEvent({ type: 'session.created' }).catch(() =>
+                fail('VOICE_REALTIME_EVENT_FAILED'),
+              );
+            });
+          } else provider = this.openProviderSocket(model, apiKey);
           idleTimer = setTimeout(() => {
             void fail('VOICE_REALTIME_CONNECT_TIMEOUT');
           }, 10_000);
           idleTimer.unref();
           provider.on('message', (data) => {
-            void onProviderEvent(data).catch(() =>
+            void onProviderMessage(data).catch(() =>
               fail('VOICE_REALTIME_EVENT_FAILED'),
             );
           });

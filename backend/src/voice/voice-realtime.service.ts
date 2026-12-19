@@ -12,10 +12,16 @@ import { Queue } from 'bullmq';
 import { VOICE_RETENTION_QUEUE } from './voice.constants';
 import { safeEqual } from '../common/webhooks/signature.util';
 import { escapeXml, twiml } from './twiml.util';
+import { telephonyProvider } from '../common/telephony/telephony-provider';
+import { voiceStreamSecret } from '../common/telephony/voice-rest';
 import {
   VOICE_MEDIA_PATH,
   realtimeCostEstimate,
 } from './voice-realtime.protocol';
+import {
+  DEFAULT_GEMINI_LIVE_MODEL,
+  isGeminiLiveModel,
+} from './gemini-live.bridge';
 import type { VoiceAgentControls } from './voice-agent-controls.util';
 import type { VoiceKnowledgeSnapshot } from './voice-knowledge-snapshot.util';
 import { maskVoicePrivateReferences } from './voice-private-reference.util';
@@ -40,6 +46,35 @@ export type RealtimeAgentConfig = VoiceAgentControls & {
   maxTokensPerResponse?: number;
   monthlyBudgetUsd?: number | null;
 };
+
+/** gpt-realtime and gpt-realtime-mini are retired by OpenAI on 20 January 2027. */
+export const DEFAULT_REALTIME_MODEL = 'gpt-realtime-2.1';
+
+/**
+ * Which live-voice AI answers realtime calls: VOICE_AI_PROVIDER=gemini picks Gemini Live
+ * (GEMINI_LIVE_MODEL, GEMINI_API_KEY); anything else keeps OpenAI Realtime
+ * (OPENAI_REALTIME_MODEL, OPENAI_API_KEY).
+ */
+export function realtimeVoiceModel(config: ConfigService): string {
+  return config.get<string>('VOICE_AI_PROVIDER') === 'gemini'
+    ? config.get<string>('GEMINI_LIVE_MODEL') || DEFAULT_GEMINI_LIVE_MODEL
+    : config.get<string>('OPENAI_REALTIME_MODEL') || DEFAULT_REALTIME_MODEL;
+}
+
+export function realtimeVoiceApiKey(config: ConfigService): string | undefined {
+  return (
+    config.get<string>(
+      config.get<string>('VOICE_AI_PROVIDER') === 'gemini'
+        ? 'GEMINI_API_KEY'
+        : 'OPENAI_API_KEY',
+    ) || undefined
+  );
+}
+
+/** Usage-ledger provider for a realtime session's model. */
+function realtimeUsageProvider(model: string): 'google' | 'openai' {
+  return isGeminiLiveModel(model) ? 'google' : 'openai';
+}
 
 @Injectable()
 export class VoiceRealtimeService {
@@ -69,10 +104,7 @@ export class VoiceRealtimeService {
   }
 
   private token(session: { id: string; callId: string; expiresAt: Date }) {
-    return createHmac(
-      'sha256',
-      this.config.get<string>('TWILIO_AUTH_TOKEN') ?? '',
-    )
+    return createHmac('sha256', voiceStreamSecret(this.config) ?? '')
       .update(
         `${session.id}:${session.callId}:${session.expiresAt.toISOString()}`,
       )
@@ -80,7 +112,11 @@ export class VoiceRealtimeService {
   }
 
   /** Preserve policy notices and IVR speech; replace only the next AI audio-input step. */
-  async maybeConnect(xml: string, callSid: string): Promise<string> {
+  async maybeConnect(
+    xml: string,
+    callSid: string,
+    accountSid = '',
+  ): Promise<string> {
     const index = xml.search(/<Record\b|<Gather input="speech"/);
     if (index < 0) return xml;
     const call = await this.prisma.phoneCall.findUnique({
@@ -91,8 +127,8 @@ export class VoiceRealtimeService {
       RealtimeAgentConfig | undefined;
     if (!call || agent?.runtimeMode !== 'realtime') return xml;
     const mediaUrl = this.mediaUrl();
-    const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');
-    if (!mediaUrl || !auth || !this.config.get<string>('OPENAI_API_KEY')) {
+    const auth = voiceStreamSecret(this.config);
+    if (!mediaUrl || !auth || !realtimeVoiceApiKey(this.config)) {
       await this.failCall(
         call.id,
         call.businessId,
@@ -139,13 +175,23 @@ export class VoiceRealtimeService {
         callId: call.id,
         tokenHash: createHash('sha256').update(token).digest('hex'),
         expiresAt,
-        model:
-          this.config.get<string>('OPENAI_REALTIME_MODEL') ?? 'gpt-realtime',
+        model: realtimeVoiceModel(this.config),
         metrics: {},
       },
     });
     const streamToken = this.token(session);
-    const connect = `<Connect><Stream url="${escapeXml(mediaUrl)}"><Parameter name="sessionId" value="${session.id}"/><Parameter name="token" value="${streamToken}"/></Stream></Connect>`;
+    // Telnyx TeXML takes the same <Connect><Stream>; it needs RTP mode for two-way PCMU audio and
+    // does not echo the TeXML CallSid in its start frame, so the call is named in a parameter.
+    const telnyx = telephonyProvider(this.config) === 'telnyx';
+    const streamAttrs = telnyx
+      ? ' bidirectionalMode="rtp" bidirectionalCodec="PCMU"'
+      : '';
+    // Telnyx also sends its account UUID as AccountSid; carrying it lets live-call updates use it
+    // without a separate TELNYX_ACCOUNT_ID setting.
+    const callParam = telnyx
+      ? `<Parameter name="callSid" value="${escapeXml(callSid)}"/>${accountSid ? `<Parameter name="accountSid" value="${escapeXml(accountSid)}"/>` : ''}`
+      : '';
+    const connect = `<Connect><Stream url="${escapeXml(mediaUrl)}"${streamAttrs}><Parameter name="sessionId" value="${session.id}"/><Parameter name="token" value="${streamToken}"/>${callParam}</Stream></Connect>`;
     const fallback = `${new URL(mediaUrl).origin.replace('wss:', 'https:')}/api/v1/voice/webhook/realtime-ended`;
     return `${xml.slice(0, index)}${connect}<Redirect method="POST">${escapeXml(fallback)}</Redirect></Response>`;
   }
@@ -157,9 +203,12 @@ export class VoiceRealtimeService {
     customParameters: { sessionId?: string; token?: string };
     mediaFormat: { encoding: string; sampleRate: number; channels: number };
   }) {
+    const telnyx = telephonyProvider(this.config) === 'telnyx';
     if (
-      start.accountSid !== this.config.get<string>('TWILIO_ACCOUNT_SID') ||
-      start.mediaFormat.encoding !== 'audio/x-mulaw' ||
+      (telnyx
+        ? start.mediaFormat.encoding !== 'PCMU'
+        : start.accountSid !== this.config.get<string>('TWILIO_ACCOUNT_SID') ||
+          start.mediaFormat.encoding !== 'audio/x-mulaw') ||
       start.mediaFormat.sampleRate !== 8000 ||
       start.mediaFormat.channels !== 1
     )
@@ -362,8 +411,9 @@ export class VoiceRealtimeService {
     const output = Number(response.usage.output_tokens ?? 0);
     if (![input, output].every((v) => Number.isSafeInteger(v) && v >= 0))
       return;
+    const usageProvider = realtimeUsageProvider(session.model);
     await this.prisma.$transaction(async (tx) => {
-      const eventKey = `openai:realtime:${response.id}`;
+      const eventKey = `${usageProvider}:realtime:${response.id}`;
       await tx.$queryRaw`SELECT id FROM phone_calls WHERE id = ${session.callId} FOR UPDATE`;
       const previous = await tx.voiceUsageRecord.findUnique({
         where: {
@@ -375,7 +425,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider: usageProvider,
         unit: 'realtime_tokens',
         quantity: input + output,
         cost,
@@ -414,7 +464,8 @@ export class VoiceRealtimeService {
     const session = await this.prisma.voiceRealtimeSession.findUniqueOrThrow({
       where: { id: sessionId },
     });
-    const eventKey = `openai:realtime:${responseId}`;
+    const usageProvider = realtimeUsageProvider(session.model);
+    const eventKey = `${usageProvider}:realtime:${responseId}`;
     await this.prisma.voiceUsageRecord.upsert({
       where: {
         businessId_eventKey: { businessId: session.businessId, eventKey },
@@ -424,7 +475,7 @@ export class VoiceRealtimeService {
         businessId: session.businessId,
         callId: session.callId,
         eventKey,
-        provider: 'openai',
+        provider: usageProvider,
         unit: 'realtime_tokens',
         quantity: 0,
         state: 'pending',
@@ -439,6 +490,20 @@ export class VoiceRealtimeService {
       include: { call: true },
     });
     if (session.call.direction !== 'inbound') return;
+    if (telephonyProvider(this.config) === 'telnyx') {
+      // Noxtill only stores recordings fetched from Twilio's Recordings API so far. The call goes
+      // ahead unrecorded rather than being dropped, and the audit trail says so.
+      await this.prisma.auditLog.create({
+        data: {
+          businessId: session.businessId,
+          entity: 'PhoneCall',
+          entityId: session.callId,
+          action: 'voice.realtime.recording_not_supported',
+          after: { provider: 'telnyx' },
+        },
+      });
+      return;
+    }
     if (
       session.call.recordingConsentStatus !== 'granted' ||
       !session.call.recordingPolicyVersionId
