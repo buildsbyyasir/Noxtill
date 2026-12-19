@@ -96,6 +96,14 @@ const nextConfig: NextConfig = {
       ...(
         [
           ["/demo", "/book-a-demo"],
+          ["/sign-up", "/signup"],
+          ["/resources/guides/all-in-one-business-software", "/blog/all-in-one-business-software-small-business"],
+          ["/resources/guides/move-to-noxtill-in-2-weeks", "/guides/move-to-noxtill-in-2-weeks"],
+          ["/resources/guides/set-up-online-booking", "/guides/set-up-online-booking"],
+          ["/resources/guides/small-business-inventory-management", "/guides/inventory-management"],
+          ["/resources/guides/ai-assistant-for-small-business", "/guides/ai-assistant"],
+          ["/legal/messaging-compliance", "/legal/messaging-consent"],
+          ["/legal/aup", "/legal/acceptable-use"],
           ["/book-demo", "/book-a-demo"],
           ["/contact-sales", "/contact"],
           ["/security", "/trust/security"],
