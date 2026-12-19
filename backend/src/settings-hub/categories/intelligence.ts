@@ -26,6 +26,7 @@ import {
 import { BI_OVERVIEW_WIDGETS } from '../../business-intelligence/business-intelligence.constants';
 import { WIDGET_REGISTRY } from '../../widgets/widget-registry';
 import { WIDGET_CACHE_TTL_MS } from '../../widgets/widgets.constants';
+import { isTextAiConfigured } from '../../ai/routing/ai-routing.config';
 
 const bad = (message: string) =>
   new AppException('SETTING_INVALID', message, HttpStatus.BAD_REQUEST);
@@ -969,10 +970,8 @@ export function intelligenceCategories(d: HubDeps): CategoryDef[] {
               description:
                 'Whether an AI provider is configured on this Noxtill installation.',
               state: () => ({
-                value: process.env.ANTHROPIC_API_KEY
-                  ? 'Configured'
-                  : 'Not configured',
-                tone: process.env.ANTHROPIC_API_KEY ? 'green' : 'red',
+                value: isTextAiConfigured() ? 'Configured' : 'Not configured',
+                tone: isTextAiConfigured() ? 'green' : 'red',
               }),
             }),
             row({

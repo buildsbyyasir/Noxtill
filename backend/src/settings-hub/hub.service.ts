@@ -63,6 +63,7 @@ import { engagementCategories } from './categories/engagement';
 import { intelligenceCategories } from './categories/intelligence';
 import { governanceCategories, describeAudit } from './categories/governance';
 import { SYSTEM_ROLE_CAPABILITIES } from '../common/capabilities/capabilities.constants';
+import { isTextAiConfigured } from '../ai/routing/ai-routing.config';
 
 const QUEUE_NAMES = [
   'ad-auto-pause',
@@ -1124,7 +1125,7 @@ export class SettingsHubService {
         action: 'Complete profile',
         category: 'business',
       });
-    if (!process.env.ANTHROPIC_API_KEY)
+    if (!isTextAiConfigured())
       push({
         key: 'ai-provider',
         risk: 'Operational',
@@ -1768,7 +1769,7 @@ export class SettingsHubService {
         lastSyncAt: i.lastSyncAt?.toISOString() ?? null,
       })),
       ai: {
-        providerConfigured: !!process.env.ANTHROPIC_API_KEY,
+        providerConfigured: isTextAiConfigured(),
         callsThisMonth: aiCalls,
       },
       recordCounts: {

@@ -4,6 +4,7 @@ import { HubDeps, monthStart } from './hub.deps';
 import { capabilityRow } from './access';
 import { policyRow } from './policy-rows';
 import { backupSummary, configConflicts, formatBytes } from './checks';
+import { isTextAiConfigured } from '../../ai/routing/ai-routing.config';
 
 const ENTITY_LABELS: Record<string, string> = {
   setting: 'Settings',
@@ -842,10 +843,8 @@ export function governanceCategories(d: HubDeps): CategoryDef[] {
               label: 'AI provider',
               description: 'Whether an AI provider key is configured.',
               state: () => ({
-                value: process.env.ANTHROPIC_API_KEY
-                  ? 'Configured'
-                  : 'Not configured',
-                tone: process.env.ANTHROPIC_API_KEY ? 'green' : 'amber',
+                value: isTextAiConfigured() ? 'Configured' : 'Not configured',
+                tone: isTextAiConfigured() ? 'green' : 'amber',
               }),
             }),
           ],

@@ -11,7 +11,9 @@ import {
   ModelTarget,
   PROVIDER_KEY_ENV,
   PROVIDER_LABEL,
+  TEXT_PROVIDER_ENV,
   routeConfig,
+  textProviderOverride,
 } from './ai-routing.config';
 import { anthropicProvider } from './providers/anthropic.provider';
 import { googleProvider } from './providers/google.provider';
@@ -79,7 +81,10 @@ export class AiRouterService {
 
   private targets(kind: string) {
     const r = resolveRoute(kind);
-    const cfg = routeConfig(r.route);
+    const cfg = routeConfig(
+      r.route,
+      textProviderOverride(this.config.get<string>(TEXT_PROVIDER_ENV)),
+    );
     return { r, cfg, targets: [cfg.primary, cfg.fallback] as ModelTarget[] };
   }
 
